@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -27,14 +29,26 @@ internal enum SealOutcome
 
     /// <summary>Verification failed; no seal was written.</summary>
     Broken,
+
+    /// <summary>An unexpected transient or operational error prevented sealing this chain.</summary>
+    Failed,
 }
 
-/// <summary>The result of sealing one tenant's chain.</summary>
+/// <summary>The result of sealing one non-kernel (product/core) chain for a tenant.</summary>
+internal sealed record ChainSealResult(
+    string ChainId,
+    string SchemaName,
+    SealOutcome Outcome,
+    AuditCheckpointEnvelope? Checkpoint = null,
+    string? Problem = null);
+
+/// <summary>The result of sealing one tenant's chain and any registered external schema chains.</summary>
 internal sealed record SealResult(
     TenantId TenantId,
     SealOutcome Outcome,
     AuditChainVerification Verification,
-    AuditCheckpointEnvelope? Checkpoint = null);
+    AuditCheckpointEnvelope? Checkpoint = null,
+    IReadOnlyList<ChainSealResult>? ExternalChains = null);
 
 /// <summary>
 /// Periodic root sealing of the per-tenant audit chains (spec §5.3, <c>PLAT-FEAT-703</c> Req 5): verifies a chain end
@@ -67,14 +81,32 @@ internal sealed partial class KernelAuditChainSealer(
         return $"{schemaName.Trim().ToLowerInvariant()}.audit.{tenant.Value:D}";
     }
 
+    /// <summary>
+    /// Derives a deterministic RFC 4122 (v5-shaped) checkpoint identifier from
+    /// <c>(tenant, chainId, entryCount, finalDigest)</c> so retries after a database write failure reuse the same
+    /// checkpoint identity and hit the custody sink's idempotency path instead of creating duplicate WORM objects.
+    /// </summary>
+    public static Guid ComputeDeterministicCheckpointId(
+        TenantId tenant,
+        string chainId,
+        long entryCount,
+        string finalDigest)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chainId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(finalDigest);
+
+        byte[] digest = SHA256.HashData(
+            Encoding.UTF8.GetBytes($"{tenant.Value:D}|{chainId}|{entryCount}|{finalDigest}"));
+        Span<byte> guidBytes = stackalloc byte[16];
+        digest.AsSpan(0, 16).CopyTo(guidBytes);
+        guidBytes[6] = (byte)((guidBytes[6] & 0x0F) | 0x50);
+        guidBytes[8] = (byte)((guidBytes[8] & 0x3F) | 0x80);
+        return new Guid(guidBytes, bigEndian: true);
+    }
+
     public async Task<SealResult> SealAsync(TenantId tenant, CancellationToken cancellationToken)
     {
-        if (checkpointSigner is null && hostEnvironment is not null && !hostEnvironment.IsDevelopment())
-        {
-            throw new InvalidOperationException(
-                "IAuditCheckpointSigner is required to seal audit checkpoints outside Development (PLAT-FEAT-703 Req 5). " +
-                "Register AddAuditCheckpointSigning(...) in host composition.");
-        }
+        EnsureSignerConfigured();
 
         var verification = await verifier.VerifyAsync(tenant, cancellationToken).ConfigureAwait(false);
         SealResult kernelResult;
@@ -102,40 +134,94 @@ internal sealed partial class KernelAuditChainSealer(
             kernelResult = new SealResult(tenant, outcome, verification, envelope);
         }
 
-        await SealExternalChainsAsync(tenant, cancellationToken).ConfigureAwait(false);
-        return kernelResult;
+        IReadOnlyList<ChainSealResult> externalResults = await SealExternalChainsAsync(tenant, cancellationToken)
+            .ConfigureAwait(false);
+        return kernelResult with { ExternalChains = externalResults };
     }
 
-    private async Task SealExternalChainsAsync(TenantId tenant, CancellationToken cancellationToken)
+    private void EnsureSignerConfigured()
     {
+        if (checkpointSigner is null && hostEnvironment is not null && !hostEnvironment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "IAuditCheckpointSigner is required to seal audit checkpoints outside Development (PLAT-FEAT-703 Req 5). " +
+                "Register AddAuditCheckpointSigning(...) in host composition.");
+        }
+    }
+
+    private async Task<IReadOnlyList<ChainSealResult>> SealExternalChainsAsync(
+        TenantId tenant,
+        CancellationToken cancellationToken)
+    {
+        if (_chainSources.Length == 0)
+        {
+            return [];
+        }
+
+        var outcomes = new List<ChainSealResult>();
         foreach (IAuditCheckpointChainSource source in _chainSources)
         {
-            IReadOnlyList<AuditCheckpointChainSnapshot> snapshots = await source
-                .InspectTenantChainsAsync(tenant, cancellationToken)
-                .ConfigureAwait(false);
+            IReadOnlyList<AuditCheckpointChainSnapshot> snapshots;
+            try
+            {
+                snapshots = await source
+                    .InspectTenantChainsAsync(tenant, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                string sourceName = source.GetType().Name;
+                LogExternalSourceFailed(logger, tenant.Value, sourceName, ex);
+                outcomes.Add(new ChainSealResult($"source:{sourceName}", sourceName, SealOutcome.Failed, null, ex.Message));
+                continue;
+            }
 
             foreach (AuditCheckpointChainSnapshot snapshot in snapshots)
             {
                 if (!snapshot.IsIntact)
                 {
                     LogBrokenSchemaChain(logger, tenant.Value, snapshot.SchemaName, snapshot.Problem);
+                    outcomes.Add(new ChainSealResult(
+                        snapshot.ChainId,
+                        snapshot.SchemaName,
+                        SealOutcome.Broken,
+                        null,
+                        snapshot.Problem));
                     continue;
                 }
 
                 if (snapshot.EntryCount <= 0)
                 {
+                    outcomes.Add(new ChainSealResult(snapshot.ChainId, snapshot.SchemaName, SealOutcome.UpToDate));
                     continue;
                 }
 
-                await SealChainAsync(
-                    tenant,
-                    snapshot.ChainId,
-                    snapshot.EntryCount,
-                    snapshot.FinalDigest,
-                    KernelTimestamps.ToStoredPrecision(snapshot.CutoffAtUtc),
-                    cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    (SealOutcome outcome, AuditCheckpointEnvelope? envelope) = await SealChainAsync(
+                        tenant,
+                        snapshot.ChainId,
+                        snapshot.EntryCount,
+                        snapshot.FinalDigest,
+                        KernelTimestamps.ToStoredPrecision(snapshot.CutoffAtUtc),
+                        cancellationToken).ConfigureAwait(false);
+
+                    outcomes.Add(new ChainSealResult(snapshot.ChainId, snapshot.SchemaName, outcome, envelope));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogExternalChainSealFailed(logger, tenant.Value, snapshot.SchemaName, snapshot.ChainId, ex);
+                    outcomes.Add(new ChainSealResult(
+                        snapshot.ChainId,
+                        snapshot.SchemaName,
+                        SealOutcome.Failed,
+                        null,
+                        ex.Message));
+                }
             }
         }
+
+        return outcomes;
     }
 
     private async Task<(SealOutcome Outcome, AuditCheckpointEnvelope? Envelope)> SealChainAsync(
@@ -157,7 +243,7 @@ internal sealed partial class KernelAuditChainSealer(
             return (SealOutcome.UpToDate, null);
         }
 
-        var checkpointId = Guid.CreateVersion7();
+        Guid checkpointId = ComputeDeterministicCheckpointId(tenant, chainId, entryCount, finalDigest);
         var sealedAt = KernelTimestamps.ToStoredPrecision(clock.UtcNow);
 
         AuditCheckpointEnvelope? envelope = checkpointSigner?.Sign(
@@ -194,16 +280,30 @@ internal sealed partial class KernelAuditChainSealer(
 
     /// <summary>
     /// Seals every tenant's chain, one tenant at a time, each through a connection scoped to that tenant (ADR-2250
-    /// rule 3). A tenant with no chain yet is up to date.
+    /// rule 3). A tenant with no chain yet is up to date. Transient faults on one tenant are logged and isolated so
+    /// remaining tenants continue to be sealed.
     /// </summary>
     public async Task<IReadOnlyList<SealResult>> SealAllAsync(CancellationToken cancellationToken)
     {
+        EnsureSignerConfigured();
+
         var tenants = await contextFactory.ListTenantsAsync(cancellationToken).ConfigureAwait(false);
 
         var results = new List<SealResult>(tenants.Count);
         foreach (var tenant in tenants)
         {
-            results.Add(await SealAsync(tenant, cancellationToken).ConfigureAwait(false));
+            try
+            {
+                results.Add(await SealAsync(tenant, cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogTenantSealingFailed(logger, tenant.Value, ex);
+                results.Add(new SealResult(
+                    tenant,
+                    SealOutcome.Failed,
+                    AuditChainVerification.Broken(0, KernelAuditHash.Genesis, 0, ex.Message)));
+            }
         }
 
         return results;
@@ -214,4 +314,13 @@ internal sealed partial class KernelAuditChainSealer(
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Audit chain for tenant {Tenant} schema {SchemaName} is broken: {Problem}. It was not sealed.")]
     private static partial void LogBrokenSchemaChain(ILogger logger, Guid tenant, string schemaName, string? problem);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "External audit chain source {SourceName} failed for tenant {Tenant}; continuing with remaining sources and tenants.")]
+    private static partial void LogExternalSourceFailed(ILogger logger, Guid tenant, string sourceName, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to seal external audit chain {ChainId} for tenant {Tenant} schema {SchemaName}; continuing with remaining chains.")]
+    private static partial void LogExternalChainSealFailed(ILogger logger, Guid tenant, string schemaName, string chainId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Audit chain sealing failed for tenant {Tenant}; continuing with remaining tenants.")]
+    private static partial void LogTenantSealingFailed(ILogger logger, Guid tenant, Exception exception);
 }

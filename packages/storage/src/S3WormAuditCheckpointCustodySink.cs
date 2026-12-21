@@ -27,6 +27,9 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
     /// <summary>Metadata key storing the lower-case hex SHA-256 of the canonical envelope JSON.</summary>
     public const string Sha256MetadataKey = S3BlobStore.Sha256MetadataKey;
 
+    /// <summary>Metadata key storing the sealed terminal chain digest for idempotent retry verification.</summary>
+    public const string FinalDigestMetadataKey = "final-digest";
+
     private readonly IAmazonS3 _client;
     private readonly AuditCheckpointCustodyOptions _options;
     private readonly IClock _clock;
@@ -56,11 +59,15 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
     /// <summary>Returns the configured custody options.</summary>
     public AuditCheckpointCustodyOptions Options => _options;
 
-    /// <summary>Builds the deterministic object key for <paramref name="checkpoint"/>.</summary>
+    /// <summary>
+    /// Builds the deterministic object key for <paramref name="checkpoint"/> keyed on tenant, chain, and entry count
+    /// so retries after a database write failure hit the existing-object (412) idempotency path rather than creating a
+    /// duplicate immutable object at the same sequence.
+    /// </summary>
     public static string BuildObjectKey(AuditCheckpointEnvelope checkpoint)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
-        return $"{checkpoint.TenantId.Value:D}/{checkpoint.ChainId}/{checkpoint.EntryCount:D20}-{checkpoint.CheckpointId:D}.json";
+        return $"{checkpoint.TenantId.Value:D}/{checkpoint.ChainId}/{checkpoint.EntryCount:D20}.json";
     }
 
     /// <summary>Serializes <paramref name="checkpoint"/> into deterministic UTF-8 canonical JSON bytes.</summary>
@@ -117,6 +124,7 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
         }
 
         request.Metadata.Add(Sha256MetadataKey, sha256Hex);
+        request.Metadata.Add(FinalDigestMetadataKey, checkpoint.FinalDigest);
         request.Metadata.Add("checkpoint-id", checkpoint.CheckpointId.ToString("D"));
         request.Metadata.Add("chain-id", checkpoint.ChainId);
         request.Metadata.Add("key-id", checkpoint.KeyId);
@@ -127,13 +135,14 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
         }
         catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
         {
-            await VerifyExistingObjectMatchesAsync(key, sha256Hex, cancellationToken).ConfigureAwait(false);
+            await VerifyExistingObjectMatchesAsync(key, sha256Hex, checkpoint, cancellationToken).ConfigureAwait(false);
         }
     }
 
     private async Task VerifyExistingObjectMatchesAsync(
         string key,
         string expectedSha256Hex,
+        AuditCheckpointEnvelope checkpoint,
         CancellationToken cancellationToken)
     {
         GetObjectMetadataResponse metadata = await _client
@@ -141,13 +150,31 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
             .ConfigureAwait(false);
 
         string? storedHex = metadata.Metadata[Sha256MetadataKey];
-        if (!string.IsNullOrWhiteSpace(storedHex))
+        if (!string.IsNullOrWhiteSpace(storedHex)
+            && string.Equals(storedHex, expectedSha256Hex, StringComparison.OrdinalIgnoreCase))
         {
-            if (string.Equals(storedHex, expectedSha256Hex, StringComparison.OrdinalIgnoreCase))
+            return;
+        }
+
+        string? storedFinalDigest = metadata.Metadata[FinalDigestMetadataKey];
+        if (!string.IsNullOrWhiteSpace(storedFinalDigest))
+        {
+            string? storedCheckpointId = metadata.Metadata["checkpoint-id"];
+            bool checkpointIdMatches = string.IsNullOrWhiteSpace(storedCheckpointId)
+                || string.Equals(storedCheckpointId, checkpoint.CheckpointId.ToString("D"), StringComparison.OrdinalIgnoreCase);
+
+            if (string.Equals(storedFinalDigest, checkpoint.FinalDigest, StringComparison.Ordinal)
+                && checkpointIdMatches)
             {
                 return;
             }
 
+            throw new StorageIntegrityException(
+                $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting final digest '{storedFinalDigest}' (expected '{checkpoint.FinalDigest}').");
+        }
+
+        if (!string.IsNullOrWhiteSpace(storedHex))
+        {
             throw new StorageIntegrityException(
                 $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting SHA-256 '{storedHex}' (expected '{expectedSha256Hex}').");
         }
@@ -157,11 +184,41 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
             .ConfigureAwait(false);
         using var buffer = new MemoryStream();
         await existing.ResponseStream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        string actualHex = Convert.ToHexStringLower(SHA256.HashData(buffer.ToArray()));
-        if (!string.Equals(actualHex, expectedSha256Hex, StringComparison.OrdinalIgnoreCase))
+        byte[] existingBytes = buffer.ToArray();
+        string actualHex = Convert.ToHexStringLower(SHA256.HashData(existingBytes));
+        if (string.Equals(actualHex, expectedSha256Hex, StringComparison.OrdinalIgnoreCase))
         {
-            throw new StorageIntegrityException(
-                $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting content SHA-256 '{actualHex}' (expected '{expectedSha256Hex}').");
+            return;
+        }
+
+        if (ExistingEnvelopeBindsSameState(existingBytes, checkpoint))
+        {
+            return;
+        }
+
+        throw new StorageIntegrityException(
+            $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting content SHA-256 '{actualHex}' (expected '{expectedSha256Hex}').");
+    }
+
+    private static bool ExistingEnvelopeBindsSameState(byte[] existingBytes, AuditCheckpointEnvelope expected)
+    {
+        try
+        {
+            JsonNode? node = JsonNode.Parse(existingBytes);
+            if (node is not JsonObject obj)
+            {
+                return false;
+            }
+
+            return string.Equals(obj["tenant_id"]?.GetValue<string>(), expected.TenantId.Value.ToString("D"), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(obj["chain_id"]?.GetValue<string>(), expected.ChainId, StringComparison.Ordinal)
+                && obj["entry_count"]?.GetValue<long>() == expected.EntryCount
+                && string.Equals(obj["final_digest"]?.GetValue<string>(), expected.FinalDigest, StringComparison.Ordinal)
+                && string.Equals(obj["checkpoint_id"]?.GetValue<string>(), expected.CheckpointId.ToString("D"), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 

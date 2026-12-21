@@ -66,7 +66,8 @@ internal sealed class KernelAuditChainVerifier(
     KernelTenantDbContextFactory contextFactory,
     IAuditCheckpointVerifier? checkpointVerifier = null,
     IAuditCheckpointTrustStore? trustStore = null,
-    IHostEnvironment? hostEnvironment = null)
+    IHostEnvironment? hostEnvironment = null,
+    IAuditCheckpointSigner? checkpointSigner = null)
 {
     private const int BatchSize = 1000;
 
@@ -256,17 +257,20 @@ internal sealed class KernelAuditChainVerifier(
     private string? VerifySealRow(AuditChainSeal seal, out bool signatureVerified)
     {
         signatureVerified = false;
+        bool isDevelopmentOrTesting = hostEnvironment is not null
+            && (hostEnvironment.IsDevelopment() || hostEnvironment.IsEnvironment("Testing"));
+        bool isEphemeralDevOrTesting = isDevelopmentOrTesting
+            && (checkpointSigner is null || !checkpointSigner.IsExplicitlyConfigured);
+
         bool requireSignatureVerification = (checkpointVerifier is not null && trustStore is not null)
-            || (hostEnvironment is not null
-                && !hostEnvironment.IsDevelopment()
-                && !hostEnvironment.IsEnvironment("Testing"));
+            || (hostEnvironment is not null && !isDevelopmentOrTesting);
 
         bool hasAnySignatureField = !string.IsNullOrWhiteSpace(seal.SignatureBase64)
             || !string.IsNullOrWhiteSpace(seal.KeyId)
             || !string.IsNullOrWhiteSpace(seal.Algorithm)
             || !string.IsNullOrWhiteSpace(seal.EnvelopeVersion);
 
-        if (!requireSignatureVerification && !hasAnySignatureField)
+        if (!hasAnySignatureField && (!requireSignatureVerification || isEphemeralDevOrTesting))
         {
             return null;
         }
@@ -288,6 +292,11 @@ internal sealed class KernelAuditChainVerifier(
 
         if (!trustStore.TryGetPublicKeyPem(seal.KeyId, out string? publicKeyPem) || string.IsNullOrWhiteSpace(publicKeyPem))
         {
+            if (isEphemeralDevOrTesting)
+            {
+                return null;
+            }
+
             return $"Audit chain seal at sequence {seal.Sequence} references unknown key id '{seal.KeyId}'.";
         }
 

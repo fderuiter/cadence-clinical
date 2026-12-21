@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Amazon.S3;
+using Amazon.S3.Model;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
@@ -32,10 +37,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
+
+using NSubstitute;
 
 using Xunit;
 
@@ -313,14 +321,19 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
             hostEnvironment: null,
             chainSources: [chainSource]);
 
-        // Pass 1: custody sink fails once for beacon -> beacon seal row is NOT persisted, kernel succeeded, exception propagates.
-        Func<Task> pass1 = () => sealer.SealAsync(tenant, ct);
-        await pass1.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*Simulated transient WORM custody outage for beacon*");
+        // Pass 1: custody sink fails once for beacon -> beacon seal row is NOT persisted and reported as Failed,
+        // while allocate is still sealed in the same pass (per-chain fault isolation).
+        SealResult pass1Result = await sealer.SealAsync(tenant, ct);
+        pass1Result.Outcome.Should().Be(SealOutcome.Sealed);
+        pass1Result.ExternalChains.Should().Contain(c => c.SchemaName == "beacon" && c.Outcome == SealOutcome.Failed);
+        pass1Result.ExternalChains.Should().Contain(c => c.SchemaName == "allocate" && c.Outcome == SealOutcome.Sealed);
         flakySink.Published.Should().NotContain(e => e.ChainId == beaconChainId);
+        flakySink.Published.Should().Contain(e => e.ChainId == allocateChainId);
 
-        // Pass 2: custody sink succeeds for beacon & allocate -> both product chains are now sealed and verifiable.
-        await sealer.SealAsync(tenant, ct);
+        // Pass 2: custody sink succeeds for beacon -> beacon is now sealed while allocate is UpToDate.
+        SealResult pass2Result = await sealer.SealAsync(tenant, ct);
+        pass2Result.ExternalChains.Should().Contain(c => c.SchemaName == "beacon" && c.Outcome == SealOutcome.Sealed);
+        pass2Result.ExternalChains.Should().Contain(c => c.SchemaName == "allocate" && c.Outcome == SealOutcome.UpToDate);
         flakySink.Published.Should().Contain(e => e.ChainId == beaconChainId);
         flakySink.Published.Should().Contain(e => e.ChainId == allocateChainId);
 
@@ -336,6 +349,243 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
         SchemaSealInspectionResult truncatedBeacon = await inspection.InspectSchemaSealsAsync(tenant, "beacon", 4, beaconRoot, ct);
         truncatedBeacon.IsIntact.Should().BeFalse();
         truncatedBeacon.Problem.Should().Contain("sealed at 5");
+    }
+
+    [Fact(DisplayName = "Ephemeral signer restart in Development keeps chain intact and unverified while Production with explicit key fails closed")]
+    public async Task EphemeralSignerRestartInDevelopmentLeavesChainIntactWhileProductionFailsClosed()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var (tenant, _) = await _scenario.NewStudyAsync(ct);
+        await _scenario.OkAsync(new RegisterParticipant(tenant, ParticipantId.New(), Guid.NewGuid().ToString("N"), "Entry before restart"), ct);
+
+        // Process 1: ephemeral signer A (IsExplicitlyConfigured == false) in Development.
+        var devEnv = new StubHostEnvironment(Environments.Development);
+        var ephemeralSignerA = new AsymmetricAuditCheckpointSigner(privateKeyPem: null);
+        ephemeralSignerA.IsExplicitlyConfigured.Should().BeFalse();
+
+        var verifierA = new KernelAuditChainVerifier(
+            fixture.TenantContexts,
+            AuditCheckpointVerifier.Instance,
+            new AuditCheckpointTrustStore(ephemeralSignerA),
+            devEnv,
+            ephemeralSignerA);
+        var sealerA = new KernelAuditChainSealer(
+            fixture.TenantContexts,
+            verifierA,
+            fixture.Clock,
+            NullLogger<KernelAuditChainSealer>.Instance,
+            ephemeralSignerA,
+            new RecordingCustodySink(),
+            devEnv);
+
+        SealResult firstSeal = await sealerA.SealAsync(tenant, ct);
+        firstSeal.Outcome.Should().Be(SealOutcome.Sealed);
+
+        // Process 2 (simulated restart): fresh ephemeral signer B in Development (does not hold A's kid).
+        var ephemeralSignerB = new AsymmetricAuditCheckpointSigner(privateKeyPem: null);
+        ephemeralSignerB.KeyId.Should().NotBe(ephemeralSignerA.KeyId);
+
+        var verifierB = new KernelAuditChainVerifier(
+            fixture.TenantContexts,
+            AuditCheckpointVerifier.Instance,
+            new AuditCheckpointTrustStore(ephemeralSignerB),
+            devEnv,
+            ephemeralSignerB);
+
+        AuditChainVerification afterRestart = await verifierB.VerifyAsync(tenant, ct);
+        afterRestart.IsIntact.Should().BeTrue();
+        afterRestart.SealSignatureVerified.Should().BeFalse();
+
+        // Sealing continues cleanly after restart under Development.
+        await _scenario.OkAsync(new RegisterParticipant(tenant, ParticipantId.New(), Guid.NewGuid().ToString("N"), "Entry after restart"), ct);
+        var sealerB = new KernelAuditChainSealer(
+            fixture.TenantContexts,
+            verifierB,
+            fixture.Clock,
+            NullLogger<KernelAuditChainSealer>.Instance,
+            ephemeralSignerB,
+            new RecordingCustodySink(),
+            devEnv);
+        SealResult secondSeal = await sealerB.SealAsync(tenant, ct);
+        secondSeal.Outcome.Should().Be(SealOutcome.Sealed);
+
+        // Under Production with an explicit key lacking A's kid, the same rows MUST fail closed (Broken).
+        (string prodPrivPem, _) = GenerateEcdsaKeyPair();
+        var prodSigner = new AsymmetricAuditCheckpointSigner(prodPrivPem, "prod-explicit-k1");
+        prodSigner.IsExplicitlyConfigured.Should().BeTrue();
+
+        var prodVerifier = new KernelAuditChainVerifier(
+            fixture.TenantContexts,
+            AuditCheckpointVerifier.Instance,
+            new AuditCheckpointTrustStore(prodSigner),
+            new StubHostEnvironment(Environments.Production),
+            prodSigner);
+
+        AuditChainVerification prodResult = await prodVerifier.VerifyAsync(tenant, ct);
+        prodResult.IsIntact.Should().BeFalse();
+        prodResult.SealSignatureVerified.Should().BeFalse();
+        prodResult.Problem.Should().Contain(ephemeralSignerA.KeyId);
+    }
+
+    [Fact(DisplayName = "SealAllAsync isolates a failing product chain source for one tenant and seals subsequent tenants' kernel and product chains")]
+    public async Task SealAllIsolatesFailingProductChainSourcePerTenantAndReturnsPerChainOutcomes()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var (tenant1, _) = await _scenario.NewStudyAsync(ct);
+        var (tenant2, _) = await _scenario.NewStudyAsync(ct);
+
+        (string privPem, _) = GenerateEcdsaKeyPair();
+        var signer = new AsymmetricAuditCheckpointSigner(privPem, "isolation-k1");
+        var trustStore = new AuditCheckpointTrustStore(signer);
+        var sink = new RecordingCustodySink();
+
+        string tenant2BeaconChain = KernelAuditChainSealer.SchemaChainIdFor("beacon", tenant2);
+        string tenant2BeaconRoot = new string('d', 64);
+
+        var throwingSource = new ThrowingForOneTenantChainSource(
+            failingTenant: tenant1,
+            succeedingTenant: tenant2,
+            succeedingSnapshots:
+            [
+                new AuditCheckpointChainSnapshot(tenant2BeaconChain, "beacon", 4, tenant2BeaconRoot, fixture.Clock.UtcNow, true, null),
+            ]);
+
+        var verifier = new KernelAuditChainVerifier(
+            fixture.TenantContexts,
+            AuditCheckpointVerifier.Instance,
+            trustStore,
+            new StubHostEnvironment(Environments.Development),
+            signer);
+
+        var sealer = new KernelAuditChainSealer(
+            fixture.TenantContexts,
+            verifier,
+            fixture.Clock,
+            NullLogger<KernelAuditChainSealer>.Instance,
+            signer,
+            sink,
+            new StubHostEnvironment(Environments.Development),
+            chainSources: [throwingSource]);
+
+        IReadOnlyList<SealResult> results = await sealer.SealAllAsync(ct);
+
+        SealResult t1Result = results.Should().ContainSingle(r => r.TenantId == tenant1).Subject;
+        t1Result.Outcome.Should().Be(SealOutcome.Sealed);
+        t1Result.ExternalChains.Should().Contain(c => c.Outcome == SealOutcome.Failed);
+
+        SealResult t2Result = results.Should().ContainSingle(r => r.TenantId == tenant2).Subject;
+        t2Result.Outcome.Should().Be(SealOutcome.Sealed);
+        t2Result.ExternalChains.Should().ContainSingle(c => c.SchemaName == "beacon" && c.Outcome == SealOutcome.Sealed);
+
+        sink.Published.Should().Contain(e => e.ChainId == KernelAuditChainSealer.ChainIdFor(tenant2));
+        sink.Published.Should().Contain(e => e.ChainId == tenant2BeaconChain);
+
+        var inspection = new KernelAuditChainInspectionService(fixture.TenantContexts, verifier);
+        SchemaSealInspectionResult t2BeaconCheck = await inspection.InspectSchemaSealsAsync(tenant2, "beacon", 4, tenant2BeaconRoot, ct);
+        t2BeaconCheck.IsIntact.Should().BeTrue();
+        t2BeaconCheck.SealSignatureVerified.Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "Retry after database insert failure reuses deterministic checkpoint identity and creates no second WORM custody object")]
+    public async Task RetryAfterDatabaseInsertFailureProducesNoSecondCustodyObject()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var (tenant, _) = await _scenario.NewStudyAsync(ct);
+        (string privPem, _) = GenerateEcdsaKeyPair();
+        var signer = new AsymmetricAuditCheckpointSigner(privPem, "idempotent-k1");
+        var trustStore = new AuditCheckpointTrustStore(signer);
+
+        var storedObjects = new Dictionary<string, (byte[] Body, Dictionary<string, string> Metadata)>(StringComparer.Ordinal);
+        IAmazonS3 inMemoryS3 = CreateInMemoryWormS3(storedObjects);
+        var wormSink = new S3WormAuditCheckpointCustodySink(
+            inMemoryS3,
+            new AuditCheckpointCustodyOptions
+            {
+                Provider = "s3",
+                BucketName = "cadence-worm-test",
+                ObjectLockMode = "Compliance",
+                RetentionDays = 3650,
+            },
+            fixture.Clock);
+
+        var verifier = new KernelAuditChainVerifier(
+            fixture.TenantContexts,
+            AuditCheckpointVerifier.Instance,
+            trustStore);
+        var sealer = new KernelAuditChainSealer(
+            fixture.TenantContexts,
+            verifier,
+            fixture.Clock,
+            NullLogger<KernelAuditChainSealer>.Instance,
+            signer,
+            wormSink);
+
+        string triggerSuffix = Guid.NewGuid().ToString("N")[..12];
+        string fnName = $"kernel.fail_seal_insert_{triggerSuffix}";
+        string trgName = $"trg_fail_seal_insert_{triggerSuffix}";
+
+        await using (var adminConn = new NpgsqlConnection(fixture.AdminConnectionString))
+        {
+            await adminConn.OpenAsync(ct);
+            await using var createTrg = new NpgsqlCommand(
+                $"""
+                CREATE FUNCTION {fnName}() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NEW.tenant_id = '{tenant.Value:D}'::uuid THEN
+                        RAISE EXCEPTION 'Simulated transient DB insert failure after custody publish';
+                    END IF;
+                    RETURN NEW;
+                END;
+                $$;
+                CREATE TRIGGER {trgName}
+                BEFORE INSERT ON kernel.audit_chain_seals
+                FOR EACH ROW EXECUTE FUNCTION {fnName}();
+                """,
+                adminConn);
+            await createTrg.ExecuteNonQueryAsync(ct);
+        }
+
+        try
+        {
+            // Pass 1: WORM custody upload succeeds, then PostgreSQL INSERT throws.
+            Func<Task> pass1 = () => sealer.SealAsync(tenant, ct);
+            await pass1.Should().ThrowAsync<PostgresException>()
+                .WithMessage("*Simulated transient DB insert failure*");
+
+            storedObjects.Should().ContainSingle("custody object was written before the DB insert failed");
+        }
+        finally
+        {
+            await using var cleanupConn = new NpgsqlConnection(fixture.AdminConnectionString);
+            await cleanupConn.OpenAsync(ct);
+            await using var dropTrg = new NpgsqlCommand(
+                $"""
+                DROP TRIGGER IF EXISTS {trgName} ON kernel.audit_chain_seals;
+                DROP FUNCTION IF EXISTS {fnName}();
+                """,
+                cleanupConn);
+            await dropTrg.ExecuteNonQueryAsync(ct);
+        }
+
+        // Advance clock so Pass 2 signs with a different sealedAt and fresh ECDSA nonce.
+        fixture.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        // Pass 2: takes 412 idempotency path, creates NO second custody object, and inserts the seal row.
+        SealResult pass2 = await sealer.SealAsync(tenant, ct);
+        pass2.Outcome.Should().Be(SealOutcome.Sealed);
+        pass2.Checkpoint.Should().NotBeNull();
+        storedObjects.Should().ContainSingle("retry must not create a second immutable custody object");
+
+        string expectedKey = S3WormAuditCheckpointCustodySink.BuildObjectKey(pass2.Checkpoint!);
+        storedObjects.Should().ContainKey(expectedKey);
+        storedObjects[expectedKey].Metadata["checkpoint-id"]
+            .Should().Be(pass2.Checkpoint!.CheckpointId.ToString("D"));
     }
 
     [Fact(DisplayName = "Cadence.Platform.Host registers KernelAuditSealingService and PlatformProductAuditCheckpointSource when Kernel persistence is enabled")]
@@ -411,5 +661,83 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
             TenantId tenant,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(tenant == targetTenant ? snapshots : (IReadOnlyList<AuditCheckpointChainSnapshot>)[]);
+    }
+
+    private sealed class ThrowingForOneTenantChainSource(
+        TenantId failingTenant,
+        TenantId succeedingTenant,
+        IReadOnlyList<AuditCheckpointChainSnapshot> succeedingSnapshots) : IAuditCheckpointChainSource
+    {
+        public Task<IReadOnlyList<AuditCheckpointChainSnapshot>> InspectTenantChainsAsync(
+            TenantId tenant,
+            CancellationToken cancellationToken = default)
+        {
+            if (tenant == failingTenant)
+            {
+                throw new InvalidOperationException("Simulated product schema inspection fault for first tenant.");
+            }
+
+            return Task.FromResult(tenant == succeedingTenant ? succeedingSnapshots : (IReadOnlyList<AuditCheckpointChainSnapshot>)[]);
+        }
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "Cadence.IntegrationTests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private static IAmazonS3 CreateInMemoryWormS3(
+        Dictionary<string, (byte[] Body, Dictionary<string, string> Metadata)> store)
+    {
+        IAmazonS3 s3 = Substitute.For<IAmazonS3>();
+
+        s3.PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                PutObjectRequest req = callInfo.Arg<PutObjectRequest>();
+                if (req.IfNoneMatch == "*" && store.ContainsKey(req.Key))
+                {
+                    return Task.FromException<PutObjectResponse>(new AmazonS3Exception("Precondition failed")
+                    {
+                        StatusCode = HttpStatusCode.PreconditionFailed,
+                        ErrorCode = "PreconditionFailed",
+                    });
+                }
+
+                using var ms = new MemoryStream();
+                req.InputStream.CopyTo(ms);
+                var meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string key in req.Metadata.Keys)
+                {
+                    string normalizedKey = key.StartsWith("x-amz-meta-", StringComparison.OrdinalIgnoreCase)
+                        ? key["x-amz-meta-".Length..]
+                        : key;
+                    meta[normalizedKey] = req.Metadata[key];
+                }
+
+                store[req.Key] = (ms.ToArray(), meta);
+                return Task.FromResult(new PutObjectResponse { HttpStatusCode = HttpStatusCode.OK });
+            });
+
+        s3.GetObjectMetadataAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                string key = callInfo.ArgAt<string>(1);
+                var resp = new GetObjectMetadataResponse { HttpStatusCode = HttpStatusCode.OK };
+                if (store.TryGetValue(key, out var entry))
+                {
+                    foreach (KeyValuePair<string, string> kv in entry.Metadata)
+                    {
+                        resp.Metadata.Add(kv.Key, kv.Value);
+                    }
+                }
+
+                return Task.FromResult(resp);
+            });
+
+        return s3;
     }
 }
