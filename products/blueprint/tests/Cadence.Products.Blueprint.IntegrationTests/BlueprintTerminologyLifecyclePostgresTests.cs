@@ -4,6 +4,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,6 +43,8 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -1281,6 +1285,282 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
 
         (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "missing codelist in registered non-standard system must stage nothing");
         (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1, "missing codelist compile must register nothing new");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-SCOPE-1")]
+    public async Task Scenario14_AddBlueprintStagedTerminologySha256Migration_BackfillsExistingBuildUnderNoBypassRlsSchemaOwnerAndPromotes()
+    {
+        database.SkipIfUnavailable();
+        var adminBaseBuilder = new NpgsqlConnectionStringBuilder(database.AdminDatabaseConnectionString!);
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string isolatedDbName = $"bp_mig_{suffix}";
+        string ownerRole = $"bp_owner_{suffix}";
+        string appRole = $"bp_app_{suffix}";
+        string rolePassword = $"Pw_{suffix}_1!";
+
+        var serverAdminBuilder = new NpgsqlConnectionStringBuilder(adminBaseBuilder.ConnectionString)
+        {
+            Database = "postgres",
+        };
+        var isolatedAdminBuilder = new NpgsqlConnectionStringBuilder(adminBaseBuilder.ConnectionString)
+        {
+            Database = isolatedDbName,
+        };
+        var ownerBuilder = new NpgsqlConnectionStringBuilder(isolatedAdminBuilder.ConnectionString)
+        {
+            Username = ownerRole,
+            Password = rolePassword,
+        };
+        var appBuilder = new NpgsqlConnectionStringBuilder(isolatedAdminBuilder.ConnectionString)
+        {
+            Username = appRole,
+            Password = rolePassword,
+        };
+
+        await using (var serverConn = new NpgsqlConnection(serverAdminBuilder.ConnectionString))
+        {
+            await serverConn.OpenAsync(Ct);
+            await using (var createRolesCmd = new NpgsqlCommand(
+                $"""
+                CREATE ROLE "{ownerRole}" LOGIN PASSWORD '{rolePassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                CREATE ROLE "{appRole}" LOGIN PASSWORD '{rolePassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                """,
+                serverConn))
+            {
+                await createRolesCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using var createDbCmd = new NpgsqlCommand($"""CREATE DATABASE "{isolatedDbName}";""", serverConn);
+            await createDbCmd.ExecuteNonQueryAsync(Ct);
+        }
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(isolatedAdminBuilder.ConnectionString, Ct);
+            await BlueprintPostgresFixture.MigrateCoreSchemasAsync(isolatedAdminBuilder.ConnectionString, Ct);
+
+            await using (var initConn = new NpgsqlConnection(isolatedAdminBuilder.ConnectionString))
+            {
+                await initConn.OpenAsync(Ct);
+                await using var schemaCmd = new NpgsqlCommand(
+                    $"""
+                    GRANT CONNECT ON DATABASE "{isolatedDbName}" TO "{ownerRole}", "{appRole}";
+                    CREATE SCHEMA blueprint AUTHORIZATION "{ownerRole}";
+                    GRANT USAGE ON SCHEMA "kernel" TO "{ownerRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "kernel" TO "{ownerRole}";
+                    """,
+                    initConn);
+                await schemaCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            DbContextOptions<BlueprintDbContext> ownerBpOptions = new DbContextOptionsBuilder<BlueprintDbContext>()
+                .UseNpgsql(ownerBuilder.ConnectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BlueprintDbContext.BlueprintSchemaName))
+                .Options;
+
+            // Migrate Blueprint schema as the NOSUPERUSER NOBYPASSRLS schema owner so it owns all tables.
+            await using (var initialOwnerDb = new BlueprintDbContext(ownerBpOptions))
+            {
+                await initialOwnerDb.Database.MigrateAsync(Ct);
+            }
+
+            await using (var grantConn = new NpgsqlConnection(isolatedAdminBuilder.ConnectionString))
+            {
+                await grantConn.OpenAsync(Ct);
+                await using var grantCmd = new NpgsqlCommand(
+                    $"""
+                    GRANT USAGE ON SCHEMA "kernel", "core", "blueprint", "identity_vault" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "kernel" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "core" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "blueprint" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "identity_vault" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "kernel" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "core" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "blueprint" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "identity_vault" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "kernel" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "core" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "blueprint" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "identity_vault" TO "{appRole}";
+                    """,
+                    grantConn);
+                await grantCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            // Compile a genuine build in this isolated DB so we have an authentic build + staged terminology artifact.
+            TenantId tenantId;
+            StudyId studyId;
+            BlueprintCompilationArtifact build;
+            await using (SingleProductTestHost compileHost = await StartHostAsync(appBuilder.ConnectionString))
+            {
+                (tenantId, studyId) = await SeedTenantAndStudyAsync(compileHost, "s14");
+                var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+                var clinicalStudy = new ClinicalStudyId(studyId.Value);
+                GatewayIdentity lead = CreateLeadIdentity(compileHost, clinicalTenant, "term-s14-lead", clinicalStudy);
+                using HttpClient client = compileHost.CreateSignedClient(lead);
+
+                build = await CompileAsync(
+                    client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "pre-migration.usdm.json");
+            }
+
+            // Roll back the checksum migration as the NOSUPERUSER NOBYPASSRLS schema owner so the DB is in
+            // the exact pre-migration state (build + artifact exist, StagedTerminologySha256 column absent).
+            await using (var rollbackOwnerDb = new BlueprintDbContext(ownerBpOptions))
+            {
+                await rollbackOwnerDb.GetService<IMigrator>()
+                    .MigrateAsync("20261220232357_AddBlueprintStagedTerminologyJson", Ct);
+            }
+
+            // Verify preconditions as the migration role with no tenant GUC set:
+            // non-superuser, NOBYPASSRLS, table owner, FORCE RLS enabled, and 0 visible rows without tenant context.
+            await using (var preCheckConn = new NpgsqlConnection(ownerBuilder.ConnectionString))
+            {
+                await preCheckConn.OpenAsync(Ct);
+
+                await using (var roleCmd = new NpgsqlCommand(
+                    "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user",
+                    preCheckConn))
+                await using (NpgsqlDataReader reader = await roleCmd.ExecuteReaderAsync(Ct))
+                {
+                    (await reader.ReadAsync(Ct)).Should().BeTrue();
+                    reader.GetBoolean(0).Should().BeFalse("migration role must be NOSUPERUSER");
+                    reader.GetBoolean(1).Should().BeFalse("migration role must be NOBYPASSRLS");
+                }
+
+                await using var hiddenCmd = new NpgsqlCommand(
+                    "SELECT COUNT(*) FROM blueprint.blueprint_protocol_builds",
+                    preCheckConn);
+                Convert.ToInt32(await hiddenCmd.ExecuteScalarAsync(Ct)).Should().Be(
+                    0,
+                    "FORCE ROW LEVEL SECURITY must hide tenant rows from the NOBYPASSRLS table owner when no tenant GUC is set");
+            }
+
+            // Apply AddBlueprintStagedTerminologySha256 as the NOSUPERUSER NOBYPASSRLS schema owner with NO tenant GUC set.
+            await using (var migrateOwnerDb = new BlueprintDbContext(ownerBpOptions))
+            {
+                await migrateOwnerDb.Database.MigrateAsync(Ct);
+            }
+
+            // Verify FORCE ROW LEVEL SECURITY was restored on both tables and the checksum was backfilled accurately.
+            await using (var postCheckConn = new NpgsqlConnection(ownerBuilder.ConnectionString))
+            {
+                await postCheckConn.OpenAsync(Ct);
+
+                await using (var rlsCmd = new NpgsqlCommand(
+                    """
+                    SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, pg_get_userbyid(c.relowner)
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'blueprint'
+                      AND c.relname IN ('blueprint_protocol_builds', 'blueprint_compilation_artifacts')
+                    ORDER BY c.relname
+                    """,
+                    postCheckConn))
+                await using (NpgsqlDataReader reader = await rlsCmd.ExecuteReaderAsync(Ct))
+                {
+                    var checkedTables = new List<string>();
+                    while (await reader.ReadAsync(Ct))
+                    {
+                        string tableName = reader.GetString(0);
+                        checkedTables.Add(tableName);
+                        reader.GetBoolean(1).Should().BeTrue($"{tableName} must keep ENABLE ROW LEVEL SECURITY");
+                        reader.GetBoolean(2).Should().BeTrue($"{tableName} must restore FORCE ROW LEVEL SECURITY after backfill");
+                        reader.GetString(3).Should().Be(ownerRole);
+                    }
+
+                    checkedTables.Should().BeEquivalentTo("blueprint_compilation_artifacts", "blueprint_protocol_builds");
+                }
+
+                await using (var stillHiddenCmd = new NpgsqlCommand(
+                    "SELECT COUNT(*) FROM blueprint.blueprint_protocol_builds",
+                    postCheckConn))
+                {
+                    Convert.ToInt32(await stillHiddenCmd.ExecuteScalarAsync(Ct)).Should().Be(
+                        0,
+                        "FORCE ROW LEVEL SECURITY must still hide rows from the table owner after migration commits");
+                }
+
+                await using NpgsqlTransaction tenantTx = await postCheckConn.BeginTransactionAsync(Ct);
+                await using (var setTenantCmd = new NpgsqlCommand(
+                    "SELECT set_config('cadence.tenant_id', @t, true)",
+                    postCheckConn,
+                    tenantTx))
+                {
+                    setTenantCmd.Parameters.AddWithValue("t", tenantId.Value.ToString("D"));
+                    await setTenantCmd.ExecuteNonQueryAsync(Ct);
+                }
+
+                await using (var verifyShaCmd = new NpgsqlCommand(
+                    """
+                    SELECT b."StagedTerminologySha256", a."StagedTerminologyJson"
+                    FROM blueprint.blueprint_protocol_builds AS b
+                    JOIN blueprint.blueprint_compilation_artifacts AS a
+                      ON a."BuildId" = b."Id" AND a.tenant_id = b.tenant_id
+                    WHERE b."Id" = @id
+                    """,
+                    postCheckConn,
+                    tenantTx))
+                {
+                    verifyShaCmd.Parameters.AddWithValue("id", build.BuildId);
+                    await using NpgsqlDataReader reader = await verifyShaCmd.ExecuteReaderAsync(Ct);
+                    (await reader.ReadAsync(Ct)).Should().BeTrue();
+                    (await reader.IsDBNullAsync(0, Ct)).Should().BeFalse("migration must backfill StagedTerminologySha256 under NOBYPASSRLS schema owner");
+                    string backfilledSha = reader.GetString(0);
+                    string stagedJson = reader.GetString(1);
+                    string expectedSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(stagedJson)));
+                    backfilledSha.Should().Be(expectedSha);
+                }
+
+                await tenantTx.CommitAsync(Ct);
+            }
+
+            // Verify the backfilled build promotes cleanly and passes Core Kernel SubmitProtocolVersionForReview.
+            await using SingleProductTestHost promoteHost = await StartHostAsync(appBuilder.ConnectionString);
+            var promoteTenant = new ClinicalTenantId(tenantId.Value);
+            var promoteStudy = new ClinicalStudyId(studyId.Value);
+            GatewayIdentity promoteLead = CreateLeadIdentity(promoteHost, promoteTenant, "term-s14-promote", promoteStudy);
+            using HttpClient promoteClient = promoteHost.CreateSignedClient(promoteLead);
+
+            BlueprintPromotionResult promoted = await PromoteAsync(
+                promoteHost, promoteClient, promoteLead, promoteTenant, build.BuildId, "Promote pre-migration build after NOBYPASSRLS backfill");
+            promoted.AlreadyPromoted.Should().BeFalse();
+            promoted.KernelProtocolVersionId.Should().NotBe(Guid.Empty);
+
+            await SubmitProtocolForReviewAsync(
+                promoteHost, tenantId, ProtocolVersionId.FromGuid(promoted.KernelProtocolVersionId), "term-s14-promote");
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var cleanupConn = new NpgsqlConnection(serverAdminBuilder.ConnectionString);
+            await cleanupConn.OpenAsync(Ct);
+            await using (var termCmd = new NpgsqlCommand(
+                """
+                SELECT pg_terminate_backend(pid)
+                FROM pg_stat_activity
+                WHERE datname = @db AND pid <> pg_backend_pid();
+                """,
+                cleanupConn))
+            {
+                termCmd.Parameters.AddWithValue("db", isolatedDbName);
+                await termCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using (var dropDbCmd = new NpgsqlCommand($"""DROP DATABASE IF EXISTS "{isolatedDbName}";""", cleanupConn))
+            {
+                await dropDbCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using var dropRolesCmd = new NpgsqlCommand(
+                $"""
+                DROP ROLE IF EXISTS "{appRole}";
+                DROP ROLE IF EXISTS "{ownerRole}";
+                """,
+                cleanupConn);
+            await dropRolesCmd.ExecuteNonQueryAsync(Ct);
+        }
     }
 
     private static async Task<CommandResult<TResult>> SendKernelAsync<TResult>(
