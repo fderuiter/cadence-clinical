@@ -1410,7 +1410,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
             await using (var rollbackOwnerDb = new BlueprintDbContext(ownerBpOptions))
             {
                 await rollbackOwnerDb.GetService<IMigrator>()
-                    .MigrateAsync("20261220232357_AddBlueprintStagedTerminologyJson", Ct);
+                    .MigrateAsync("20261220232357_AddBlueprintStagedTerminologyJson", Ct); // pragma: allowlist secret
             }
 
             // Verify preconditions as the migration role with no tenant GUC set:
