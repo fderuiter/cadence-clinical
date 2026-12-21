@@ -211,9 +211,9 @@
       "ADR-PLATFORM-20261220-worm-audit-checkpoint-custody-and-multi-schema-sealing"
     ],
     "amb_refs": [],
-    "gap_summary": "Closed: Asymmetric ECDSA-P256-SHA256 signed externalizable audit checkpoints with S3/MinIO Object Lock WORM custody sink and fail-closed production startup guard, key-rotation trust store and cryptographic seal verification across Kernel and Platform verifiers, decoupled multi-schema sealing with leader-elected Platform.Host background scheduling and allocate blinding redaction, unified kernel legal-hold guard with forced RLS + KA001 insert-only history, and persisted signature/attestation export-and-restoration qualification all verified (8/8).",
+    "gap_summary": "Closed: Asymmetric ECDSA-P256-SHA256 signed externalizable audit checkpoints with S3/MinIO Object Lock WORM custody sink (verified against a fake S3 client only) and fail-closed production startup guard, key-rotation trust store and cryptographic seal verification across Kernel and Platform verifiers, decoupled multi-schema sealing with leader-elected Platform.Host background scheduling and allocate blinding redaction, unified kernel legal-hold guard with forced RLS + KA001 insert-only history, and persisted signature/attestation export-and-restoration qualification all verified (8/8; Claude acceptance receipt 5d8032d5 on CAD-3285 at 50c41739).",
     "pr_ref": null,
-    "last_verified_sha": "35dae7d1b1fe"
+    "last_verified_sha": "50c41739"
   },
   {
     "id": "PLAT-FEAT-704",
