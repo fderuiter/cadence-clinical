@@ -16,7 +16,7 @@ partial class BlueprintDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220232357_AddBlueprintStagedTerminologyJson"; // pragma: allowlist secret
+    public override string LastMigrationId => "20261221034500_AddBlueprintStagedTerminologySha256"; // pragma: allowlist secret
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -338,6 +338,10 @@ partial class BlueprintDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("ScheduleOfActivitiesCount")
                     .HasColumnType("integer");
+
+                b.Property<string>("StagedTerminologySha256")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
                 b.Property<Guid>("StudyKey")
                     .HasColumnType("uuid")
