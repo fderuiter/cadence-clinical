@@ -17,6 +17,13 @@ public sealed class AuditCheckpointVerifier : IAuditCheckpointVerifier
     public static readonly AuditCheckpointVerifier Instance = new();
 
     /// <inheritdoc />
+    public bool VerifySignature(
+        AuditCheckpointEnvelope checkpoint,
+        string publicKeyPem,
+        out string? failureReason) =>
+        AuditCheckpointCrypto.VerifyEnvelopeSignature(checkpoint, publicKeyPem, out failureReason);
+
+    /// <inheritdoc />
     public AuditCheckpointVerificationResult Verify(
         AuditCheckpointEnvelope checkpoint,
         IReadOnlyList<AuditEvidenceEntry> entries,

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\..\products\folio\Cadence.Products.Folio.Ecrf\Cadence.Products.Folio.Ecrf.csproj" />
     <ProjectReference Include="..\..\..\packages\contracts\src\Cadence.Contracts.csproj" />
     <ProjectReference Include="..\..\..\packages\security\src\Cadence.Security.csproj" />
+    <ProjectReference Include="..\..\..\packages\storage\src\Cadence.Storage.csproj" />
     <ProjectReference Include="..\..\..\packages\database\src\Cadence.Database.csproj" />
     <ProjectReference Include="..\..\..\packages\telemetry\src\Cadence.Telemetry.csproj" />
   </ItemGroup>

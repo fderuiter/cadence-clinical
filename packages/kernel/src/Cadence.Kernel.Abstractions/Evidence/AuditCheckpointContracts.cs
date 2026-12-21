@@ -100,13 +100,39 @@ public interface IAuditCheckpointSigner
 }
 
 /// <summary>
+/// Metadata describing whether an <see cref="IAuditCheckpointCustodySink"/> provides independent durable WORM custody
+/// (<c>PLAT-FEAT-703</c> Req 5).
+/// </summary>
+public interface IAuditCheckpointCustodyStatus
+{
+    /// <summary>True when checkpoints are written to an independent durable external custody store (e.g., S3 Object Lock).</summary>
+    bool IsIndependentDurableCustody => false;
+
+    /// <summary>Short diagnostic provider name (e.g., <c>s3-worm</c> or <c>logging</c>).</summary>
+    string ProviderName => GetType().Name;
+}
+
+/// <summary>
 /// Pluggable external custody export port for signed <see cref="AuditCheckpointEnvelope"/> payloads
 /// (<c>PLAT-FEAT-703</c> Req 5), decoupling checkpoint integrity custody from the primary database.
 /// </summary>
-public interface IAuditCheckpointCustodySink
+public interface IAuditCheckpointCustodySink : IAuditCheckpointCustodyStatus
 {
     /// <summary>Publishes a newly sealed and signed checkpoint envelope to independent integrity custody.</summary>
     Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Resolves trusted ECDSA P-256 SubjectPublicKeyInfo PEM keys by <c>kid</c> across the active signing key and any
+/// retired verification keys (<c>PLAT-FEAT-703</c> Req 5 key rotation).
+/// </summary>
+public interface IAuditCheckpointTrustStore
+{
+    /// <summary>All trusted key identifiers currently recognized by this store.</summary>
+    IReadOnlyCollection<string> TrustedKeyIds { get; }
+
+    /// <summary>Attempts to resolve the trusted SubjectPublicKeyInfo PEM for <paramref name="keyId"/>.</summary>
+    bool TryGetPublicKeyPem(string keyId, out string? publicKeyPem);
 }
 
 /// <summary>
@@ -115,6 +141,15 @@ public interface IAuditCheckpointCustodySink
 /// </summary>
 public interface IAuditCheckpointVerifier
 {
+    /// <summary>
+    /// Verifies the asymmetric signature, algorithm, and envelope version on <paramref name="checkpoint"/>
+    /// against <paramref name="publicKeyPem"/> without requiring the full audit entry stream.
+    /// </summary>
+    bool VerifySignature(
+        AuditCheckpointEnvelope checkpoint,
+        string publicKeyPem,
+        out string? failureReason);
+
     /// <summary>
     /// Verifies the checkpoint signature, expected cutoff, contiguous <c>1..N</c> sequence order, genesis and
     /// predecessor links, canonical <c>KernelAuditHash</c> recomputation, and exact terminal count and digest match.
@@ -131,4 +166,29 @@ public interface IAuditCheckpointReader
 {
     /// <summary>Returns the latest signed checkpoint for <paramref name="tenant"/>, or null if none exists.</summary>
     Task<AuditCheckpointEnvelope?> GetLatestAsync(TenantId tenant, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Point-in-time integrity snapshot of a single non-kernel audit chain (e.g., <c>core</c> or a product schema)
+/// produced for decoupled checkpoint sealing without cross-schema SQL joins (<c>PLAT-FEAT-703</c> Req 5).
+/// </summary>
+public sealed record AuditCheckpointChainSnapshot(
+    string ChainId,
+    string SchemaName,
+    long EntryCount,
+    string FinalDigest,
+    DateTimeOffset CutoffAtUtc,
+    bool IsIntact,
+    string? Problem = null);
+
+/// <summary>
+/// Host-wired source of non-kernel audit chain snapshots inspected independently per schema during periodic sealing
+/// (<c>PLAT-FEAT-703</c> Req 5, <c>K-XS-2</c>).
+/// </summary>
+public interface IAuditCheckpointChainSource
+{
+    /// <summary>Inspects all registered non-kernel audit chains for <paramref name="tenant"/> in deterministic order.</summary>
+    Task<IReadOnlyList<AuditCheckpointChainSnapshot>> InspectTenantChainsAsync(
+        TenantId tenant,
+        CancellationToken cancellationToken = default);
 }

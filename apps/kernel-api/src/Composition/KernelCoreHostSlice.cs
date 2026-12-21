@@ -9,6 +9,7 @@ using Cadence.Kernel.Persistence.Search;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.DependencyInjection;
+using Cadence.Storage;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,5 +67,6 @@ internal sealed class KernelCoreHostSlice : IKernelHostSlice, IKernelPlatformOpe
             .AddKernelSearch()
             .AddKernelAuthorization()
             .AddKernelAuthorityEvaluator([.. context.PlatformOperators]);
+        services.AddAuditCheckpointCustody(context.Configuration, context.Environment);
     }
 }

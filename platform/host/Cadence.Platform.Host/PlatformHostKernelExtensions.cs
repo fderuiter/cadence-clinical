@@ -14,6 +14,7 @@ using Cadence.Kernel.Application.Standards;
 using Cadence.Kernel.Application.Validation;
 using Cadence.Kernel.Application.WorkQueues;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Navigation;
@@ -23,8 +24,10 @@ using Cadence.Kernel.Persistence.Validation;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.Simulation;
+using Cadence.Platform.Host.Audit;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
+using Cadence.Storage;
 
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
@@ -60,7 +63,7 @@ internal static class PlatformHostKernelExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
         services.AddHttpContextAccessor();
-        services.AddAuditCheckpointSigning();
+        services.AddAuditCheckpointSigning(configuration);
         services.AddProtectedExportSigning(configuration);
         string masterKeyBase64 = ResolveVaultMasterKey(configuration, environment);
         string? region = configuration["IDENTITY_VAULT_REGION"];
@@ -81,6 +84,9 @@ internal static class PlatformHostKernelExtensions
             .AddKernelWorkQueues()
             .AddKernelCommandPipeline()
             .AddKernelInProcessEvents();
+        services.AddAuditCheckpointCustody(configuration, environment);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuditCheckpointChainSource, PlatformProductAuditCheckpointSource>());
+        services.AddKernelAuditSealingBackgroundJob(options => configuration.GetSection("Kernel:Background").Bind(options));
         services.TryAddScoped<ServiceActorScope>();
         services.TryAddScoped<ICurrentActor, PlatformHostCurrentActor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());

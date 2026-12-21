@@ -1081,6 +1081,7 @@ public sealed class KernelTrialOnboardingPostgresTests(ExecutionFormModulePostgr
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseTestAuditCheckpointKey()
+            .UseTestAuditCheckpointCustody()
             .UseTestExportSigningKey()
             .UseTestIdentityVaultMasterKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)

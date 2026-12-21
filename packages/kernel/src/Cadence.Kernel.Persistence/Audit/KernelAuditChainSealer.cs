@@ -49,13 +49,23 @@ internal sealed partial class KernelAuditChainSealer(
     ILogger<KernelAuditChainSealer> logger,
     IAuditCheckpointSigner? checkpointSigner = null,
     IAuditCheckpointCustodySink? custodySink = null,
-    IHostEnvironment? hostEnvironment = null)
+    IHostEnvironment? hostEnvironment = null,
+    IEnumerable<IAuditCheckpointChainSource>? chainSources = null)
 {
+    private readonly IAuditCheckpointChainSource[] _chainSources = chainSources?.ToArray() ?? [];
+
     /// <summary>The service account recorded on every seal.</summary>
     public static readonly string SealerActorId = Actor.ServiceAccount("audit-sealer").Id;
 
     /// <summary>Builds the canonical chain identifier for a tenant's Kernel audit chain.</summary>
     public static string ChainIdFor(TenantId tenant) => $"kernel.audit.{tenant.Value:D}";
+
+    /// <summary>Builds the canonical chain identifier for a tenant's non-kernel schema audit chain.</summary>
+    public static string SchemaChainIdFor(string schemaName, TenantId tenant)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        return $"{schemaName.Trim().ToLowerInvariant()}.audit.{tenant.Value:D}";
+    }
 
     public async Task<SealResult> SealAsync(TenantId tenant, CancellationToken cancellationToken)
     {
@@ -67,37 +77,95 @@ internal sealed partial class KernelAuditChainSealer(
         }
 
         var verification = await verifier.VerifyAsync(tenant, cancellationToken).ConfigureAwait(false);
+        SealResult kernelResult;
         if (!verification.IsIntact)
         {
             LogBrokenChain(logger, tenant.Value, verification.BrokenAtSequence, verification.Problem);
-            return new SealResult(tenant, SealOutcome.Broken, verification);
+            kernelResult = new SealResult(tenant, SealOutcome.Broken, verification);
         }
-
-        if (verification.EntriesChecked == 0)
+        else if (verification.EntriesChecked == 0)
         {
-            return new SealResult(tenant, SealOutcome.UpToDate, verification);
+            kernelResult = new SealResult(tenant, SealOutcome.UpToDate, verification);
+        }
+        else
+        {
+            string chainId = ChainIdFor(tenant);
+            DateTimeOffset cutoffAt = KernelTimestamps.ToStoredPrecision(verification.LastRecordedAt ?? clock.UtcNow);
+            (SealOutcome outcome, AuditCheckpointEnvelope? envelope) = await SealChainAsync(
+                tenant,
+                chainId,
+                verification.EntriesChecked,
+                verification.LastHash,
+                cutoffAt,
+                cancellationToken).ConfigureAwait(false);
+
+            kernelResult = new SealResult(tenant, outcome, verification, envelope);
         }
 
+        await SealExternalChainsAsync(tenant, cancellationToken).ConfigureAwait(false);
+        return kernelResult;
+    }
+
+    private async Task SealExternalChainsAsync(TenantId tenant, CancellationToken cancellationToken)
+    {
+        foreach (IAuditCheckpointChainSource source in _chainSources)
+        {
+            IReadOnlyList<AuditCheckpointChainSnapshot> snapshots = await source
+                .InspectTenantChainsAsync(tenant, cancellationToken)
+                .ConfigureAwait(false);
+
+            foreach (AuditCheckpointChainSnapshot snapshot in snapshots)
+            {
+                if (!snapshot.IsIntact)
+                {
+                    LogBrokenSchemaChain(logger, tenant.Value, snapshot.SchemaName, snapshot.Problem);
+                    continue;
+                }
+
+                if (snapshot.EntryCount <= 0)
+                {
+                    continue;
+                }
+
+                await SealChainAsync(
+                    tenant,
+                    snapshot.ChainId,
+                    snapshot.EntryCount,
+                    snapshot.FinalDigest,
+                    KernelTimestamps.ToStoredPrecision(snapshot.CutoffAtUtc),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<(SealOutcome Outcome, AuditCheckpointEnvelope? Envelope)> SealChainAsync(
+        TenantId tenant,
+        string chainId,
+        long entryCount,
+        string finalDigest,
+        DateTimeOffset cutoffAt,
+        CancellationToken cancellationToken)
+    {
         await using var db = contextFactory.Create(tenant);
         bool alreadySealed = await db.AuditChainSeals.AsNoTracking()
-            .AnyAsync(s => s.TenantId == tenant && s.Sequence == verification.EntriesChecked, cancellationToken)
+            .AnyAsync(
+                s => s.TenantId == tenant && s.ChainId == chainId && s.Sequence == entryCount,
+                cancellationToken)
             .ConfigureAwait(false);
         if (alreadySealed)
         {
-            return new SealResult(tenant, SealOutcome.UpToDate, verification);
+            return (SealOutcome.UpToDate, null);
         }
 
         var checkpointId = Guid.CreateVersion7();
         var sealedAt = KernelTimestamps.ToStoredPrecision(clock.UtcNow);
-        var cutoffAt = KernelTimestamps.ToStoredPrecision(verification.LastRecordedAt ?? sealedAt);
-        var chainId = ChainIdFor(tenant);
 
         AuditCheckpointEnvelope? envelope = checkpointSigner?.Sign(
             checkpointId,
             tenant,
             chainId,
-            verification.EntriesChecked,
-            verification.LastHash,
+            entryCount,
+            finalDigest,
             cutoffAt,
             sealedAt,
             SealerActorId);
@@ -115,17 +183,13 @@ internal sealed partial class KernelAuditChainSealer(
                 id, tenant_id, sequence, hash, sealed_at, sealed_by,
                 chain_id, cutoff_at_utc, key_id, algorithm, envelope_version, signature_base64)
             VALUES (
-                {checkpointId}, {tenant.Value}, {verification.EntriesChecked}, {verification.LastHash}, {sealedAt}, {SealerActorId},
+                {checkpointId}, {tenant.Value}, {entryCount}, {finalDigest}, {sealedAt}, {SealerActorId},
                 {envelope?.ChainId ?? chainId}, {envelope?.CutoffAtUtc ?? cutoffAt}, {envelope?.KeyId}, {envelope?.Algorithm}, {envelope?.EnvelopeVersion}, {envelope?.SignatureBase64})
-            ON CONFLICT (tenant_id, sequence) DO NOTHING
+            ON CONFLICT (tenant_id, chain_id, sequence) DO NOTHING
             """,
             cancellationToken).ConfigureAwait(false);
 
-        return new SealResult(
-            tenant,
-            inserted == 1 ? SealOutcome.Sealed : SealOutcome.UpToDate,
-            verification,
-            inserted == 1 ? envelope : null);
+        return inserted == 1 ? (SealOutcome.Sealed, envelope) : (SealOutcome.UpToDate, null);
     }
 
     /// <summary>
@@ -147,4 +211,7 @@ internal sealed partial class KernelAuditChainSealer(
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Audit chain for tenant {Tenant} is broken at sequence {Sequence}: {Problem}. It was not sealed.")]
     private static partial void LogBrokenChain(ILogger logger, Guid tenant, long? sequence, string? problem);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Audit chain for tenant {Tenant} schema {SchemaName} is broken: {Problem}. It was not sealed.")]
+    private static partial void LogBrokenSchemaChain(ILogger logger, Guid tenant, string schemaName, string? problem);
 }

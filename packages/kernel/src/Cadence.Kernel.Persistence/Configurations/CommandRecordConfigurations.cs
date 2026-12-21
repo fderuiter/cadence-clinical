@@ -154,10 +154,10 @@ internal sealed class AuditChainSealConfiguration : IEntityTypeConfiguration<Aud
     {
         builder.ToTable("audit_chain_seals");
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.TenantId, x.Sequence }).IsUnique();
+        builder.HasIndex(x => new { x.TenantId, x.ChainId, x.Sequence }).IsUnique();
         builder.Property(x => x.Hash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.SealedBy).HasMaxLength(256).IsRequired();
-        builder.Property(x => x.ChainId).HasColumnName("chain_id").HasMaxLength(128);
+        builder.Property(x => x.ChainId).HasColumnName("chain_id").HasMaxLength(128).IsRequired();
         builder.Property(x => x.CutoffAtUtc).HasColumnName("cutoff_at_utc");
         builder.Property(x => x.KeyId).HasColumnName("key_id").HasMaxLength(128);
         builder.Property(x => x.Algorithm).HasColumnName("algorithm").HasMaxLength(64);

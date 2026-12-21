@@ -199,7 +199,7 @@ internal sealed class AuditChainSeal
     public string Hash { get; init; } = string.Empty;
     public DateTimeOffset SealedAt { get; init; }
     public string SealedBy { get; init; } = string.Empty;
-    public string? ChainId { get; init; }
+    public string ChainId { get; init; } = string.Empty;
     public DateTimeOffset? CutoffAtUtc { get; init; }
     public string? KeyId { get; init; }
     public string? Algorithm { get; init; }

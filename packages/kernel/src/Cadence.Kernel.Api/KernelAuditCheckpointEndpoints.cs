@@ -118,6 +118,7 @@ public static class KernelAuditCheckpointEndpoints
         IAuditCheckpointVerifier verifier = context.RequestServices.GetService<IAuditCheckpointVerifier>()
             ?? AuditCheckpointVerifier.Instance;
         IAuditCheckpointSigner? hostSigner = context.RequestServices.GetService<IAuditCheckpointSigner>();
+        IAuditCheckpointTrustStore? trustStore = context.RequestServices.GetService<IAuditCheckpointTrustStore>();
 
         var envelope = request.Checkpoint.ToEnvelope();
         bool callerSuppliedKey = !string.IsNullOrWhiteSpace(request.PublicKeyPem);
@@ -127,7 +128,25 @@ public static class KernelAuditCheckpointEndpoints
 
         if (!callerSuppliedKey)
         {
-            if (hostSigner is null)
+            if (trustStore is not null)
+            {
+                if (!trustStore.TryGetPublicKeyPem(envelope.KeyId, out string? trustedPem) || string.IsNullOrWhiteSpace(trustedPem))
+                {
+                    return TypedResults.Ok(new KernelAuditCheckpointVerificationResponse(
+                        false,
+                        0,
+                        null,
+                        "unknown_key_id",
+                        $"Checkpoint key id '{envelope.KeyId}' is not present in this host's configured audit checkpoint trust store.",
+                        false,
+                        HostConfiguredKeyScope));
+                }
+
+                effectivePublicKeyPem = trustedPem;
+                verifiedAgainstHostKey = true;
+                verificationScope = HostConfiguredKeyScope;
+            }
+            else if (hostSigner is null)
             {
                 return TypedResults.Ok(new KernelAuditCheckpointVerificationResponse(
                     false,
@@ -138,8 +157,7 @@ public static class KernelAuditCheckpointEndpoints
                     false,
                     HostConfiguredKeyScope));
             }
-
-            if (!string.Equals(envelope.KeyId, hostSigner.KeyId, StringComparison.Ordinal))
+            else if (!string.Equals(envelope.KeyId, hostSigner.KeyId, StringComparison.Ordinal))
             {
                 return TypedResults.Ok(new KernelAuditCheckpointVerificationResponse(
                     false,
@@ -150,17 +168,24 @@ public static class KernelAuditCheckpointEndpoints
                     false,
                     HostConfiguredKeyScope));
             }
-
-            effectivePublicKeyPem = hostSigner.PublicKeyPem;
-            verifiedAgainstHostKey = true;
-            verificationScope = HostConfiguredKeyScope;
+            else
+            {
+                effectivePublicKeyPem = hostSigner.PublicKeyPem;
+                verifiedAgainstHostKey = true;
+                verificationScope = HostConfiguredKeyScope;
+            }
         }
         else
         {
             effectivePublicKeyPem = request.PublicKeyPem!.Trim();
-            verifiedAgainstHostKey = hostSigner is not null
+            bool matchesTrustStore = trustStore is not null
+                && trustStore.TryGetPublicKeyPem(envelope.KeyId, out string? trustedPem)
+                && !string.IsNullOrWhiteSpace(trustedPem)
+                && string.Equals(NormalizePem(effectivePublicKeyPem), NormalizePem(trustedPem), StringComparison.Ordinal);
+            bool matchesHostSigner = hostSigner is not null
                 && string.Equals(envelope.KeyId, hostSigner.KeyId, StringComparison.Ordinal)
                 && string.Equals(NormalizePem(effectivePublicKeyPem), NormalizePem(hostSigner.PublicKeyPem), StringComparison.Ordinal);
+            verifiedAgainstHostKey = matchesTrustStore || matchesHostSigner;
             verificationScope = verifiedAgainstHostKey ? HostConfiguredKeyScope : CallerSuppliedKeyOnlyScope;
         }
 
