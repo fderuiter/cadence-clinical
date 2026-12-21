@@ -1,6 +1,7 @@
 using System;
 
 using Cadence.Core.GxP.Modules;
+using Cadence.Products.Blueprint.Assurance;
 using Cadence.Products.Blueprint.Compiler;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Products.Blueprint.Endpoints;
@@ -33,6 +34,7 @@ public sealed class BlueprintModule : ICadenceProductModule
         services.AddGxPProductPostgres<BlueprintDbContext>(configuration, SchemaName);
         services.TryAddScoped<IBlueprintCompilerService, BlueprintCompilerService>();
         services.TryAddScoped<IBlueprintPromotionService, BlueprintPromotionService>();
+        services.TryAddScoped<IBlueprintAssuranceService, BlueprintAssuranceService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

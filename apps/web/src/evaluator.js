@@ -2,6 +2,19 @@
  * Client-side AST evaluator for clinical rules (relevant skip logic and constraints).
  */
 import { validateField as uiValidateField } from "ui/signing";
+import {
+  extractFieldReferences,
+  validateVisibilityCondition,
+  detectRuleCycles,
+  evaluateDerivedFieldsWith,
+} from "./assuranceEvaluator.js";
+import { runFormEvaluationPasses } from "./formEvaluationPasses.js";
+
+export {
+  extractFieldReferences,
+  validateVisibilityCondition,
+  detectRuleCycles,
+};
 
 class SimpleLRUCache {
   constructor(capacity = 200) {
@@ -515,6 +528,19 @@ export function getCompiledExpression(node) {
  * @property {Record<string, unknown> | null} [relevant]
  */
 
+export function evaluateDerivedFields(
+  derivedRules = [],
+  context = {},
+  currentIndices = {}
+) {
+  return evaluateDerivedFieldsWith(
+    derivedRules,
+    context,
+    currentIndices,
+    evaluateAST
+  );
+}
+
 /**
  * Pure evaluation function for dynamic forms.
  * Determines field visibility, performs cascading dependent nullification,
@@ -523,50 +549,22 @@ export function getCompiledExpression(node) {
  * @param {Array<EvaluableFieldMeta & Record<string, unknown>>} fields - Array of field metadata objects
  * @param {Record<string, unknown>} currentValues - Current state of form values
  * @param {((fieldId: string, oldVal: unknown, reason: string) => void) | null} [logPurge] - Callback function to log field purges in the audit trail
- * @returns {{ visibleFields: Record<string, boolean>, updatedValues: Record<string, unknown> }}
+ * @param {{ knownFieldIds?: Iterable<string>, diagnostics?: Array<Record<string, unknown>> } | null} [options=null]
+ * @returns {{ visibleFields: Record<string, boolean>, updatedValues: Record<string, unknown>, diagnostics: Array<Record<string, unknown>> }}
  */
-export function renderFormFromJSON(fields, currentValues, logPurge = null) {
-  /** @type {Record<string, unknown>} */
-  const updatedValues = { ...currentValues };
-  /** @type {Record<string, boolean>} */
-  const visibleFields = {};
-
-  let changed = true;
-  let passes = 0;
-  // Support cascading up to 10 levels deep
-  while (changed && passes < 10) {
-    changed = false;
-    passes++;
-
-    for (const field of fields) {
-      const isRelevant = field.relevant
-        ? !Object.is(evaluateAST(field.relevant, updatedValues), false)
-        : true;
-
-      const wasVisible = !Object.is(visibleFields[field.id], false);
-      if (visibleFields[field.id] === undefined || isRelevant !== wasVisible) {
-        visibleFields[field.id] = isRelevant;
-        changed = true;
-      }
-
-      if (!isRelevant) {
-        const val = updatedValues[field.id];
-        if (val !== undefined && val !== "" && val !== null) {
-          updatedValues[field.id] = "";
-          if (logPurge) {
-            logPurge(
-              field.id,
-              val,
-              "System-initiated purge of inactive child variable due to parent value mutation"
-            );
-          }
-          changed = true;
-        }
-      }
-    }
-  }
-
-  return { visibleFields, updatedValues };
+export function renderFormFromJSON(
+  fields,
+  currentValues,
+  logPurge = null,
+  options = null
+) {
+  return runFormEvaluationPasses(
+    fields,
+    currentValues,
+    logPurge,
+    options,
+    evaluateAST
+  );
 }
 
 /**

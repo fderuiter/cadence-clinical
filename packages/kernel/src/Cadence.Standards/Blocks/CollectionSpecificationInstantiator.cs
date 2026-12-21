@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Cadence.Kernel;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Protocol.Design;
+using Cadence.Kernel.Standards;
 
 namespace Cadence.Standards.Blocks;
 
@@ -22,8 +23,8 @@ public sealed record CollectionSpecInstantiation(CollectionSpec? Spec, IReadOnly
 /// Turns library content (<see cref="CollectionSpecificationDefinition"/>) into a protocol design's
 /// <see cref="CollectionSpec"/> for one tenant (ADR-2503). Each Biomedical Concept C-code resolves to the tenant's
 /// concept version and each terminology reference to its pinned code-system version (and codelist, when one is named).
-/// Nothing is guessed: a concept, version or codelist the tenant's Concept Registry does not hold is a problem, and
-/// every problem is reported.
+/// Nothing is guessed: a concept, version, codelist, answer-type compatibility check, or Concept Registry lookup
+/// failure is reported per item and blocks instantiation (<c>WORK-FEAT-732</c>).
 /// </summary>
 public static class CollectionSpecificationInstantiator
 {
@@ -49,21 +50,51 @@ public static class CollectionSpecificationInstantiator
         var items = new List<CollectionItem>(definition.Items.Count);
         foreach (var item in definition.Items)
         {
-            var concept = await registry.FindBiomedicalConceptAsync(tenant, item.BiomedicalConcept, cancellationToken).ConfigureAwait(false);
-            if (concept is null)
-            {
-                problems.Add($"Item '{item.Id}': the Concept Registry has no Biomedical Concept {item.BiomedicalConcept}.");
-            }
+            int itemProblemsBefore = problems.Count;
+            ConceptVersionView? concept = await ResolveConceptFailClosedAsync(
+                item,
+                registry,
+                tenant,
+                problems,
+                cancellationToken).ConfigureAwait(false);
 
             TerminologyBinding? binding = null;
             if (item.Terminology is { } reference)
             {
-                binding = await ResolveTerminologyAsync(item.Id, reference, registry, tenant, problems, cancellationToken).ConfigureAwait(false);
+                binding = await ResolveTerminologyFailClosedAsync(
+                    item.Id,
+                    reference,
+                    registry,
+                    tenant,
+                    problems,
+                    cancellationToken).ConfigureAwait(false);
             }
 
-            if (concept is not null && (item.Terminology is null || binding is not null))
+            if (concept is not null)
             {
-                items.Add(new CollectionItem($"{specId}.{item.Id}", concept.Concept, item.Unit, binding, item.Required));
+                IReadOnlyList<FormAssuranceDiagnostic> compatibilityDiagnostics =
+                    FormAssuranceValidator.ValidateBindingCompatibility(
+                        item.Id,
+                        item.AnswerType,
+                        item.Unit,
+                        item.Terminology is not null,
+                        concept);
+
+                foreach (FormAssuranceDiagnostic diagnostic in compatibilityDiagnostics)
+                {
+                    problems.Add(diagnostic.Message);
+                }
+            }
+
+            if (concept is not null && (item.Terminology is null || binding is not null) && problems.Count == itemProblemsBefore)
+            {
+                items.Add(new CollectionItem(
+                    Id: $"{specId}.{item.Id}",
+                    Concept: concept.Concept,
+                    Unit: item.Unit,
+                    Terminology: binding,
+                    Required: item.Required,
+                    ValueKind: item.AnswerType));
             }
         }
 
@@ -72,7 +103,37 @@ public static class CollectionSpecificationInstantiator
             : new(new CollectionSpec(specId, definition.Name, items), problems);
     }
 
-    private static async Task<TerminologyBinding?> ResolveTerminologyAsync(
+    private static async Task<ConceptVersionView?> ResolveConceptFailClosedAsync(
+        CollectionItemDefinition item,
+        IConceptRegistry registry,
+        TenantId tenant,
+        List<string> problems,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            ConceptVersionView? concept = await registry
+                .FindBiomedicalConceptAsync(tenant, item.BiomedicalConcept, cancellationToken)
+                .ConfigureAwait(false);
+            if (concept is null)
+            {
+                problems.Add($"Item '{item.Id}': the Concept Registry has no Biomedical Concept {item.BiomedicalConcept}.");
+            }
+
+            return concept;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            problems.Add($"Item '{item.Id}': Concept Registry lookup failed for {item.BiomedicalConcept} — certification blocked ({ex.Message}).");
+            return null;
+        }
+    }
+
+    private static async Task<TerminologyBinding?> ResolveTerminologyFailClosedAsync(
         string itemId,
         TerminologyReference reference,
         IConceptRegistry registry,
@@ -80,23 +141,39 @@ public static class CollectionSpecificationInstantiator
         List<string> problems,
         CancellationToken cancellationToken)
     {
-        var version = await registry.FindCodeSystemVersionAsync(tenant, reference.CodeSystem, reference.Version, cancellationToken).ConfigureAwait(false);
-        if (version is null)
+        try
         {
-            problems.Add($"Item '{itemId}': the Concept Registry has no version {reference.Version} of {reference.CodeSystem}.");
-            return null;
-        }
-
-        if (reference.Codelist is { } codelist)
-        {
-            var entries = await registry.GetGroupAsync(tenant, version.Id, codelist, cancellationToken).ConfigureAwait(false);
-            if (entries.Count == 0)
+            var version = await registry
+                .FindCodeSystemVersionAsync(tenant, reference.CodeSystem, reference.Version, cancellationToken)
+                .ConfigureAwait(false);
+            if (version is null)
             {
-                problems.Add($"Item '{itemId}': {reference.CodeSystem} version {reference.Version} has no codelist {codelist}.");
+                problems.Add($"Item '{itemId}': the Concept Registry has no version {reference.Version} of {reference.CodeSystem}.");
                 return null;
             }
-        }
 
-        return new TerminologyBinding(version.Id, reference.Codelist);
+            if (reference.Codelist is { } codelist)
+            {
+                var entries = await registry
+                    .GetGroupAsync(tenant, version.Id, codelist, cancellationToken)
+                    .ConfigureAwait(false);
+                if (entries.Count == 0)
+                {
+                    problems.Add($"Item '{itemId}': {reference.CodeSystem} version {reference.Version} has no codelist {codelist}.");
+                    return null;
+                }
+            }
+
+            return new TerminologyBinding(version.Id, reference.Codelist);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            problems.Add($"Item '{itemId}': terminology lookup failed for {reference.CodeSystem}@{reference.Version} — certification blocked ({ex.Message}).");
+            return null;
+        }
     }
 }

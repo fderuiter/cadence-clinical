@@ -504,6 +504,336 @@
           }
         }
       }
+    },
+    "/api/v1/blueprint/specifications/validate": {
+      "post": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintValidateSpecification",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_BlueprintSpecificationValidationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintSpecificationValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blueprint/rules/validate": {
+      "post": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintValidateRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_BlueprintRuleValidationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintRuleValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blueprint/rules/preview": {
+      "post": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintPreviewRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_BlueprintRuleValidationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintRulePreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blueprint/terminology/search": {
+      "get": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintSearchTerminology",
+        "parameters": [
+          {
+            "name": "term",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintTerminologySearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blueprint/terminology/compatibility": {
+      "post": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintCheckTerminologyCompatibility",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_BlueprintTerminologyCompatibilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintTerminologyCompatibilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintTerminologyCompatibilityResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -778,6 +1108,44 @@
             ]
           },
           "odm_xml_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_BlueprintAssuranceDiagnostic": {
+        "required": [
+          "item_id",
+          "rule_type",
+          "severity",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "rule_type": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "line_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cycle_path": {
             "type": [
               "null",
               "string"
@@ -1113,6 +1481,35 @@
           }
         }
       },
+      "Platform_BlueprintNumericBoundsInput": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "answer_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_BlueprintPromotionAmendment": {
         "required": [
           "intent",
@@ -1265,6 +1662,407 @@
             "format": "date-time"
           },
           "already_promoted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_BlueprintRuleEdgeInput": {
+        "required": [
+          "rule_id",
+          "type",
+          "target_field",
+          "dependencies"
+        ],
+        "type": "object",
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "target_field": {
+            "type": "string"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Platform_BlueprintRulePreviewResponse": {
+        "required": [
+          "valid",
+          "xpath",
+          "failures",
+          "circular_cycles",
+          "diagnostics",
+          "topological_order"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "xpath": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "circular_cycles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_BlueprintAssuranceDiagnostic"
+            }
+          },
+          "topological_order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Platform_BlueprintRuleValidationRequest": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "condition": {},
+          "target_field": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "target_form": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "query_message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "known_field_ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "numeric_bounds": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_BlueprintNumericBoundsInput"
+              }
+            ]
+          },
+          "dependencies": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "existing_rules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Platform_BlueprintRuleEdgeInput"
+            }
+          },
+          "sample_values": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        }
+      },
+      "Platform_BlueprintRuleValidationResponse": {
+        "required": [
+          "valid",
+          "xpath",
+          "diagnostics",
+          "circular_cycles",
+          "topological_order"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "xpath": {
+            "type": "string"
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_BlueprintAssuranceDiagnostic"
+            }
+          },
+          "circular_cycles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topological_order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Platform_BlueprintSpecificationValidationRequest": {
+        "required": [
+          "specification_json"
+        ],
+        "type": "object",
+        "properties": {
+          "specification_json": {
+            "type": "string"
+          },
+          "study_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "expected_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "validate_terminology": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "Platform_BlueprintSpecificationValidationResponse": {
+        "required": [
+          "valid",
+          "certification_blocked",
+          "revision_token",
+          "applied_revision",
+          "topological_order",
+          "diagnostics",
+          "validated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "certification_blocked": {
+            "type": "boolean"
+          },
+          "revision_token": {
+            "type": "string"
+          },
+          "applied_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "topological_order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_BlueprintAssuranceDiagnostic"
+            }
+          },
+          "validated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_BlueprintTerminologyBindingItem": {
+        "required": [
+          "item_id",
+          "concept_code"
+        ],
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "concept_code": {
+            "type": "string"
+          },
+          "answer_type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code_system": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code_system_version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "codelist": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_BlueprintTerminologyCompatibilityRequest": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_BlueprintTerminologyBindingItem"
+            }
+          }
+        }
+      },
+      "Platform_BlueprintTerminologyCompatibilityResponse": {
+        "required": [
+          "compatible",
+          "certified",
+          "service_available",
+          "diagnostics"
+        ],
+        "type": "object",
+        "properties": {
+          "compatible": {
+            "type": "boolean"
+          },
+          "certified": {
+            "type": "boolean"
+          },
+          "service_available": {
+            "type": "boolean"
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_BlueprintAssuranceDiagnostic"
+            }
+          }
+        }
+      },
+      "Platform_BlueprintTerminologyConceptDto": {
+        "required": [
+          "concept_code",
+          "preferred_name",
+          "definition",
+          "kind",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "concept_code": {
+            "type": "string"
+          },
+          "preferred_name": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_BlueprintTerminologySearchResponse": {
+        "required": [
+          "results",
+          "total_count",
+          "service_available"
+        ],
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_BlueprintTerminologyConceptDto"
+            }
+          },
+          "total_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "service_available": {
             "type": "boolean"
           }
         }

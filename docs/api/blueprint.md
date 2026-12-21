@@ -11,3 +11,8 @@ Generated from `docs/openapi/blueprint_openapi.json` by `pnpm cadence generate-a
 | `GET` | `/api/v1/blueprint/compilations/{buildId}` | BlueprintGetCompilation |  |
 | `GET` | `/api/v1/blueprint/compilations/{buildId}/artifacts/{artifactType}` | BlueprintDownloadCompilationArtifact |  |
 | `POST` | `/api/v1/blueprint/compilations/{buildId}/promote` | BlueprintPromoteCompilation |  |
+| `POST` | `/api/v1/blueprint/rules/preview` | BlueprintPreviewRule |  |
+| `POST` | `/api/v1/blueprint/rules/validate` | BlueprintValidateRule |  |
+| `POST` | `/api/v1/blueprint/specifications/validate` | BlueprintValidateSpecification |  |
+| `POST` | `/api/v1/blueprint/terminology/compatibility` | BlueprintCheckTerminologyCompatibility |  |
+| `GET` | `/api/v1/blueprint/terminology/search` | BlueprintSearchTerminology |  |

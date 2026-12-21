@@ -1,6 +1,12 @@
 import { encodeChangeReason } from "./changeReason";
 import { unwrapResponse } from "./client";
 import { openApiClient } from "./legacyClient";
+import {
+  blueprintApi,
+  type BlueprintTerminologyCompatibilityRequest,
+  type BlueprintTerminologyCompatibilityResponse,
+  type BlueprintTerminologySearchResponse,
+} from "./blueprintApi";
 
 export class TerminologyNetworkError extends Error {
   status: number | null;
@@ -22,6 +28,36 @@ export interface SearchTerminologyOptions {
   fromRecord?: number;
   pageSize?: number;
   changeReason?: string;
+}
+
+async function executeBlueprintTerminologyCall<
+  T extends { service_available?: boolean },
+>(call: () => Promise<T>, fallbackMessage: string): Promise<T> {
+  try {
+    const result = await call();
+    if (result.service_available === false) {
+      throw new TerminologyNetworkError(
+        "Terminology service unavailable — certification blocked.",
+        503,
+        "Service Unavailable"
+      );
+    }
+    return result;
+  } catch (error: unknown) {
+    if (error instanceof TerminologyNetworkError) {
+      throw error;
+    }
+    const err = error as {
+      message?: string;
+      status?: number;
+      statusText?: string;
+    };
+    throw new TerminologyNetworkError(
+      err.message || fallbackMessage,
+      err.status ?? 503,
+      err.statusText ?? "Service Unavailable"
+    );
+  }
 }
 
 export const terminologyClient = {
@@ -95,5 +131,44 @@ export const terminologyClient = {
         err.statusText ?? null
       );
     }
+  },
+
+  async searchBlueprintTerminology(
+    term: string,
+    options: SearchTerminologyOptions = {}
+  ): Promise<BlueprintTerminologySearchResponse> {
+    if (!term || !term.trim()) {
+      throw new Error("Search term cannot be empty or whitespace.");
+    }
+
+    const {
+      fromRecord,
+      pageSize,
+      changeReason = "Blueprint terminology search",
+    } = options;
+
+    return executeBlueprintTerminologyCall(
+      () =>
+        blueprintApi.searchTerminology({
+          term: term.trim(),
+          fromRecord,
+          pageSize,
+          reasonForChange: changeReason,
+        }),
+      "Terminology service unavailable."
+    );
+  },
+
+  async checkTerminologyCompatibility(
+    request: BlueprintTerminologyCompatibilityRequest,
+    options: { changeReason?: string } = {}
+  ): Promise<BlueprintTerminologyCompatibilityResponse> {
+    const changeReason =
+      options.changeReason || "Blueprint terminology compatibility check";
+
+    return executeBlueprintTerminologyCall(
+      () => blueprintApi.checkTerminologyCompatibility(request, changeReason),
+      "Terminology compatibility service unavailable."
+    );
   },
 };

@@ -21,7 +21,16 @@ export function verifyGatewaySignature(
   secret: string | Uint8Array
 ): Promise<boolean>;
 export function sha256(message: string): Promise<string>;
-export function validateField(value: any, rules: any): any;
+export function validateNumericBounds(
+  min: number | string | null | undefined,
+  max: number | string | null | undefined
+): { valid: boolean; message?: string };
+export function validateField(
+  fieldMeta: any,
+  val: any,
+  context?: any,
+  evaluateASTFn?: any
+): { valid: boolean; message?: string };
 export function buildLedgerBlock(
   index: number,
   timestamp: string,

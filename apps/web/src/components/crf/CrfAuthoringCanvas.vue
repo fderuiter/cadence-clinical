@@ -142,143 +142,40 @@
             layout warnings for this viewport.
           </div>
 
-          <div
-            v-else
-            style="
-              display: flex;
-              flex-direction: column;
-              gap: 8px;
-              max-height: 200px;
-              overflow-y: auto;
-            "
-          >
+          <div v-else class="crf-c-1">
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
             <div
               v-for="warning in layoutWarnings"
               :key="warning.fieldId"
-              class="warning-item"
-              style="
-                border: 1px solid var(--semantic-color-warning-border);
-                background-color: var(--semantic-color-warning-bg-light);
-                border-radius: 6px;
-                padding: 8px;
-                cursor: pointer;
-              "
+              class="warning-item crf-c-2"
               @click="onSelectField(warning.fieldId)"
             >
-              <div
-                style="
-                  display: flex;
-                  justify-content: space-between;
-                  font-weight: 700;
-                  font-size: 0.75rem;
-                  color: var(--semantic-color-warning-text);
-                  margin-bottom: 2px;
-                "
-              >
+              <div class="crf-c-3">
                 <span>{{ warning.label }}</span>
-                <span
-                  style="
-                    font-family: var(--semantic-font-mono);
-                    font-size: var(--font-size-2xs);
-                    background: var(--semantic-color-warning-bg-badge);
-                    padding: 1px 4px;
-                    border-radius: 4px;
-                  "
-                  >Span: {{ warning.gridSpan }}</span
-                >
+                <span class="crf-c-4">Span: {{ warning.gridSpan }}</span>
               </div>
-              <p
-                style="
-                  font-size: var(--font-size-2xs);
-                  color: var(--semantic-color-warning-text-dark);
-                  margin: 0;
-                  line-height: 1.3;
-                "
-              >
+              <p class="crf-c-5">
                 {{ warning.message }}
               </p>
-              <div
-                style="
-                  font-size: var(--font-size-2xs);
-                  color: var(--semantic-color-text-subtle);
-                  margin-top: 4px;
-                  font-style: italic;
-                "
-              >
-                In: {{ warning.sectionName }}
-              </div>
+              <div class="crf-c-6">In: {{ warning.sectionName }}</div>
             </div>
           </div>
         </div>
 
         <!-- 2. Properties Inspector Section -->
-        <div
-          style="
-            border-top: 1px solid var(--semantic-color-border);
-            padding-top: 16px;
-          "
-        >
+        <div class="crf-c-7">
           <div class="inspector-section-title">Properties Inspector</div>
 
-          <div
-            v-if="!selectedField"
-            style="
-              font-size: 0.78rem;
-              color: var(--semantic-color-text-secondary);
-              font-style: italic;
-              background-color: var(--semantic-color-surface-muted);
-              border: 1px solid var(--semantic-color-border);
-              border-radius: 8px;
-              padding: 12px;
-              text-align: center;
-            "
-          >
+          <div v-if="!selectedField" class="crf-c-8">
             Select a field widget on the canvas to inspect and edit its
             attributes.
           </div>
 
-          <div
-            v-else
-            style="
-              display: flex;
-              flex-direction: column;
-              gap: 12px;
-              background-color: var(--semantic-color-surface-muted);
-              border: 1px solid var(--semantic-color-border);
-              border-radius: 8px;
-              padding: 14px;
-            "
-          >
-            <div
-              style="
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                border-bottom: 1px solid var(--semantic-color-border);
-                padding-bottom: 8px;
-              "
-            >
-              <span
-                style="
-                  font-weight: 700;
-                  font-size: 0.85rem;
-                  color: var(--semantic-color-text-dark);
-                "
-                >{{ selectedField.label }}</span
-              >
-              <span
-                style="
-                  font-family: var(--semantic-font-mono);
-                  font-size: var(--font-size-2xs);
-                  background-color: var(--semantic-color-border);
-                  padding: 2px 6px;
-                  border-radius: 4px;
-                  color: var(--semantic-color-text-muted);
-                "
-                >{{ selectedField.id }}</span
-              >
+          <div v-else class="crf-c-9">
+            <div class="crf-c-10">
+              <span class="crf-c-11">{{ selectedField.label }}</span>
+              <span class="crf-c-12">{{ selectedField.id }}</span>
             </div>
 
             <div class="inspector-field-group">
@@ -328,34 +225,14 @@
               </select>
             </div>
 
-            <div
-              style="
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin-top: 4px;
-              "
-            >
+            <div class="crf-c-13">
               <input
                 id="inspect-field-required"
                 v-model="selectedFieldRequired"
                 type="checkbox"
-                style="
-                  width: var(--semantic-control-target-min, 24px);
-                  height: var(--semantic-control-target-min, 24px);
-                  cursor: pointer;
-                  accent-color: var(--semantic-color-interactive-brand);
-                "
+                class="crf-c-14"
               />
-              <label
-                for="inspect-field-required"
-                style="
-                  font-size: 0.8rem;
-                  font-weight: 600;
-                  color: var(--semantic-color-text-body);
-                  cursor: pointer;
-                "
-              >
+              <label for="inspect-field-required" class="crf-c-15">
                 Required Field
               </label>
             </div>
@@ -363,46 +240,18 @@
         </div>
 
         <!-- 3. Form Compiler Section -->
-        <div
-          style="
-            border-top: 1px solid var(--semantic-color-border);
-            padding-top: 16px;
-          "
-        >
+        <div class="crf-c-7">
           <div class="inspector-section-title">Form Compiler</div>
 
-          <div
-            style="
-              display: flex;
-              flex-direction: column;
-              gap: 12px;
-              background-color: var(--semantic-color-surface-muted);
-              border: 1px solid var(--semantic-color-border);
-              border-radius: 8px;
-              padding: 14px;
-            "
-          >
-            <div style="display: flex; align-items: center; gap: 8px">
+          <div class="crf-c-9">
+            <div class="crf-c-16">
               <input
                 id="dismiss-warnings-checkbox"
                 v-model="dismissedWarnings"
                 type="checkbox"
-                style="
-                  width: var(--semantic-control-target-min, 24px);
-                  height: var(--semantic-control-target-min, 24px);
-                  cursor: pointer;
-                  accent-color: var(--semantic-color-interactive-brand);
-                "
+                class="crf-c-14"
               />
-              <label
-                for="dismiss-warnings-checkbox"
-                style="
-                  font-size: 0.8rem;
-                  font-weight: 600;
-                  color: var(--semantic-color-text-body);
-                  cursor: pointer;
-                "
-              >
+              <label for="dismiss-warnings-checkbox" class="crf-c-15">
                 Dismiss layout warnings
               </label>
             </div>
@@ -411,32 +260,15 @@
               v-if="dismissedWarnings && layoutWarnings.length > 0"
               class="layout-justification-box"
             >
-              <label
-                for="layout-justification-input"
-                style="
-                  font-size: var(--font-size-2xs);
-                  font-weight: 700;
-                  color: var(--semantic-color-text-secondary);
-                  text-transform: uppercase;
-                  display: block;
-                  margin-bottom: 4px;
-                "
-              >
+              <label for="layout-justification-input" class="crf-c-17">
                 Clinical Justification (Required)
               </label>
               <textarea
                 id="layout-justification-input"
                 v-model="layoutJustification"
                 placeholder="Provide a clinical justification for this layout deviation..."
-                style="
-                  width: 100%;
-                  font-size: 0.8rem;
-                  padding: 8px;
-                  border: 1px solid var(--semantic-color-border-muted);
-                  border-radius: 6px;
-                  box-sizing: border-box;
-                "
                 rows="2"
+                class="crf-c-18"
               />
             </div>
 
@@ -447,32 +279,14 @@
             <!-- Compilation Feedback messages -->
             <div
               v-if="compilationStatus === 'blocked'"
-              class="compilation-error"
-              style="
-                color: var(--semantic-color-error);
-                background-color: var(--semantic-color-error-bg);
-                border: 1px solid var(--semantic-color-error-border);
-                padding: 10px;
-                border-radius: 6px;
-                font-size: 0.78rem;
-                font-weight: 600;
-              "
+              class="compilation-error crf-c-19"
             >
               Compilation blocked: active layout warnings must be resolved or
               explicitly dismissed!
             </div>
             <div
               v-if="compilationStatus === 'success'"
-              class="compilation-success"
-              style="
-                color: var(--semantic-color-success);
-                background-color: var(--semantic-color-success-bg);
-                border: 1px solid var(--semantic-color-success-border);
-                padding: 10px;
-                border-radius: 6px;
-                font-size: 0.78rem;
-                font-weight: 600;
-              "
+              class="compilation-success crf-c-20"
             >
               Compilation successful: form compiled to valid CDISC USDM
               structure!
@@ -1191,5 +1005,166 @@ function onResetSimulation() {
 
 .text-xxs {
   font-size: var(--font-size-2xs);
+}
+
+.crf-c-1 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.crf-c-2 {
+  border: 1px solid var(--semantic-color-warning-border);
+  background-color: var(--semantic-color-warning-bg-light);
+  border-radius: 6px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.crf-c-3 {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 0.75rem;
+  color: var(--semantic-color-warning-text);
+  margin-bottom: 2px;
+}
+
+.crf-c-4 {
+  font-family: var(--semantic-font-mono);
+  font-size: var(--font-size-2xs);
+  background: var(--semantic-color-warning-bg-badge);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.crf-c-5 {
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-warning-text-dark);
+  margin: 0;
+  line-height: 1.3;
+}
+
+.crf-c-6 {
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-subtle);
+  margin-top: 4px;
+  font-style: italic;
+}
+
+.crf-c-7 {
+  border-top: 1px solid var(--semantic-color-border);
+  padding-top: 16px;
+}
+
+.crf-c-8 {
+  font-size: 0.78rem;
+  color: var(--semantic-color-text-secondary);
+  font-style: italic;
+  background-color: var(--semantic-color-surface-muted);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+}
+
+.crf-c-9 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background-color: var(--semantic-color-surface-muted);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.crf-c-10 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--semantic-color-border);
+  padding-bottom: 8px;
+}
+
+.crf-c-11 {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-dark);
+}
+
+.crf-c-12 {
+  font-family: var(--semantic-font-mono);
+  font-size: var(--font-size-2xs);
+  background-color: var(--semantic-color-border);
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--semantic-color-text-muted);
+}
+
+.crf-c-13 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.crf-c-14 {
+  width: var(--semantic-control-target-min, 24px);
+  height: var(--semantic-control-target-min, 24px);
+  cursor: pointer;
+  accent-color: var(--semantic-color-interactive-brand);
+}
+
+.crf-c-15 {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--semantic-color-text-body);
+  cursor: pointer;
+}
+
+.crf-c-16 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.crf-c-17 {
+  font-size: var(--font-size-2xs);
+  font-weight: 700;
+  color: var(--semantic-color-text-secondary);
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.crf-c-18 {
+  width: 100%;
+  font-size: 0.8rem;
+  padding: 8px;
+  border: 1px solid var(--semantic-color-border-muted);
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.crf-c-19 {
+  color: var(--semantic-color-error);
+  background-color: var(--semantic-color-error-bg);
+  border: 1px solid var(--semantic-color-error-border);
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.crf-c-20 {
+  color: var(--semantic-color-success);
+  background-color: var(--semantic-color-success-bg);
+  border: 1px solid var(--semantic-color-success-border);
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 </style>

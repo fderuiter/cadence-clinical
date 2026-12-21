@@ -1,0 +1,131 @@
+.crf-w-1 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.crf-w-2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--semantic-color-text-muted);
+  cursor: pointer;
+}
+
+.crf-w-3 {
+  cursor: pointer;
+  accent-color: var(--semantic-color-interactive-brand);
+}
+
+.crf-w-4 {
+  border: 1px solid var(--semantic-color-border);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 0.75rem;
+}
+
+.crf-w-5 {
+  width: 100%;
+  background: var(--semantic-color-surface-muted);
+  border-collapse: collapse;
+}
+
+.crf-w-6 {
+  background: var(--semantic-color-surface-header);
+  border-bottom: 1px solid var(--semantic-color-border);
+}
+
+.crf-w-7 {
+  padding: 4px 8px;
+  text-align: left;
+  border-right: 1px solid var(--semantic-color-border);
+}
+
+.crf-w-8 {
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.crf-w-9 {
+  padding: 4px 8px;
+  border-right: 1px solid var(--semantic-color-border);
+  color: var(--semantic-color-text-subtle);
+}
+
+.crf-w-10 {
+  padding: 4px 8px;
+  color: var(--semantic-color-text-subtle);
+}
+
+.crf-w-11 {
+  border: 2px dashed var(--semantic-color-border-muted);
+  border-radius: 6px;
+  padding: 12px;
+  text-align: center;
+  background: var(--semantic-color-surface-muted);
+  font-size: 0.75rem;
+  color: var(--semantic-color-text-secondary);
+}
+
+.crf-w-12 {
+  font-size: 0.75rem;
+  color: var(--semantic-color-text-subtle);
+  font-style: italic;
+}
+
+.crf-w-13 {
+  position: absolute;
+  top: -12px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  background-color: var(--semantic-color-interactive-brand);
+  color: var(--semantic-color-surface);
+  border-radius: 6px;
+  padding: 2px 6px;
+  z-index: 10;
+  font-size: var(--font-size-2xs);
+  box-shadow: var(--shadow-sm);
+}
+
+.crf-w-14 {
+  background: none;
+  border: none;
+  color: var(--semantic-color-surface);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 2px 4px;
+}
+
+.crf-w-15 {
+  color: var(--semantic-color-divider-accent);
+  user-select: none;
+}
+
+.crf-w-16 {
+  background: none;
+  border: none;
+  color: var(--semantic-color-error-border);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 2px 4px;
+}
+
+.crf-w-17 {
+  background-color: var(--semantic-color-warning-bg-light);
+  border: 1px solid var(--semantic-color-warning-border);
+  color: var(--semantic-color-warning-text);
+  font-size: var(--font-size-2xs);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.crf-w-18 {
+  font-weight: 600;
+}

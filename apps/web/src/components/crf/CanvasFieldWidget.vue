@@ -117,36 +117,24 @@
       </template>
 
       <template v-else-if="field.type === 'radio'">
-        <div
-          style="display: flex; gap: 12px; align-items: center; padding: 4px 0"
-        >
+        <div class="crf-w-1">
           <label
             v-for="opt in field.options || [
               { value: 'Y', label: 'Yes' },
               { value: 'N', label: 'No' },
             ]"
             :key="opt.value"
-            style="
-              display: flex;
-              align-items: center;
-              gap: 6px;
-              font-size: 0.8rem;
-              color: var(--semantic-color-text-muted);
-              cursor: pointer;
-            "
             :class="{ 'touch-target': designerStore.viewport !== 'desktop' }"
+            class="crf-w-2"
           >
             <input
               type="radio"
               disabled
-              style="
-                cursor: pointer;
-                accent-color: var(--semantic-color-interactive-brand);
-              "
               :class="{
                 'touch-target-interactive':
                   designerStore.viewport !== 'desktop',
               }"
+              class="crf-w-3"
             />
             <span>{{ opt.label }}</span>
           </label>
@@ -154,59 +142,18 @@
       </template>
 
       <template v-else-if="field.type === 'grid'">
-        <div
-          style="
-            border: 1px solid var(--semantic-color-border);
-            border-radius: 6px;
-            overflow: hidden;
-            font-size: 0.75rem;
-          "
-        >
-          <table
-            style="
-              width: 100%;
-              background: var(--semantic-color-surface-muted);
-              border-collapse: collapse;
-            "
-          >
+        <div class="crf-w-4">
+          <table class="crf-w-5">
             <thead>
-              <tr
-                style="
-                  background: var(--semantic-color-surface-header);
-                  border-bottom: 1px solid var(--semantic-color-border);
-                "
-              >
-                <th
-                  style="
-                    padding: 4px 8px;
-                    text-align: left;
-                    border-right: 1px solid var(--semantic-color-border);
-                  "
-                >
-                  Column 1
-                </th>
-                <th style="padding: 4px 8px; text-align: left">Column 2</th>
+              <tr class="crf-w-6">
+                <th class="crf-w-7">Column 1</th>
+                <th class="crf-w-8">Column 2</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td
-                  style="
-                    padding: 4px 8px;
-                    border-right: 1px solid var(--semantic-color-border);
-                    color: var(--semantic-color-text-subtle);
-                  "
-                >
-                  Data item A
-                </td>
-                <td
-                  style="
-                    padding: 4px 8px;
-                    color: var(--semantic-color-text-subtle);
-                  "
-                >
-                  Data item B
-                </td>
+                <td class="crf-w-9">Data item A</td>
+                <td class="crf-w-10">Data item B</td>
               </tr>
             </tbody>
           </table>
@@ -216,123 +163,47 @@
       <template
         v-else-if="field.type === 'file' || field.type === 'file upload'"
       >
-        <div
-          style="
-            border: 2px dashed var(--semantic-color-border-muted);
-            border-radius: 6px;
-            padding: 12px;
-            text-align: center;
-            background: var(--semantic-color-surface-muted);
-            font-size: 0.75rem;
-            color: var(--semantic-color-text-secondary);
-          "
-        >
+        <div class="crf-w-11">
           <span> Attachment Upload Area</span>
         </div>
       </template>
 
       <template v-else>
-        <div
-          style="
-            font-size: 0.75rem;
-            color: var(--semantic-color-text-subtle);
-            font-style: italic;
-          "
-        >
-          Standard clinical field preview
-        </div>
+        <div class="crf-w-12">Standard clinical field preview</div>
       </template>
     </div>
 
     <!-- Selected Actions Toolbar -->
-    <div
-      v-if="isSelected"
-      class="widget-actions"
-      style="
-        position: absolute;
-        top: -12px;
-        right: 8px;
-        display: flex;
-        gap: 4px;
-        background-color: var(--semantic-color-interactive-brand);
-        color: var(--semantic-color-surface);
-        border-radius: 6px;
-        padding: 2px 6px;
-        z-index: 10;
-        font-size: var(--font-size-2xs);
-        box-shadow: var(--shadow-sm);
-      "
-    >
+    <div v-if="isSelected" class="widget-actions crf-w-13">
       <button
-        style="
-          background: none;
-          border: none;
-          color: var(--semantic-color-surface);
-          cursor: pointer;
-          font-weight: 600;
-          padding: 2px 4px;
-        "
         title="Duplicate Field"
         @click.stop="$emit('duplicate-field', field.id)"
+        class="crf-w-14"
       >
         Duplicate
       </button>
-      <span
-        style="color: var(--semantic-color-divider-accent); user-select: none"
-        >|</span
-      >
+      <span class="crf-w-15">|</span>
       <button
-        style="
-          background: none;
-          border: none;
-          color: var(--semantic-color-surface);
-          cursor: pointer;
-          font-weight: 600;
-          padding: 2px 4px;
-        "
         title="Inspect Properties"
         @click.stop="$emit('select-field', field.id)"
+        class="crf-w-14"
       >
         Inspect
       </button>
-      <span
-        style="color: var(--semantic-color-divider-accent); user-select: none"
-        >|</span
-      >
+      <span class="crf-w-15">|</span>
       <button
-        style="
-          background: none;
-          border: none;
-          color: var(--semantic-color-error-border);
-          cursor: pointer;
-          font-weight: 600;
-          padding: 2px 4px;
-        "
         title="Delete Field"
         @click.stop="$emit('delete-field', field.id)"
+        class="crf-w-16"
       >
         Delete
       </button>
     </div>
 
     <!-- Layout Warning Banner -->
-    <div
-      v-if="hasWarning"
-      style="
-        background-color: var(--semantic-color-warning-bg-light);
-        border: 1px solid var(--semantic-color-warning-border);
-        color: var(--semantic-color-warning-text);
-        font-size: var(--font-size-2xs);
-        border-radius: 6px;
-        padding: 6px 8px;
-        margin-top: 8px;
-        display: flex;
-        align-items: flex-start;
-        gap: 6px;
-      "
-    >
+    <div v-if="hasWarning" class="crf-w-17">
       <span><ClinicalIcon name="alert-triangle" :size="16" /></span>
-      <span style="font-weight: 600">{{ warningMessage }}</span>
+      <span class="crf-w-18">{{ warningMessage }}</span>
     </div>
   </div>
 </template>
@@ -404,6 +275,8 @@ function selectField() {
 </script>
 
 <style scoped>
+@import "./canvasFieldWidget.css";
+
 .canvas-field-widget {
   min-height: 100px;
   padding: 12px 14px;

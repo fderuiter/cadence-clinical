@@ -10,20 +10,9 @@
     </div>
 
     <!-- Authorization Gating check -->
-    <div
-      v-if="!hasEditAccess"
-      class="card rules-gating-banner"
-      style="
-        border-left: 4px solid var(--error);
-        background-color: var(--error-bg);
-        padding: 24px;
-      "
-    >
-      <div
-        class="rules-gating-content"
-        style="display: flex; gap: 16px; align-items: flex-start"
-      >
-        <span class="rules-gating-icon" style="font-size: 2rem"
+    <div v-if="!hasEditAccess" class="card rules-gating-banner rules-l-1">
+      <div class="rules-gating-content rules-l-2">
+        <span class="rules-gating-icon rules-l-3"
           ><ClinicalIcon name="x-circle" :size="16"
         /></span>
         <div>
@@ -43,17 +32,7 @@
     <!-- Authorized Rules Panel -->
     <div v-else>
       <!-- Sub-Issue 11 Tab Navigation -->
-      <div
-        class="tabs-navigation"
-        style="
-          display: flex;
-          flex-wrap: wrap;
-          gap: var(--spacing-sm);
-          margin-bottom: var(--spacing-lg);
-          border-bottom: 2px solid var(--border);
-          padding-bottom: 10px;
-        "
-      >
+      <div class="tabs-navigation rules-l-4">
         <button
           class="btn tab-btn-rules"
           :style="
@@ -81,66 +60,20 @@
       <!-- Tab 1: Rules Designer -->
       <div v-if="activeTab === 'rules'" class="grid-2-responsive">
         <!-- Active Ruleset List -->
-        <div
-          class="card"
-          style="display: flex; flex-direction: column; height: fit-content"
-        >
-          <div
-            class="card-title"
-            style="
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              margin-bottom: 16px;
-            "
-          >
+        <div class="card rules-l-5">
+          <div class="card-title rules-l-6">
             <span>Study Active Ruleset</span>
-            <span
-              v-if="loadingRules"
-              style="
-                font-size: 0.85rem;
-                color: var(--semantic-color-text-secondary);
-                font-weight: normal;
-              "
-              >Loading...</span
-            >
+            <span v-if="loadingRules" class="rules-l-7">Loading...</span>
           </div>
 
           <!-- Connection Error Banner if any -->
-          <div
-            v-if="connectionError"
-            style="
-              background-color: var(--warning-bg);
-              border: 1px solid var(--warning);
-              color: var(--warning);
-              padding: 10px;
-              border-radius: 6px;
-              margin-bottom: 12px;
-              font-size: 0.85rem;
-            "
-          >
+          <div v-if="connectionError" class="rules-l-8">
             <strong>API Mode Degraded:</strong> Running in Local Sandbox VM.
             Sync with GxP Server offline.
           </div>
 
-          <div
-            style="
-              flex: 1;
-              max-height: 600px;
-              overflow-y: auto;
-              margin-bottom: 16px;
-              padding-right: 4px;
-            "
-          >
-            <div
-              v-if="activeRules.length === 0"
-              style="
-                color: var(--semantic-color-text-secondary);
-                font-style: italic;
-                padding: 12px 0;
-                text-align: center;
-              "
-            >
+          <div class="rules-l-9">
+            <div v-if="activeRules.length === 0" class="rules-l-10">
               No active rules configured. Click "Create New Rule" to get
               started.
             </div>
@@ -151,70 +84,26 @@
                 class="rule-card rule-card-item"
               >
                 <div class="rule-card-header">
-                  <strong
-                    style="
-                      color: var(--accent);
-                      font-size: 0.95rem;
-                      font-family: var(--semantic-font-mono);
-                    "
-                    >{{ rule.id }}</strong
-                  >
-                  <div style="display: flex; gap: 6px">
+                  <strong class="rules-l-11">{{ rule.id }}</strong>
+                  <div class="rules-l-12">
                     <button
-                      class="btn"
-                      style="
-                        padding: 4px 10px;
-                        font-size: 0.75rem;
-                        cursor: pointer;
-                        border: 1px solid var(--border);
-                        border-radius: 4px;
-                        background: var(--semantic-color-surface);
-                        color: var(--text-main);
-                      "
+                      class="btn rules-l-13"
                       @click="openRuleEditor(rule)"
                     >
                       Edit
                     </button>
                     <button
-                      class="btn"
-                      style="
-                        padding: 4px 10px;
-                        font-size: 0.75rem;
-                        background-color: var(
-                          --semantic-color-error-interactive
-                        );
-                        color: var(--semantic-color-text-on-solid);
-                        border: none;
-                        border-radius: 4px;
-                        cursor: pointer;
-                      "
+                      class="btn rules-l-14"
                       @click="promptDeleteRule(rule.id)"
                     >
                       Delete
                     </button>
                   </div>
                 </div>
-                <div
-                  style="
-                    font-size: 0.85rem;
-                    color: var(--neutral-dark);
-                    margin-bottom: 8px;
-                    line-height: 1.4;
-                  "
-                >
-                  <div style="margin-bottom: 4px">
+                <div class="rules-l-15">
+                  <div class="rules-l-16">
                     <strong>Type:</strong>
-                    <span
-                      class="badge"
-                      style="
-                        background-color: var(--semantic-badge-draft-bg);
-                        color: var(--semantic-badge-draft-text);
-                        border: 1px solid var(--semantic-badge-draft-border);
-                        font-size: var(--font-size-2xs);
-                        padding: 2px 6px;
-                      "
-                      >{{ rule.type }}</span
-                    >
+                    <span class="badge rules-l-17">{{ rule.type }}</span>
                   </div>
                   <div v-if="rule.type === 'skip_logic'">
                     <strong>Action:</strong> {{ rule.action }} field
@@ -224,29 +113,14 @@
                     <strong>Target Field:</strong>
                     <code>{{ rule.target_field }}</code> <br />
                     <strong>Discrepancy Message:</strong>
-                    <span style="font-style: italic; color: var(--text-main)"
-                      >"{{ rule.query_message }}"</span
-                    >
+                    <span class="rules-l-18">"{{ rule.query_message }}"</span>
                   </div>
                   <div v-else-if="rule.type === 'cross_form_check'">
                     <strong>Discrepancy Message:</strong>
-                    <span style="font-style: italic; color: var(--text-main)"
-                      >"{{ rule.query_message }}"</span
-                    >
+                    <span class="rules-l-18">"{{ rule.query_message }}"</span>
                   </div>
                 </div>
-                <div
-                  style="
-                    font-family: var(--semantic-font-mono);
-                    font-size: 0.75rem;
-                    color: var(--text-main);
-                    background-color: var(--semantic-color-info-bg);
-                    padding: 6px 10px;
-                    border-radius: 4px;
-                    border: 1px solid var(--semantic-color-info-border);
-                    word-break: break-all;
-                  "
-                >
+                <div class="rules-l-19">
                   <strong>XPath:</strong>
                   {{ rule.compiled_xpath || rule.xpath || "(Not compiled)" }}
                 </div>
@@ -254,16 +128,9 @@
             </div>
           </div>
 
-          <div style="display: flex; gap: 8px">
+          <div class="rules-l-20">
             <button
-              class="btn btn-primary"
-              style="
-                width: 100%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-              "
+              class="btn btn-primary rules-l-21"
               @click="openRuleEditor(null)"
             >
               <span><ClinicalIcon name="plus" :size="16" /></span> Create New
@@ -273,25 +140,12 @@
         </div>
 
         <!-- Rules Editor Workspace -->
-        <div
-          v-if="showEditor"
-          class="card"
-          style="display: flex; flex-direction: column"
-        >
-          <div class="card-title" style="margin-bottom: 16px">
+        <div v-if="showEditor" class="card rules-l-22">
+          <div class="card-title rules-l-23">
             {{ editingRuleId ? "Edit Clinical Rule" : "Compose Clinical Rule" }}
           </div>
 
-          <div
-            style="
-              display: flex;
-              flex-direction: column;
-              gap: 16px;
-              overflow-y: auto;
-              max-height: 700px;
-              padding-right: 4px;
-            "
-          >
+          <div class="rules-l-24">
             <!-- Reusable Rule Editor Widget -->
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
@@ -304,58 +158,17 @@
             />
 
             <!-- Live Compilation & GxP Verification Preview -->
-            <fieldset
-              style="
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                padding: 16px;
-              "
-            >
-              <legend
-                style="padding: 0 8px; font-weight: bold; color: var(--accent)"
-              >
+            <fieldset class="rules-l-25">
+              <legend class="rules-l-26">
                 Live Compilation &amp; GxP Verification Preview
               </legend>
-              <div
-                style="
-                  background-color: var(--semantic-color-surface-header);
-                  padding: 12px;
-                  border-radius: 8px;
-                  font-family: var(--semantic-font-mono);
-                  font-size: 0.8rem;
-                  border: 1px solid var(--border);
-                  line-height: 1.5;
-                "
-              >
-                <div
-                  style="
-                    font-weight: 700;
-                    color: var(--text-main);
-                    margin-bottom: 4px;
-                  "
-                >
-                  Compiled XPath Expression:
-                </div>
-                <div
-                  style="
-                    color: var(--text-main);
-                    margin-bottom: 12px;
-                    word-break: break-all;
-                    min-height: 1.5em;
-                  "
-                >
+              <div class="rules-l-27">
+                <div class="rules-l-28">Compiled XPath Expression:</div>
+                <div class="rules-l-29">
                   {{ previewXpath || "(No conditions added)" }}
                 </div>
 
-                <div
-                  style="
-                    font-weight: 700;
-                    color: var(--text-main);
-                    margin-bottom: 4px;
-                  "
-                >
-                  Validation Feedback:
-                </div>
+                <div class="rules-l-28">Validation Feedback:</div>
                 <div
                   v-if="previewFailures.length > 0"
                   style="
@@ -368,14 +181,7 @@
                     {{ f }}
                   </div>
                 </div>
-                <div
-                  v-else
-                  style="
-                    color: var(--success);
-                    font-weight: 600;
-                    margin-bottom: 8px;
-                  "
-                >
+                <div v-else class="rules-l-30">
                   CDASH Field &amp; Pydantic Schema Aligned.
                 </div>
 
@@ -392,28 +198,11 @@
           </div>
 
           <!-- Editor Actions -->
-          <div
-            style="
-              margin-top: 20px;
-              display: flex;
-              justify-content: flex-end;
-              gap: 8px;
-              border-top: 1px solid var(--border);
-              padding-top: 16px;
-            "
-          >
-            <button
-              class="btn"
-              style="padding: 8px 16px; cursor: pointer"
-              @click="showEditor = false"
-            >
+          <div class="rules-l-31">
+            <button class="btn rules-l-32" @click="showEditor = false">
               Cancel
             </button>
-            <button
-              class="btn btn-primary"
-              style="padding: 8px 16px; cursor: pointer"
-              @click="promptSaveRule"
-            >
+            <button class="btn btn-primary rules-l-32" @click="promptSaveRule">
               Save Signed Rule
             </button>
           </div>
@@ -422,107 +211,52 @@
 
       <!-- Tab 2: Query Life-Cycle Dashboard & History Viewer (Sub-Issue 11) -->
       <div v-else-if="activeTab === 'queries'" class="card">
-        <div
-          class="card-title"
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
-          "
-        >
+        <div class="card-title rules-l-6">
           <span>Study Query Life-Cycle Dashboard</span>
-          <div style="display: flex; gap: 8px">
+          <div class="rules-l-20">
             <button
-              class="btn btn-secondary"
-              style="font-size: 0.85rem; padding: 6px 12px"
+              class="btn btn-secondary rules-l-33"
               @click="exportQueries('JSON')"
             >
               Export JSON
             </button>
             <button
-              class="btn btn-primary"
-              style="font-size: 0.85rem; padding: 6px 12px"
+              class="btn btn-primary rules-l-33"
               @click="exportQueries('CSV')"
             >
               Export CSV
             </button>
           </div>
         </div>
-        <p
-          style="
-            font-size: 0.85rem;
-            color: var(--semantic-color-text-secondary);
-            margin-bottom: 16px;
-          "
-        >
+        <p class="rules-l-34">
           Review, manage, and audit clinical query states (OPEN, ANSWERED,
           REOPENED, CLOSED) across all trial subjects.
         </p>
 
         <!-- Coding Dictionary Lookup Area -->
-        <div
-          style="
-            background-color: var(--semantic-color-surface-muted);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 16px;
-            margin-bottom: 24px;
-          "
-        >
-          <h2
-            style="
-              font-weight: bold;
-              font-size: 0.95rem;
-              color: var(--text-main);
-              margin-bottom: 8px;
-            "
-          >
-            Coding Dictionary Lookup Tool
-          </h2>
-          <div style="display: flex; gap: 8px; margin-bottom: 12px">
+        <div class="rules-l-35">
+          <h2 class="rules-l-36">Coding Dictionary Lookup Tool</h2>
+          <div class="rules-l-37">
             <input
               id="dm-dict-lookup-input"
               v-model="dictQuery"
               type="text"
               placeholder="Search dictionaries (MedDRA/WHODrug/NCI EVS)..."
-              style="
-                flex: 1;
-                padding: 8px;
-                border: 1px solid var(--border);
-                border-radius: 4px;
-                font-size: 0.85rem;
-              "
+              class="rules-l-38"
             />
-            <button
-              class="btn btn-primary"
-              style="font-size: 0.85rem"
-              @click="searchDict"
-            >
+            <button class="btn btn-primary rules-l-39" @click="searchDict">
               Search Dictionary
             </button>
           </div>
           <div
             v-if="dictSearching || codingStore.isSearching"
-            style="
-              font-size: 0.8rem;
-              color: var(--semantic-color-text-secondary);
-            "
+            class="rules-l-40"
           >
             Querying dictionaries...
           </div>
           <div
             v-else-if="codingStore.error"
-            class="dict-search-error-alert card"
-            style="
-              padding: 8px 12px;
-              background-color: var(--error-bg);
-              border-left: 4px solid var(--error);
-              border-radius: 4px;
-              color: var(--semantic-color-error);
-              font-size: 0.85rem;
-              margin-bottom: 8px;
-            "
+            class="dict-search-error-alert card rules-l-41"
           >
             {{ codingStore.error }}
           </div>
@@ -537,83 +271,61 @@
               padding: 8px;
             "
           >
-            <div
-              v-for="r in dictResults"
-              :key="r.code"
-              style="
-                padding: 4px 0;
-                border-bottom: 1px solid var(--semantic-color-surface-header);
-                font-size: 0.8rem;
-              "
-            >
-              <strong style="color: var(--accent)">{{ r.code }}</strong> -
+            <div v-for="r in dictResults" :key="r.code" class="rules-l-42">
+              <strong class="rules-l-43">{{ r.code }}</strong> -
               {{ r.name }} ({{ r.dictionary }})
             </div>
           </div>
         </div>
 
         <!-- Anomaly Detection Trigger & Query Filter Bar -->
-        <div
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 16px;
-          "
-        >
-          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <div class="rules-l-44">
+          <div class="rules-l-45">
             <button
-              class="btn btn-sm"
+              class="btn btn-sm rules-l-46"
               :class="
                 queryFilterStatus === 'ALL' ? 'btn-primary' : 'btn-secondary'
               "
-              style="font-size: 0.75rem; padding: 4px 10px"
               @click="queryFilterStatus = 'ALL'"
             >
               All Queries ({{ dashboardQueries.length }})
             </button>
             <button
-              class="btn btn-sm"
+              class="btn btn-sm rules-l-46"
               :class="
                 queryFilterStatus === 'CANDIDATE'
                   ? 'btn-primary'
                   : 'btn-secondary'
               "
-              style="font-size: 0.75rem; padding: 4px 10px"
               @click="queryFilterStatus = 'CANDIDATE'"
             >
               Staged Anomaly Candidates ({{ countCandidateQueries }})
             </button>
             <button
-              class="btn btn-sm"
+              class="btn btn-sm rules-l-46"
               :class="
                 queryFilterStatus === 'OPEN' ? 'btn-primary' : 'btn-secondary'
               "
-              style="font-size: 0.75rem; padding: 4px 10px"
               @click="queryFilterStatus = 'OPEN'"
             >
               Open ({{ countOpenQueries }})
             </button>
             <button
-              class="btn btn-sm"
+              class="btn btn-sm rules-l-46"
               :class="
                 queryFilterStatus === 'ANSWERED'
                   ? 'btn-primary'
                   : 'btn-secondary'
               "
-              style="font-size: 0.75rem; padding: 4px 10px"
               @click="queryFilterStatus = 'ANSWERED'"
             >
               Answered ({{ countAnsweredQueries }})
             </button>
             <button
-              class="btn btn-sm"
+              class="btn btn-sm rules-l-46"
               :class="
                 queryFilterStatus === 'CLOSED' ? 'btn-primary' : 'btn-secondary'
               "
-              style="font-size: 0.75rem; padding: 4px 10px"
               @click="queryFilterStatus = 'CLOSED'"
             >
               Closed ({{ countClosedQueries }})
@@ -621,13 +333,7 @@
           </div>
 
           <button
-            class="btn btn-sm btn-primary"
-            style="
-              font-size: 0.8rem;
-              display: flex;
-              align-items: center;
-              gap: 6px;
-            "
+            class="btn btn-sm btn-primary rules-l-47"
             @click="triggerAnomalyScan"
           >
             <span> Run Cross-Domain Anomaly Scan</span>
@@ -635,7 +341,7 @@
         </div>
 
         <!-- Queries Table -->
-        <table class="clinical-visit-matrix" style="width: 100%">
+        <table class="clinical-visit-matrix rules-l-48">
           <thead>
             <tr>
               <th scope="col">ID</th>
@@ -649,10 +355,8 @@
           <tbody>
             <tr v-for="q in filteredQueries" :key="q.id">
               <td>
-                <strong style="font-family: var(--semantic-font-mono)">{{
-                  q.id
-                }}</strong>
-                <div v-if="q.origin === 'AI_ASSISTED'" style="margin-top: 4px">
+                <strong class="rules-l-49">{{ q.id }}</strong>
+                <div v-if="q.origin === 'AI_ASSISTED'" class="rules-l-50">
                   <AiLabel label="AI-assisted" />
                 </div>
                 <div
@@ -660,7 +364,7 @@
                     q.origin === 'ANOMALY_DETECTOR' ||
                     q.query_type === 'CROSS_DOMAIN_ANOMALY'
                   "
-                  style="margin-top: 4px"
+                  class="rules-l-50"
                 >
                   <span class="clinical-badge clinical-badge--warning">
                     <ClinicalIcon name="alert-triangle" :size="16" />
@@ -679,25 +383,15 @@
                 <div><strong>Query:</strong> {{ q.message }}</div>
                 <div
                   v-if="q.explanation && q.explanation !== q.message"
-                  style="
-                    font-size: 0.8rem;
-                    color: var(--semantic-color-text-secondary);
-                    margin-top: 2px;
-                  "
+                  class="rules-l-51"
                 >
                   <em>Details:</em> {{ q.explanation }}
                 </div>
-                <div
-                  v-if="q.response"
-                  style="color: var(--text-main); margin-top: 4px"
-                >
+                <div v-if="q.response" class="rules-l-52">
                   <strong>Response:</strong> "{{ q.response }}" (Responded by:
                   {{ q.respondedBy }} on {{ q.respondedAt }})
                 </div>
-                <div
-                  v-if="q.closedBy"
-                  style="color: var(--semantic-color-success); margin-top: 4px"
-                >
+                <div v-if="q.closedBy" class="rules-l-53">
                   <strong>Closed:</strong> by {{ q.closedBy }} on
                   {{ q.closedAt }}
                 </div>
@@ -708,56 +402,37 @@
                 }}</span>
               </td>
               <td>
-                <div
-                  v-if="q.status === 'CANDIDATE'"
-                  style="display: flex; gap: 6px"
-                >
+                <div v-if="q.status === 'CANDIDATE'" class="rules-l-12">
                   <button
-                    class="btn btn-sm btn-primary"
-                    style="padding: 4px 8px; font-size: 0.75rem"
+                    class="btn btn-sm btn-primary rules-l-54"
                     @click="promptAdjudicateCandidate"
                   >
                     Approve (Open)
                   </button>
                   <button
-                    class="btn btn-sm"
-                    style="
-                      padding: 4px 8px;
-                      font-size: 0.75rem;
-                      background-color: var(--error-bg);
-                      color: var(--error);
-                    "
+                    class="btn btn-sm rules-l-55"
                     @click="promptAdjudicateCandidate"
                   >
                     Dismiss
                   </button>
                 </div>
-                <div
-                  v-else-if="q.status === 'ANSWERED'"
-                  style="display: flex; gap: 6px"
-                >
+                <div v-else-if="q.status === 'ANSWERED'" class="rules-l-12">
                   <button
-                    class="btn btn-sm btn-success"
-                    style="padding: 4px 8px; font-size: 0.75rem"
+                    class="btn btn-sm btn-success rules-l-54"
                     @click="promptUpdateQueryState(q, 'CLOSED')"
                   >
                     Close
                   </button>
                   <button
-                    class="btn btn-sm"
-                    style="padding: 4px 8px; font-size: 0.75rem"
+                    class="btn btn-sm rules-l-54"
                     @click="promptUpdateQueryState(q, 'REOPENED')"
                   >
                     Reopen
                   </button>
                 </div>
-                <div
-                  v-else-if="q.status === 'OPEN'"
-                  style="display: flex; gap: 6px"
-                >
+                <div v-else-if="q.status === 'OPEN'" class="rules-l-12">
                   <button
-                    class="btn btn-sm btn-secondary"
-                    style="padding: 4px 8px; font-size: 0.75rem"
+                    class="btn btn-sm btn-secondary rules-l-54"
                     @click="promptUpdateQueryState(q, 'ANSWERED')"
                   >
                     Add Response
@@ -806,6 +481,14 @@ import {
 } from "ui/builders";
 import { canonicalSerialize, sha256 } from "ui/signing";
 import { ClinicalIcon } from "ui/components";
+import { isDemoBuild } from "../utils/demoMode.js";
+import {
+  deriveStudyFormsFromUsdm,
+  deriveStudyFieldsFromUsdm,
+  buildRuleAssurancePayload,
+  validateRuleAssuranceLocally,
+  runRuleDryRunPreview,
+} from "../composables/useRulesAssurance.js";
 
 const rulesReasonOptions = [
   { value: "Initial Entry", text: "Initial Data Entry" },
@@ -1032,6 +715,18 @@ const mockStudyFields = [
   { id: "aeterm", name: "Adverse Event Term (aeterm)", formId: "form_ae" },
 ];
 
+const studyForms = computed(() =>
+  isDemoBuild() ? mockStudyForms : deriveStudyFormsFromUsdm(store.currentUsdm)
+);
+
+const studyFields = computed(() =>
+  isDemoBuild()
+    ? mockStudyFields
+    : deriveStudyFieldsFromUsdm(store.currentUsdm, store.ecrfFields)
+);
+
+const knownFieldIds = computed(() => studyFields.value.map((f) => f.id));
+
 // Authorization gating
 const hasEditAccess = computed(() => {
   // Check if user has sponsor_designer, data_manager, sponsor_admin or admin roles
@@ -1059,6 +754,9 @@ const targetForm = ref("");
 const queryMessage = ref("");
 const matchOperator = ref("and");
 const conditions = ref([]);
+const numericMin = ref("");
+const numericMax = ref("");
+const derivedDependencies = ref("");
 
 // Preview state
 const previewXpath = ref("");
@@ -1071,7 +769,7 @@ const pendingAction = ref(null); // { type: 'save' | 'delete' | 'query_state', r
 
 // Reusable rule-builder widget reactive state bridge
 const ruleEditorHtml = computed(() => {
-  return createRuleEditorHTML(mockStudyForms, mockStudyFields, {
+  return createRuleEditorHTML(studyForms.value, studyFields.value, {
     conditions: conditions.value,
     matchOperator: matchOperator.value,
     ruleType: ruleType.value,
@@ -1079,6 +777,9 @@ const ruleEditorHtml = computed(() => {
     ruleAction: ruleAction.value,
     targetForm: targetForm.value,
     queryMessage: queryMessage.value,
+    numericMin: numericMin.value,
+    numericMax: numericMax.value,
+    derivedDependencies: derivedDependencies.value,
   });
 });
 
@@ -1133,6 +834,12 @@ function handleEditorInput(e) {
 
   if (target.classList.contains("query-message-input")) {
     queryMessage.value = target.value;
+  } else if (target.classList.contains("numeric-min-input")) {
+    numericMin.value = target.value;
+  } else if (target.classList.contains("numeric-max-input")) {
+    numericMax.value = target.value;
+  } else if (target.classList.contains("derived-dependencies-input")) {
+    derivedDependencies.value = target.value;
   } else if (index !== null && !isNaN(index) && conditions.value[index]) {
     if (target.classList.contains("cond-right-value")) {
       conditions.value[index].rightValue = target.value;
@@ -1208,102 +915,44 @@ function serializeConditions() {
   return serializeConditionsTree(conditions.value, matchOperator.value);
 }
 
+function buildRulePayload() {
+  return buildRuleAssurancePayload({
+    ruleType: ruleType.value,
+    targetField: targetField.value,
+    targetForm: targetForm.value,
+    ruleAction: ruleAction.value,
+    queryMessage: queryMessage.value,
+    numericMin: numericMin.value,
+    numericMax: numericMax.value,
+    derivedDependencies: derivedDependencies.value,
+    condition: serializeConditions(),
+    knownFieldIds: knownFieldIds.value,
+    activeRules: activeRules.value,
+    editingRuleId: editingRuleId.value,
+  });
+}
+
+function runLocalAssuranceValidation(payload) {
+  return validateRuleAssuranceLocally(
+    payload,
+    knownFieldIds.value,
+    editingRuleId.value
+  );
+}
+
 // Dry-run preview REST API compilation
 async function triggerPreview() {
-  const payload = {
-    type: ruleType.value,
-    condition: serializeConditions(),
-    target_field:
-      ruleType.value !== "cross_form_check" ? targetField.value || null : null,
-    target_form:
-      ruleType.value === "skip_logic" ? targetForm.value || null : null,
-    action: ruleType.value === "skip_logic" ? ruleAction.value : null,
-    query_message:
-      ruleType.value !== "skip_logic" ? queryMessage.value || null : null,
-  };
-
-  try {
-    try {
-      await rulesApi.validateStudyRule(
-        "study_1",
-        payload,
-        "Rule compilation preview"
-      );
-    } catch (vErr) {
-      console.warn("Live-validation endpoint returned errors:", vErr);
-    }
-
-    const data = await rulesApi.previewStudyRule(
-      "study_1",
-      payload,
-      "Rule compilation preview"
-    );
-    previewXpath.value = data.xpath;
-    previewFailures.value = data.failures || [];
-    previewCircularCycles.value = data.circular_cycles || [];
-  } catch (err) {
-    // Graceful degraded local compiling sandbox
-    console.warn(
-      "Dry-run preview API failed, performing fallback local compilation:",
-      err
-    );
-    compileLocalFallback(payload);
-  }
-}
-
-function compileLocalFallback(payload) {
-  function compileNode(node) {
-    if (!node) return "";
-    if (node.type === "constant") {
-      return typeof node.value === "string"
-        ? `'${node.value}'`
-        : String(node.value);
-    }
-    if (node.type === "field_ref") {
-      return `/clinical_data/${node.field_ref.form_id ? node.field_ref.form_id + "/" : ""}${node.field_ref.field_id}`;
-    }
-    if (node.type === "function") {
-      const fnName = node.operator === "is_empty" ? "empty" : "not(empty";
-      const closing = node.operator === "is_not_empty" ? ")" : "";
-      return `${fnName}(${compileNode(node.operands[0])})${closing}`;
-    }
-    if (node.type === "comparison") {
-      return `(${compileNode(node.operands[0])} ${node.operator === "==" ? "=" : node.operator} ${compileNode(node.operands[1])})`;
-    }
-    if (node.type === "logical") {
-      const ops = node.operands
-        .map(compileNode)
-        .join(` ${node.operator.toUpperCase()} `);
-      return `(${ops})`;
-    }
-    return "";
-  }
-
-  previewXpath.value = compileNode(payload.condition);
-  previewFailures.value = [];
-  previewCircularCycles.value = [];
-
-  // Basic circular validation
-  if (payload.type === "skip_logic" && payload.target_field) {
-    const refs = traverseRefs(payload.condition);
-    if (refs.includes(payload.target_field)) {
-      previewCircularCycles.value.push(
-        `Circular dependency: ${payload.target_field} -> ${payload.target_field}`
-      );
-    }
-  }
-}
-
-function traverseRefs(node) {
-  if (!node) return [];
-  if (node.type === "field_ref") return [node.field_ref.field_id];
-  let refs = [];
-  if (node.operands) {
-    node.operands.forEach((op) => {
-      refs = refs.concat(traverseRefs(op));
-    });
-  }
-  return refs;
+  const payload = buildRulePayload();
+  const localCheck = runLocalAssuranceValidation(payload);
+  const result = await runRuleDryRunPreview(
+    rulesApi,
+    "study_1",
+    payload,
+    localCheck
+  );
+  previewXpath.value = result.xpath;
+  previewFailures.value = result.failures;
+  previewCircularCycles.value = result.cycles;
 }
 
 function openRuleEditor(rule = null) {
@@ -1314,6 +963,13 @@ function openRuleEditor(rule = null) {
     ruleAction.value = rule.action || "show";
     targetForm.value = rule.target_form || "";
     queryMessage.value = rule.query_message || "";
+    numericMin.value =
+      rule.numeric_bounds?.min != null ? String(rule.numeric_bounds.min) : "";
+    numericMax.value =
+      rule.numeric_bounds?.max != null ? String(rule.numeric_bounds.max) : "";
+    derivedDependencies.value = Array.isArray(rule.dependencies)
+      ? rule.dependencies.join(", ")
+      : "";
 
     const deserialized = deserializeConditionsTree(rule.condition);
     conditions.value = deserialized.conditions;
@@ -1329,6 +985,9 @@ function openRuleEditor(rule = null) {
     ruleAction.value = "show";
     targetForm.value = "";
     queryMessage.value = "";
+    numericMin.value = "";
+    numericMax.value = "";
+    derivedDependencies.value = "";
     conditions.value = [];
     matchOperator.value = "and";
     addConditionRow();
@@ -1364,17 +1023,23 @@ function promptSaveRule() {
     return;
   }
 
-  const payload = {
-    type: ruleType.value,
-    condition: serializeConditions(),
-    target_field:
-      ruleType.value !== "cross_form_check" ? targetField.value || null : null,
-    target_form:
-      ruleType.value === "skip_logic" ? targetForm.value || null : null,
-    action: ruleType.value === "skip_logic" ? ruleAction.value : null,
-    query_message:
-      ruleType.value !== "skip_logic" ? queryMessage.value || null : null,
-  };
+  const payload = buildRulePayload();
+  const localCheck = runLocalAssuranceValidation(payload);
+  previewFailures.value = localCheck.failures;
+  previewCircularCycles.value = localCheck.cycles;
+
+  if (localCheck.failures.length > 0 || localCheck.cycles.length > 0) {
+    const firstIssue =
+      localCheck.cycles[0] ||
+      localCheck.failures[0] ||
+      "Rule failed kernel assurance validation.";
+    toasts.push({
+      tone: "error",
+      title: "Rule Validation Blocked",
+      message: firstIssue,
+    });
+    return;
+  }
 
   pendingAction.value = {
     type: "save",
@@ -1537,7 +1202,17 @@ watch(
 );
 
 watch(
-  [ruleType, targetField, ruleAction, targetForm, queryMessage, matchOperator],
+  [
+    ruleType,
+    targetField,
+    ruleAction,
+    targetForm,
+    queryMessage,
+    matchOperator,
+    numericMin,
+    numericMax,
+    derivedDependencies,
+  ],
   () => {
     triggerPreview();
   }
@@ -1550,55 +1225,4 @@ onMounted(async () => {
 });
 </script>
 
-<style scoped>
-.rule-card:hover {
-  border-color: var(--accent) !important;
-  box-shadow: var(--shadow-sm);
-}
-
-.rules-gating-banner {
-  border-left: 4px solid var(--error);
-  background-color: var(--error-bg);
-  padding: 24px;
-}
-
-.rules-gating-content {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-}
-
-.rules-gating-icon {
-  font-size: 2rem;
-}
-
-.rules-gating-title {
-  color: var(--error);
-  font-weight: bold;
-  margin-bottom: 8px;
-}
-
-.rules-gating-text {
-  color: var(--neutral-dark);
-  font-size: 0.95rem;
-  line-height: 1.6;
-}
-
-.rule-card-item {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 12px;
-  background-color: var(--neutral-light);
-  transition:
-    background-color 0.2s,
-    border-color 0.2s;
-}
-
-.rule-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 8px;
-}
-</style>
+<style scoped src="./rulesView.css"></style>
