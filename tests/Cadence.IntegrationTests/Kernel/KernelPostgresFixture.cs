@@ -54,10 +54,12 @@ using Cadence.Rules.Packs;
 using Cadence.Standards;
 using Cadence.Testing.Commands;
 using Cadence.Testing.Persistence;
+using Cadence.Testing.Security;
 using Cadence.Testing.Time;
 using Cadence.TestSupport.Database;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
@@ -193,7 +195,13 @@ public class KernelPostgresFixture : IAsyncLifetime
             .AddKernelIdentityVaultPersistence(VaultMasterKey, VaultRegion)
             .AddKernelPatientIdentityStewardship();
         Cadence.Security.DependencyInjection.CadenceSecurityServiceCollectionExtensions.AddKernelLockCertificateSigner(services);
-        Cadence.Security.DependencyInjection.CadenceSecurityServiceCollectionExtensions.AddAuditCheckpointSigning(services);
+        IConfiguration auditCheckpointConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [Cadence.Security.Audit.AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable] = TestSecurityContext.AuditCheckpointPrivateKeyPem,
+            })
+            .Build();
+        Cadence.Security.DependencyInjection.CadenceSecurityServiceCollectionExtensions.AddAuditCheckpointSigning(services, auditCheckpointConfiguration);
         ConfigureServices(services);
         services.TryAddSingleton<IHostEnvironment>(new FixtureHostEnvironment());
         if (services.All(d => d.ServiceType != typeof(ITaskConfigurationCatalog)))

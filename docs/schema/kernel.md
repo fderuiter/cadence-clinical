@@ -192,7 +192,7 @@ Entity: `AuditChainSeal`
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | no |  | PK |
 | `algorithm` | `character varying(64)` | yes |  |  |
-| `chain_id` | `character varying(128)` | yes |  |  |
+| `chain_id` | `character varying(128)` | no |  |  |
 | `cutoff_at_utc` | `timestamp with time zone` | yes |  |  |
 | `envelope_version` | `character varying(64)` | yes |  |  |
 | `hash` | `character varying(64)` | no |  |  |
@@ -205,7 +205,7 @@ Entity: `AuditChainSeal`
 
 Indexes:
 
-- `IX_audit_chain_seals_tenant_id_sequence`: unique (`tenant_id`, `sequence`)
+- `IX_audit_chain_seals_tenant_id_chain_id_sequence`: unique (`tenant_id`, `chain_id`, `sequence`)
 
 ## kernel.audit_entries
 
