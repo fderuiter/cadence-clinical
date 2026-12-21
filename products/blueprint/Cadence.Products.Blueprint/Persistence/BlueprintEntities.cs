@@ -85,6 +85,8 @@ public sealed class BlueprintCompilationArtifactRecord : IGxPAuditable
 
     public string StagedConceptsJson { get; init; } = "[]";
 
+    public string StagedTerminologyJson { get; init; } = "[]";
+
     public DateTime CreatedAt { get; init; }
 
     public string CreatedBy { get; init; } = string.Empty;

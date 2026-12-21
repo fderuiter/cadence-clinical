@@ -1,0 +1,764 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Time;
+using Cadence.Ddf;
+using Cadence.Kernel;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Protocol.Design;
+using Cadence.Kernel.Protocol.Import;
+using Cadence.Products.Blueprint.Compiler;
+using Cadence.Products.Blueprint.Contracts;
+using Cadence.Products.Blueprint.Persistence;
+using Cadence.Testing;
+using Cadence.TestSupport.Database;
+
+using FluentAssertions;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+
+using Xunit;
+
+namespace Cadence.Products.Blueprint.UnitTests;
+
+/// <summary>
+/// Unit tests for Blueprint terminology resolution, deterministic content-addressed staging,
+/// fail-closed conflict detection, and authoritative Core Kernel registration during promotion.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class BlueprintTerminologyStagingTests
+{
+    private const string UsdmWithSexCodelistV1 = """
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_1",
+            "name": "CADENCE-TERM",
+            "versions": [
+              {
+                "id": "SV_1",
+                "titles": [
+                  { "id": "T_1", "text": "Terminology Staging Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
+    private const string UsdmWithSexCodelistV2Revised = """
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_1",
+            "name": "CADENCE-TERM",
+            "versions": [
+              {
+                "id": "SV_2",
+                "titles": [
+                  { "id": "T_1", "text": "Terminology Staging Trial v2", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
+                          { "id": "RC_U", "code": { "code": "U", "decode": "Unknown", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
+    private const string UsdmWithIntraProtocolConflictingCodelist = """
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_CONFLICT",
+            "name": "CADENCE-TERM-CONFLICT",
+            "versions": [
+              {
+                "id": "SV_1",
+                "titles": [
+                  { "id": "T_1", "text": "Conflicting Codelist Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX_1",
+                    "name": "Sex Primary",
+                    "label": "Biological Sex Primary",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX_1",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "BC_SEX_2",
+                    "name": "Sex Secondary",
+                    "label": "Biological Sex Secondary",
+                    "code": { "id": "AC_2", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX_2",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F2", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
+                          { "id": "RC_M2", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
+                          { "id": "RC_U2", "code": { "code": "U", "decode": "Unknown", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX_1", "BC_SEX_2" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
+    private const string OdmWithCodeList = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileType="Snapshot" FileOID="OID-ODM-CL-1" CreationDateTime="2026-12-01T10:00:00Z">
+          <Study OID="S.CL1">
+            <GlobalVariables>
+              <StudyName>ODM CodeList Study</StudyName>
+              <StudyDescription>ODM codelist staging test</StudyDescription>
+              <ProtocolName>BP-ODM-CL-001</ProtocolName>
+            </GlobalVariables>
+            <MetaDataVersion OID="MDV.1" Name="v1.0">
+              <Protocol>
+                <StudyEventRef StudyEventOID="SE.SCR" OrderNumber="1" Mandatory="Yes"/>
+              </Protocol>
+              <StudyEventDef OID="SE.SCR" Name="Screening" Repeating="No" Type="Scheduled">
+                <FormRef FormOID="F.DM" OrderNumber="1" Mandatory="Yes"/>
+              </StudyEventDef>
+              <FormDef OID="F.DM" Name="Demographics" Repeating="No">
+                <ItemGroupRef ItemGroupOID="IG.DM" OrderNumber="1" Mandatory="Yes"/>
+              </FormDef>
+              <ItemGroupDef OID="IG.DM" Name="Demographics Group" Repeating="No">
+                <ItemRef ItemOID="I.SEX" OrderNumber="1" Mandatory="Yes"/>
+              </ItemGroupDef>
+              <ItemDef OID="I.SEX" Name="Sex" DataType="text">
+                <Question><TranslatedText xml:lang="en">Biological Sex</TranslatedText></Question>
+                <CodeListRef CodeListOID="CL.SEX"/>
+              </ItemDef>
+              <CodeList OID="CL.SEX" Name="Sex" DataType="text">
+                <CodeListItem CodedValue="F"><Decode><TranslatedText xml:lang="en">Female</TranslatedText></Decode></CodeListItem>
+                <CodeListItem CodedValue="M"><Decode><TranslatedText xml:lang="en">Male</TranslatedText></Decode></CodeListItem>
+              </CodeList>
+            </MetaDataVersion>
+          </Study>
+        </ODM>
+        """;
+
+    private static (BlueprintCompilerService Compiler, BlueprintPromotionService Promotion, RecordingKernelCommandSender Commands, InMemoryConceptRegistry Registry, BlueprintDbContext Db) CreateSut(
+        InMemoryConceptRegistry? registry = null,
+        RecordingKernelCommandSender? commands = null)
+    {
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock);
+        services.AddCadenceCoreGxP();
+        ServiceProvider sp = services.BuildServiceProvider();
+
+        DbContextOptions<BlueprintDbContext> dbOptions = new DbContextOptionsBuilder<BlueprintDbContext>()
+            .UseInMemoryDatabase($"blueprint-term-unit-{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestEfServiceProviders.InMemoryIgnoringTransactions)
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+        var db = new BlueprintDbContext(dbOptions);
+
+        IGxPMerkleAuditService<BlueprintDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BlueprintDbContext>>();
+        var conceptRegistry = registry ?? new InMemoryConceptRegistry();
+        var kernelCommands = commands ?? new RecordingKernelCommandSender();
+
+        var compiler = new BlueprintCompilerService(
+            db,
+            clock,
+            audit,
+            new ProtocolDesignImporterService(),
+            new ProtocolFormCompiler(),
+            conceptRegistry: conceptRegistry,
+            simulationEngine: null,
+            amendmentImpact: null,
+            kernelCommands: kernelCommands);
+
+        var promotion = new BlueprintPromotionService(
+            db,
+            clock,
+            audit,
+            kernelCommands,
+            protocolVersions: null,
+            conceptRegistry: conceptRegistry);
+
+        return (compiler, promotion, kernelCommands, conceptRegistry, db);
+    }
+
+    private static GxPCallerContext DesignerCaller(ClinicalTenantId tenantKey) =>
+        new(
+            "designer-term-1",
+            tenantKey,
+            new HashSet<string>(["sponsor_designer"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            IsParticipant: false,
+            ParticipantSubject: null);
+
+    private static IReadOnlyList<JsonElement> ParseStagedArray(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.EnumerateArray().Select(static e => e.Clone()).ToList();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenTerminologyNotRegistered_StagesDeterministicVersion_AndDiffersWhenEntriesChange()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, _, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId studyA = ClinicalStudyId.New();
+        ClinicalStudyId studyB = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact buildA = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, studyA, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile v1 study A", "usdm_json"),
+            ct);
+        BlueprintCompilationArtifact buildB = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, studyB, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile v1 study B", "usdm_json"),
+            ct);
+        BlueprintCompilationArtifact buildV2 = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, studyA, "v2.0", UsdmWithSexCodelistV2Revised, [], [], "Compile v2 revised codelist", "usdm_json"),
+            ct);
+
+        BlueprintCompilationArtifactRecord recA = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == buildA.BuildId, ct);
+        BlueprintCompilationArtifactRecord recB = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == buildB.BuildId, ct);
+        BlueprintCompilationArtifactRecord recV2 = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == buildV2.BuildId, ct);
+
+        IReadOnlyList<JsonElement> stagedA = ParseStagedArray(recA.StagedTerminologyJson);
+        IReadOnlyList<JsonElement> stagedB = ParseStagedArray(recB.StagedTerminologyJson);
+        IReadOnlyList<JsonElement> stagedV2 = ParseStagedArray(recV2.StagedTerminologyJson);
+
+        stagedA.Should().ContainSingle();
+        stagedB.Should().ContainSingle();
+        stagedV2.Should().ContainSingle();
+
+        Guid versionIdA = stagedA[0].GetProperty("CodeSystemVersionId").GetGuid();
+        Guid versionIdB = stagedB[0].GetProperty("CodeSystemVersionId").GetGuid();
+        Guid versionIdV2 = stagedV2[0].GetProperty("CodeSystemVersionId").GetGuid();
+
+        string shaA = stagedA[0].GetProperty("Package").GetProperty("Sha256").GetString()!;
+        string shaB = stagedB[0].GetProperty("Package").GetProperty("Sha256").GetString()!;
+        string shaV2 = stagedV2[0].GetProperty("Package").GetProperty("Sha256").GetString()!;
+
+        versionIdA.Should().Be(versionIdB, "identical codelists in the same tenant must share a content-addressed version ID");
+        shaA.Should().Be(shaB);
+        versionIdV2.Should().NotBe(versionIdA, "revised codelist entries must produce a distinct immutable version ID");
+        shaV2.Should().NotBe(shaA);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenTerminologyAlreadyRegistered_ReusesExistingVersionWithoutStaging()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var (compiler, promotion, commands, _, db) = CreateSut(registry: registry);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        CodeSystemId existingSystemId = CodeSystemId.New();
+        CodeSystemVersionId existingVersionId = CodeSystemVersionId.New();
+
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(existingSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
+            new CodeSystemVersionView(existingVersionId, existingSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting", 2),
+            [
+                new CodeSystemEntryView(existingVersionId, "F", "Female", "SEX", "F", null, []),
+                new CodeSystemEntryView(existingVersionId, "M", "Male", "SEX", "M", null, []),
+            ]);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile reusing CT", "usdm_json"),
+            ct);
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        ParseStagedArray(record.StagedTerminologyJson).Should().BeEmpty();
+
+        BlueprintPromotionResult promoted = await promotion.PromoteBuildAsync(
+            DesignerCaller(tenant),
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote reusing existing CT"),
+            "designer-term-1",
+            "sig-reuse-1",
+            ct);
+
+        promoted.AlreadyPromoted.Should().BeFalse();
+        commands.SentCommands.OfType<RegisterCodeSystem>().Should().BeEmpty();
+        commands.SentCommands.OfType<ImportCodeSystemVersion>().Should().BeEmpty();
+        ImportProtocolDraft dispatchedDraft = commands.SentCommands.OfType<ImportProtocolDraft>().Should().ContainSingle().Subject;
+        dispatchedDraft.Content.Should().Contain(existingVersionId.Value.ToString("D"));
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileAndPromote_OdmWithCodeList_RegistersCodeSystemAndVersionBeforeProtocolDraft()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, promotion, commands, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, study, "v1.0", OdmWithCodeList, [], [], "Compile ODM with codelist", "odm_xml", "dm.odm.xml"),
+            ct);
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        IReadOnlyList<JsonElement> staged = ParseStagedArray(record.StagedTerminologyJson);
+        staged.Should().ContainSingle();
+        staged[0].GetProperty("Entries").EnumerateArray().Select(e => e.GetProperty("Code").GetString()).Should().BeEquivalentTo("F", "M");
+
+        await promotion.PromoteBuildAsync(
+            caller,
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote ODM with codelist"),
+            "designer-term-1",
+            "sig-odm-1",
+            ct);
+
+        commands.SentCommands.Select(c => c.GetType().Name)
+            .Should().ContainInOrder(nameof(RegisterCodeSystem), nameof(ImportCodeSystemVersion), nameof(ImportProtocolDraft));
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenInlineCodelistHasConflictingDuplicateCode_FailsClosedWith409()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, _, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithIntraProtocolConflictingCodelist, [], [], "Compile intra-protocol conflict", "usdm_json"),
+            ct);
+
+        BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_CONFLICT");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenPreRegisteredTerminologyConflictsWithInlineEntries_FailsClosedWith409()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var (compiler, _, _, _, db) = CreateSut(registry: registry);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        CodeSystemId existingSystemId = CodeSystemId.New();
+        CodeSystemVersionId existingVersionId = CodeSystemVersionId.New();
+
+        // Pre-register sdtmct 2024-09-27 with a conflicting display for code "F".
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(existingSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
+            new CodeSystemVersionView(existingVersionId, existingSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting", 2),
+            [
+                new CodeSystemEntryView(existingVersionId, "F", "Female (Authoritative)", "SEX", "F", null, []),
+                new CodeSystemEntryView(existingVersionId, "M", "Male", "SEX", "M", null, []),
+            ]);
+
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile conflicting CT", "usdm_json"),
+            ct);
+
+        BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_CONFLICT");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task PromoteBuild_WhenKernelHasConflictingVersionAtSameSystemAndLabel_FailsClosedWith409()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var commands = new RecordingKernelCommandSender { RejectImportWithAlreadyExists = true };
+        var (compiler, promotion, _, _, db) = CreateSut(registry: registry, commands: commands);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile before conflict", "usdm_json"),
+            ct);
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        JsonElement staged = ParseStagedArray(record.StagedTerminologyJson).Single();
+
+        Guid codeSystemId = staged.GetProperty("CodeSystemId").GetGuid();
+        string systemUri = staged.GetProperty("SystemUri").GetString()!;
+        string systemName = staged.GetProperty("SystemName").GetString()!;
+        string publisher = staged.GetProperty("Publisher").GetString()!;
+        string versionLabel = staged.GetProperty("VersionLabel").GetString()!;
+        DateOnly releasedOn = DateOnly.Parse(staged.GetProperty("ReleasedOn").GetString()!, CultureInfo.InvariantCulture);
+        int entryCount = staged.GetProperty("Entries").GetArrayLength();
+
+        // Simulate another actor registering a conflicting package at the same (SystemUri, VersionLabel) between compile and promote.
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(CodeSystemId.FromGuid(codeSystemId), systemUri, systemName, publisher, LicenseClass.Licensed),
+            new CodeSystemVersionView(
+                CodeSystemVersionId.New(),
+                CodeSystemId.FromGuid(codeSystemId),
+                systemUri,
+                versionLabel,
+                releasedOn,
+                LicenseClass.Licensed,
+                "sha256:conflicting-different-package",
+                entryCount),
+            []);
+
+        Func<Task> act = () => promotion.PromoteBuildAsync(
+            caller,
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote hitting conflict"),
+            "designer-term-1",
+            "sig-conflict-1",
+            ct);
+
+        BlueprintPromotionException ex = (await act.Should().ThrowAsync<BlueprintPromotionException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_CONFLICT");
+        commands.SentCommands.OfType<ImportProtocolDraft>().Should().BeEmpty("protocol draft must not be created when terminology registration fails");
+    }
+
+    private sealed class RecordingKernelCommandSender : IKernelCommandSender
+    {
+        public List<object> SentCommands { get; } = [];
+
+        public bool RejectImportWithAlreadyExists { get; init; }
+
+        public Task<CommandResult<TResult>> SendAsync<TResult>(
+            ICommand<TResult> command,
+            CommandMetadata? metadata = null,
+            CancellationToken cancellationToken = default)
+        {
+            SentCommands.Add(command);
+            if (command is RegisterCodeSystem reg)
+            {
+                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)reg.CodeSystemId));
+            }
+
+            if (command is ImportCodeSystemVersion importVersion)
+            {
+                if (RejectImportWithAlreadyExists)
+                {
+                    return Task.FromResult(CommandResult<TResult>.Failure(
+                        new KernelError("K.AlreadyExists", StatusCodes.Status409Conflict, "CodeSystemVersion already exists.")));
+                }
+
+                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)importVersion.CodeSystemVersionId));
+            }
+
+            if (command is ImportProtocolDraft importDraft)
+            {
+                var state = new ProtocolVersionState(importDraft.TargetVersionId, importDraft.StudyId, 1, ProtocolVersionStatus.Draft, null);
+                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)state));
+            }
+
+            if (command is CreateProtocolDraft createDraft)
+            {
+                var state = new ProtocolVersionState(createDraft.ProtocolVersionId, createDraft.StudyId, 1, ProtocolVersionStatus.Draft, null);
+                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)state));
+            }
+
+            throw new NotSupportedException($"Unexpected command: {command.GetType().Name}");
+        }
+    }
+
+    private sealed class InMemoryConceptRegistry : IConceptRegistry
+    {
+        private readonly List<(TenantId Tenant, CodeSystemView System)> _systems = [];
+        private readonly List<(TenantId Tenant, CodeSystemVersionView Version, IReadOnlyList<CodeSystemEntryView> Entries)> _versions = [];
+
+        public void SeedVersion(
+            TenantId tenant,
+            CodeSystemView system,
+            CodeSystemVersionView version,
+            IReadOnlyList<CodeSystemEntryView> entries)
+        {
+            _systems.Add((tenant, system));
+            _versions.Add((tenant, version, entries));
+        }
+
+        public Task<ConceptVersionView?> ResolveAsync(TenantId tenant, ConceptRef concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<ConceptVersionView?> GetCurrentAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default)
+        {
+            CodeSystemView? match = _systems
+                .Where(s => s.Tenant == tenant && string.Equals(s.System.Uri, codeSystemUri, StringComparison.Ordinal))
+                .Select(static s => s.System)
+                .FirstOrDefault();
+            return Task.FromResult(match);
+        }
+
+        public Task<CodeSystemVersionView?> GetCodeSystemVersionAsync(TenantId tenant, CodeSystemVersionId versionId, CancellationToken cancellationToken = default)
+        {
+            CodeSystemVersionView? match = _versions
+                .Where(v => v.Tenant == tenant && v.Version.Id == versionId)
+                .Select(static v => v.Version)
+                .FirstOrDefault();
+            return Task.FromResult(match);
+        }
+
+        public Task<CodeSystemVersionView?> FindCodeSystemVersionAsync(TenantId tenant, string codeSystemUri, string version, CancellationToken cancellationToken = default)
+        {
+            CodeSystemVersionView? match = _versions
+                .Where(v => v.Tenant == tenant
+                    && string.Equals(v.Version.CodeSystemUri, codeSystemUri, StringComparison.Ordinal)
+                    && string.Equals(v.Version.Version, version, StringComparison.Ordinal))
+                .Select(static v => v.Version)
+                .FirstOrDefault();
+            return Task.FromResult(match);
+        }
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> LookupAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default)
+        {
+            var match = _versions.FirstOrDefault(v => v.Tenant == tenant && v.Version.Id == coding.CodeSystemVersionId);
+            if (match.Entries is null)
+            {
+                return Task.FromResult<IReadOnlyList<CodeSystemEntryView>>([]);
+            }
+
+            return Task.FromResult<IReadOnlyList<CodeSystemEntryView>>(
+                match.Entries.Where(e => string.Equals(e.Code, coding.Code, StringComparison.Ordinal)).ToList());
+        }
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> GetGroupAsync(TenantId tenant, CodeSystemVersionId version, string groupCode, CancellationToken cancellationToken = default)
+        {
+            var match = _versions.FirstOrDefault(v => v.Tenant == tenant && v.Version.Id == version);
+            if (match.Entries is null)
+            {
+                return Task.FromResult<IReadOnlyList<CodeSystemEntryView>>([]);
+            }
+
+            return Task.FromResult<IReadOnlyList<CodeSystemEntryView>>(
+                match.Entries.Where(e => string.Equals(e.GroupCode, groupCode, StringComparison.Ordinal)).ToList());
+        }
+
+        public Task<IReadOnlyList<ConceptMappingView>> ResolveCodingAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
+
+        public Task<IReadOnlyList<ConceptMappingView>> GetMappingsAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
+    }
+}

@@ -131,8 +131,16 @@ public interface IConceptRegistry
     /// <summary>The CDISC Biomedical Concept with this CDISC concept code, at its current version.</summary>
     Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default);
 
+    /// <summary>The code system registered for <paramref name="codeSystemUri"/> in the tenant, or null if absent.</summary>
+    Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CodeSystemView?>(null);
+
     /// <summary>A named version of a code system. <paramref name="version"/> is required; a blank one throws.</summary>
     Task<CodeSystemVersionView?> FindCodeSystemVersionAsync(TenantId tenant, string codeSystemUri, string version, CancellationToken cancellationToken = default);
+
+    /// <summary>A code-system version by its typed identifier within the tenant, or null if absent.</summary>
+    Task<CodeSystemVersionView?> GetCodeSystemVersionAsync(TenantId tenant, CodeSystemVersionId versionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CodeSystemVersionView?>(null);
 
     /// <summary>Every entry for the code in its pinned version, one per group it appears in.</summary>
     Task<IReadOnlyList<CodeSystemEntryView>> LookupAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default);
@@ -162,6 +170,14 @@ public sealed record ConceptVersionView(
     int CurrentVersion,
     ConceptMappingState MappingState,
     DateTimeOffset RecordedAt);
+
+/// <summary>A code system registered in a tenant's Concept Registry.</summary>
+public sealed record CodeSystemView(
+    CodeSystemId Id,
+    string Uri,
+    string Name,
+    string Publisher,
+    LicenseClass License);
 
 /// <summary>A code-system version and where it came from.</summary>
 public sealed record CodeSystemVersionView(

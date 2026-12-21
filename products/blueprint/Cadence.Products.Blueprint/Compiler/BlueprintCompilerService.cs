@@ -85,6 +85,7 @@ public sealed partial class BlueprintCompilerService(
             soa_count = compiled.ScheduleOfActivities.Length,
             edit_check_count = compiled.EditCheckRuleIds.Length,
             import_note_count = compiled.ImportNotes.Count,
+            staged_terminology_count = compiled.StagedTerminology.Count,
         });
 
         GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
@@ -99,6 +100,7 @@ public sealed partial class BlueprintCompilerService(
 
         string importNotesJson = JsonSerializer.Serialize(compiled.ImportNotes);
         string stagedConceptsJson = JsonSerializer.Serialize(compiled.StagedConcepts);
+        string stagedTerminologyJson = JsonSerializer.Serialize(compiled.StagedTerminology);
 
         await _db.ExecuteGxPProductWriteAsync(
             _ =>
@@ -136,6 +138,7 @@ public sealed partial class BlueprintCompilerService(
                     OdmXml = compiled.CompiledForm?.OdmXml,
                     ImportNotesJson = importNotesJson,
                     StagedConceptsJson = stagedConceptsJson,
+                    StagedTerminologyJson = stagedTerminologyJson,
                     CreatedAt = nowUtc.UtcDateTime,
                     CreatedBy = actorId,
                     ReasonForChange = reason,
