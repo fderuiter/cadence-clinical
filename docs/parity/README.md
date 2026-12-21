@@ -12,7 +12,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Platform | 16 | 16 | 9 | 0 | 5 | 1 | 1 | 0 | 0 | 56.3% | 6 |
 | Core | 102 | 102 | 35 | 0 | 34 | 33 | 0 | 0 | 0 | 34.3% | 0 |
-| Workspace | 94 | 94 | 32 | 0 | 49 | 13 | 0 | 0 | 0 | 34.0% | 0 |
+| Workspace | 94 | 94 | 37 | 0 | 44 | 13 | 0 | 0 | 0 | 39.4% | 0 |
 | Blueprint | 111 | 19 | 19 | 0 | 0 | 0 | 0 | 0 | 92 | 17.1% | 0 |
 | Folio | 88 | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 76 | 13.6% | 0 |
 | Atlas | 92 | 9 | 9 | 0 | 0 | 0 | 0 | 0 | 83 | 9.8% | 0 |
@@ -21,7 +21,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 294 | 155 | 0 | 91 | 47 | 1 | 0 | 520 | 19.0% | 6 |
+| Total | 814 | 294 | 160 | 0 | 86 | 47 | 1 | 0 | 520 | 19.7% | 6 |
 
 ## Top P0 and P1 candidates
 
@@ -30,13 +30,13 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | CORE-NFR-702 | P0 | 27 | Partial | Scope guards exist. Qualify ASVS controls across transport, secrets, attachments and consumers. | Unassessed |
 | PLAT-NFR-701 | P0 | 27 | Partial | Qualify ASVS control mapping, revocation timing, service identity denials, public crossing allowlist, indirect treatment protection and production participant credential provisioning. Verified: AllocateSchema_EnforcesDedicatedBlindingRole_RestrictiveRls_AndImmutabilityTriggers_InPostgres verifies the four required ordinary product identity read denials. | Unassessed |
 | WORK-FEAT-711 | P0 | 27 | Partial | OIDC gates protected routes. Distinct initialization, challenge, unavailable and recheck outcomes need joint proof. | Unassessed |
-| WORK-FEAT-720 | P0 | 27 | Partial | Demo USDM text applies explicitly. Live replacement, pending edits surviving older refresh and structural validation need proof. | Unassessed |
-| WORK-FEAT-726 | P0 | 27 | Partial | The renderer evaluates visibility. Unresolved-target findings and retained declarations for the same live revision need proof. | Unassessed |
-| WORK-FEAT-728 | P0 | 27 | Partial | Validation and previews exist. Prove impossible bounds are rejected on apply with the previous candidate unchanged. | Unassessed |
-| WORK-FEAT-729 | P0 | 27 | Partial | The evaluator tracks references and demo cycles. Live calculations, unresolved dependencies and fail-closed behavior need qualification. | Unassessed |
-| WORK-FEAT-732 | P0 | 27 | Partial | Validation distinguishes invalid and degraded outcomes. Prove exact question diagnostics and blocked certification on lookup failures. | Unassessed |
 | WORK-FEAT-735 | P0 | 27 | Partial | Governed forks exist. Prove exact form revision and atomic visibility after conflict or interruption. | Unassessed |
 | WORK-FEAT-736 | P0 | 27 | Partial | Signed approval publishes a governed snapshot. Prove form selection uses only the current revision and stale approvals preserve it. | Unassessed |
+| WORK-FEAT-753 | P0 | 27 | Partial | Typed values round trip. Prove missing required concept datatype rejects capture on every admitted path. | Unassessed |
+| WORK-FEAT-754 | P0 | 27 | Partial | Collection validation exists. Prove absolute bounds reject direct and grouped values before durable recording. | Unassessed |
+| WORK-FEAT-755 | P0 | 27 | Partial | Atomic saves group observations under a collection. Recursive observation groups and cycle rejection are absent. | Unassessed |
+| WORK-FEAT-756 | P0 | 27 | Partial | Observations bind authorized enrollment. Prove encounter subject derivation and conflicting subject handling. | Unassessed |
+| WORK-FEAT-758 | P0 | 27 | Partial | Authorized reads include revisions. Exact intermediate predecessor-only projection and retained historical payloads need evidence. | Unassessed |
 
 ## Next-Up Build Queue by Stitch Track
 
@@ -47,11 +47,6 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | ID | Product | Priority | Score | Spec | Gap |
 | --- | --- | --- | --- | --- | --- |
 | WORK-FEAT-711 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-03-session-presentation.md` | OIDC gates protected routes. Distinct initialization, challenge, unavailable and recheck outcomes need joint proof. |
-| WORK-FEAT-720 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-04-form-design.md` | Demo USDM text applies explicitly. Live replacement, pending edits surviving older refresh and structural validation need proof. |
-| WORK-FEAT-726 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | The renderer evaluates visibility. Unresolved-target findings and retained declarations for the same live revision need proof. |
-| WORK-FEAT-728 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | Validation and previews exist. Prove impossible bounds are rejected on apply with the previous candidate unchanged. |
-| WORK-FEAT-729 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | The evaluator tracks references and demo cycles. Live calculations, unresolved dependencies and fail-closed behavior need qualification. |
-| WORK-FEAT-732 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-05-form-assurance.md` | Validation distinguishes invalid and degraded outcomes. Prove exact question diagnostics and blocked certification on lookup failures. |
 | WORK-FEAT-735 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Governed forks exist. Prove exact form revision and atomic visibility after conflict or interruption. |
 | WORK-FEAT-736 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Signed approval publishes a governed snapshot. Prove form selection uses only the current revision and stale approvals preserve it. |
 | WORK-FEAT-753 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | Typed values round trip. Prove missing required concept datatype rejects capture on every admitted path. |
@@ -61,6 +56,11 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | WORK-FEAT-758 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | Authorized reads include revisions. Exact intermediate predecessor-only projection and retained historical payloads need evidence. |
 | WORK-FEAT-767 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-11-access-and-accountability.md` | Route and capability guards exist. Prove operation-specific denial for every admitted adapter. |
 | WORK-FEAT-772 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-11-access-and-accountability.md` | Audit attributes writes. Verify projected create and modify actor and time and denied integrity across all types. |
+| WORK-NFR-701 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Verify records, lists, counts, attributes, actions, attachments, exports and deferred operations under denied scopes and blinding. |
+| WORK-NFR-702 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Step-up exists. Qualify MFA admission, revocation, logout, inactivity and cross-tab convergence under production policy. |
+| WORK-NFR-706 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Capture saves commit atomically. Restore a design-basis failure and reconcile all acknowledged operation IDs, revisions and audit transitio… |
+| WORK-NFR-715 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Route restrictions and CSP exist. Qualify admitted origin, exact integrity, rendering and denial of unapproved contributions. |
+| WORK-NFR-716 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Qualification CI exists. Document applicability, supplier and migration assessment, continuity, periodic review and exceptions for every hi… |
 
 ### Loop 2 (`BwjThACQ-1M`) — Tier 1 Golden Path: Blueprint, Folio & Atlas Workflows
 
