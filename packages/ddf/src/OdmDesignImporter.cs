@@ -524,16 +524,10 @@ public static partial class OdmDesignImporter
             {
                 if (!resolvedCodeLists.TryGetValue(codeListOid, out var termResolution))
                 {
-                    termResolution = await resolveTerminology(
-                        new ProtocolTerminologyCandidate(
-                            SourceKey: $"odm:{codeListOid}",
-                            CodelistCode: codeListOid,
-                            CodelistName: clForResolve.Name,
-                            CodeSystemUri: clForResolve.ExternalDictionary,
-                            CodeSystemName: clForResolve.ExternalDictionary,
-                            CodeSystemVersion: clForResolve.ExternalVersion,
-                            Entries: clForResolve.Entries),
-                        cancellationToken).ConfigureAwait(false);
+                    var candidate = new ProtocolTerminologyCandidate(
+                        $"odm:{codeListOid}", codeListOid, clForResolve.Name, clForResolve.ExternalDictionary,
+                        clForResolve.ExternalDictionary, clForResolve.ExternalVersion, clForResolve.Entries);
+                    termResolution = await resolveTerminology(candidate, cancellationToken).ConfigureAwait(false);
                     resolvedCodeLists[codeListOid] = termResolution;
                 }
 
@@ -541,6 +535,11 @@ public static partial class OdmDesignImporter
                 {
                     problems.Add(termResolution.ErrorMessage);
                     return null;
+                }
+
+                if (!string.IsNullOrWhiteSpace(termResolution.Note))
+                {
+                    notes.Add(new ProtocolImportNote($"{rawFormOid}/{itemOid}", termResolution.Note));
                 }
 
                 terminology = termResolution.Binding;

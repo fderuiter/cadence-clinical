@@ -359,13 +359,17 @@ public sealed class UsdmDesignImporterTests
             {
                 capturedCandidate = candidate;
                 return ValueTask.FromResult(
-                    new ProtocolTerminologyResolution(new TerminologyBinding(csVersion, candidate.CodelistCode)));
+                    new ProtocolTerminologyResolution(
+                        new TerminologyBinding(csVersion, "C71148"),
+                        Note: "Resolved CDISC CT codelist 'C71148' via pinned mapping VS.VSPOS -> C71148."));
             },
             cancellationToken: TestContext.Current.CancellationToken);
 
         withResolver.IsSuccess.Should().BeTrue(string.Join("; ", withResolver.Problems));
         capturedCandidate.Should().NotBeNull();
-        capturedCandidate!.Entries.Select(c => (c.Code, c.Display)).Should().Equal(("C62122", "Sitting"), ("C62167", "Supine"));
+        capturedCandidate!.CodelistCode.Should().BeNull("UsdmDesignReader must not use BC property concept code, name, or id as a CDISC CT codelist code");
+        capturedCandidate.PropertyName.Should().Be("VSPOS");
+        capturedCandidate.Entries.Select(c => (c.Code, c.Display)).Should().Equal(("C62122", "Sitting"), ("C62167", "Supine"));
 
         var items = withResolver.Design!.CollectionSpecs.Single().Items;
         items.Should().HaveCount(4, "ADR-2473 keeps exactly one CollectionItem per BiomedicalConcept");
@@ -381,7 +385,7 @@ public sealed class UsdmDesignImporterTests
             && i.ValueKind == ObservationValueKind.Coded
             && i.Unit == null
             && !i.Required
-            && i.Terminology == new TerminologyBinding(csVersion, capturedCandidate.CodelistCode));
+            && i.Terminology == new TerminologyBinding(csVersion, "C71148"));
         items[2].Should().Match<CollectionItem>(i =>
             i.Id == "Activity_1.BC_FAST"
             && i.ValueKind == ObservationValueKind.Boolean
@@ -391,6 +395,7 @@ public sealed class UsdmDesignImporterTests
             && i.ValueKind == ObservationValueKind.DateTime
             && !i.Required);
 
+        withResolver.Notes.Should().Contain(n => n.Source == "Activity_1.BC_POS" && n.Message.Contains("C71148", StringComparison.Ordinal));
         withResolver.Notes.Should().Contain(n => n.Source == "Activity_1.BC_SBP" && n.Message.Contains("VSLOC", StringComparison.Ordinal));
         withResolver.Notes.Should().Contain(n => n.Source == "Activity_1.BC_SBP" && n.Message.Contains("rule", StringComparison.OrdinalIgnoreCase));
 

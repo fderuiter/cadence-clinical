@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 using Cadence.Kernel.Evidence;
@@ -283,17 +284,78 @@ public sealed record CollectionItem(
             return $"Item {Id} is collected in {Unit}, not {quantity.Unit}.";
         }
 
-        if (Terminology is not null && value is CodedValue coded && coded.CodeSystemVersionId != Terminology.CodeSystemVersionId)
+        if (Terminology is not null && value is CodedValue coded)
         {
-            return $"Item {Id} takes codes from code-system version {Terminology.CodeSystemVersionId}, not {coded.CodeSystemVersionId}.";
+            if (coded.CodeSystemVersionId != Terminology.CodeSystemVersionId)
+            {
+                return $"Item {Id} takes codes from code-system version {Terminology.CodeSystemVersionId}, not {coded.CodeSystemVersionId}.";
+            }
+
+            if (!Terminology.AllowsCode(coded.Code))
+            {
+                return $"Item {Id} rejects code '{coded.Code}': it is not in the protocol's allowed subset for codelist '{Terminology.Codelist}'.";
+            }
         }
 
         return null;
     }
 }
 
-/// <summary>A value set from a pinned code-system version, optionally narrowed to one codelist.</summary>
-public sealed record TerminologyBinding(CodeSystemVersionId CodeSystemVersionId, string? Codelist = null);
+/// <summary>
+/// A value set from a pinned code-system version, optionally narrowed to one codelist and, when a protocol restricts
+/// that codelist to a subset, an explicit list of allowed codes from that codelist.
+/// </summary>
+public sealed record TerminologyBinding(
+    CodeSystemVersionId CodeSystemVersionId,
+    string? Codelist = null,
+    IReadOnlyList<string>? AllowedCodes = null)
+{
+    /// <summary>Whether <paramref name="code"/> is admitted by <see cref="AllowedCodes"/> (or unrestricted when null).</summary>
+    public bool AllowsCode(string code) =>
+        AllowedCodes is null || AllowedCodes.Contains(code, System.StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public bool Equals(TerminologyBinding? other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (other is null
+            || CodeSystemVersionId != other.CodeSystemVersionId
+            || !string.Equals(Codelist, other.Codelist, System.StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (AllowedCodes is null)
+        {
+            return other.AllowedCodes is null;
+        }
+
+        return other.AllowedCodes is not null
+            && AllowedCodes.SequenceEqual(other.AllowedCodes, System.StringComparer.Ordinal);
+    }
+
+    /// <inheritdoc />
+    public override int GetHashCode()
+    {
+        var hash = new System.HashCode();
+        hash.Add(CodeSystemVersionId);
+        hash.Add(Codelist, System.StringComparer.Ordinal);
+        if (AllowedCodes is not null)
+        {
+            hash.Add(AllowedCodes.Count);
+            foreach (var code in AllowedCodes)
+            {
+                hash.Add(code, System.StringComparer.Ordinal);
+            }
+        }
+
+        return hash.ToHashCode();
+    }
+}
 
 /// <summary>A safety or discontinuation rule, concept-based and optionally evaluable.</summary>
 public sealed record ProtocolRule(string Id, string Text, IReadOnlyList<ConceptRef> Concepts, string? Expression = null) : IProtocolElement;

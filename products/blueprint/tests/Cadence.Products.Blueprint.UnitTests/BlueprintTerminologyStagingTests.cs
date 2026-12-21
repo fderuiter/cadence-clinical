@@ -614,14 +614,16 @@ public sealed class BlueprintTerminologyStagingTests
             new CodeSystemView(existingSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
             new CodeSystemVersionView(existingVersionId, existingSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting", 2),
             [
-                new CodeSystemEntryView(existingVersionId, "F", "Female", "SEX", "F", null, []),
-                new CodeSystemEntryView(existingVersionId, "M", "Male", "SEX", "M", null, []),
+                new CodeSystemEntryView(existingVersionId, "F", "Female", "C66731", "F", null, []),
+                new CodeSystemEntryView(existingVersionId, "M", "Male", "C66731", "M", null, []),
             ]);
 
         BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
             DesignerCaller(tenant),
             new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile reusing CT", "usdm_json"),
             ct);
+
+        compiled.ImportNotes.Should().Contain(n => n.Contains("DM.SEX -> C66731", StringComparison.Ordinal));
 
         BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
         ParseStagedArray(record.StagedTerminologyJson).Should().BeEmpty();
@@ -714,14 +716,14 @@ public sealed class BlueprintTerminologyStagingTests
         CodeSystemId existingSystemId = CodeSystemId.New();
         CodeSystemVersionId existingVersionId = CodeSystemVersionId.New();
 
-        // Pre-register sdtmct 2024-09-27 with a conflicting display for code "F".
+        // Pre-register sdtmct 2024-09-27 with a conflicting display for code "F" in C66731.
         registry.SeedVersion(
             kernelTenant,
             new CodeSystemView(existingSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
             new CodeSystemVersionView(existingVersionId, existingSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting", 2),
             [
-                new CodeSystemEntryView(existingVersionId, "F", "Female (Authoritative)", "SEX", "F", null, []),
-                new CodeSystemEntryView(existingVersionId, "M", "Male", "SEX", "M", null, []),
+                new CodeSystemEntryView(existingVersionId, "F", "Female (Authoritative)", "C66731", "F", null, []),
+                new CodeSystemEntryView(existingVersionId, "M", "Male", "C66731", "M", null, []),
             ]);
 
         Func<Task> act = () => compiler.CompileProtocolAsync(
@@ -864,8 +866,8 @@ public sealed class BlueprintTerminologyStagingTests
             new CodeSystemView(existingSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
             new CodeSystemVersionView(existingVersionId, existingSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-cdisc", 2),
             [
-                new CodeSystemEntryView(existingVersionId, "F", "Female", "SEX", "F", null, []),
-                new CodeSystemEntryView(existingVersionId, "M", "Male", "SEX", "M", null, []),
+                new CodeSystemEntryView(existingVersionId, "F", "Female", "C66731", "F", null, []),
+                new CodeSystemEntryView(existingVersionId, "M", "Male", "C66731", "M", null, []),
             ]);
 
         string payload = BuildUsdmWithCodeSystem("http://www.cdisc.org", "2024-09-27");
@@ -1117,7 +1119,7 @@ public sealed class BlueprintTerminologyStagingTests
         BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
         ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
         ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
-        ex.Message.Should().Contain("SEX").And.Contain("2024-09-27");
+        ex.Message.Should().Contain("C66731").And.Contain("2024-09-27");
         (await db.ProtocolBuilds.CountAsync(ct)).Should().Be(0);
         (await db.CompilationArtifacts.CountAsync(ct)).Should().Be(0);
         commands.SentCommands.Should().BeEmpty();
@@ -1210,55 +1212,156 @@ public sealed class BlueprintTerminologyStagingTests
     [Fact]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-SEM-1")]
-    public async Task ResolveSession_WhenStandardEntriesSuppliedWithoutCodelistCode_BindsOnlyOnUniqueGroupMatchOtherwiseFailsClosed()
+    public async Task ResolveSession_CdiscCtWithoutCodelistOrMapping_RefusesWithoutMembershipMatching_WhileDictionariesAllowWholeRelease()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         var registry = new InMemoryConceptRegistry();
         TenantId kernelTenant = TenantId.New();
+        CodeSystemId sdtmSystemId = CodeSystemId.New();
+        CodeSystemVersionId sdtmVersionId = CodeSystemVersionId.New();
+        CodeSystemId meddraSystemId = CodeSystemId.New();
+        CodeSystemVersionId meddraVersionId = CodeSystemVersionId.New();
+        CodeSystemId whodrugSystemId = CodeSystemId.New();
+        CodeSystemVersionId whodrugVersionId = CodeSystemVersionId.New();
+
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(sdtmSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
+            new CodeSystemVersionView(sdtmVersionId, sdtmSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-sdtm", 4),
+            [
+                new CodeSystemEntryView(sdtmVersionId, "C16576", "Female", "C66731", "F", null, []),
+                new CodeSystemEntryView(sdtmVersionId, "C20197", "Male", "C66731", "M", null, []),
+                new CodeSystemEntryView(sdtmVersionId, "C17998", "Unknown", "C66731", "U", null, []),
+                new CodeSystemEntryView(sdtmVersionId, "C45908", "Intersex", "C66731", "INTERSEX", null, []),
+            ]);
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(meddraSystemId, KnownCodeSystems.MedDra, "MedDRA", "ICH", LicenseClass.Licensed),
+            new CodeSystemVersionView(meddraVersionId, meddraSystemId, KnownCodeSystems.MedDra, "27.0", new DateOnly(2024, 3, 1), LicenseClass.Licensed, "sha256:meddra-27", 1),
+            [
+                new CodeSystemEntryView(meddraVersionId, "10019211", "Headache", null, null, null, []),
+            ]);
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(whodrugSystemId, KnownCodeSystems.WhoDrug, "WHODrug", "UMC", LicenseClass.Licensed),
+            new CodeSystemVersionView(whodrugVersionId, whodrugSystemId, KnownCodeSystems.WhoDrug, "2024-03", new DateOnly(2024, 3, 1), LicenseClass.Licensed, "sha256:whodrug-2403", 1),
+            [
+                new CodeSystemEntryView(whodrugVersionId, "000200", "Paracetamol", null, null, null, []),
+            ]);
+
+        var session = new BlueprintTerminologyResolutionSession(kernelTenant, registry, new DateOnly(2026, 12, 21));
+
+        // 1. CDISC CT without codelist and without BC mapping -> refuses (no membership matching!).
+        ProtocolTerminologyResolution unmappedWithEntries = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                "src-unmapped",
+                CodelistCode: null,
+                CodelistName: "Unmapped Property",
+                CodeSystemUri: "sdtmct",
+                CodeSystemName: "CDISC SDTM CT",
+                CodeSystemVersion: "2024-09-27",
+                Entries: [new CodeSystemEntryData("C16576", "Female"), new CodeSystemEntryData("C20197", "Male")],
+                BiomedicalConceptCode: "C999999",
+                PropertyCode: "C999999",
+                PropertyName: "CUSTOM_UNMAPPED"),
+            ct);
+        unmappedWithEntries.Binding.Should().BeNull();
+        unmappedWithEntries.ErrorMessage.Should().Contain("no pinned CDISC variable-to-codelist mapping");
+
+        // 2. CDISC CT without codelist and without entries -> refuses (no whole-release CDISC CT binding!).
+        ProtocolTerminologyResolution cdiscNoCodelist = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate("src-cdisc-empty", null, "Whole SDTM", "sdtmct", "CDISC SDTM CT", "2024-09-27", []),
+            ct);
+        cdiscNoCodelist.Binding.Should().BeNull();
+        cdiscNoCodelist.ErrorMessage.Should().Contain("whole-release CDISC CT bindings without a codelist are not permitted");
+
+        // 3. Dictionary terminologies (MedDRA and WHODrug) still bind to the whole release without a codelist.
+        var dictSession = new BlueprintTerminologyResolutionSession(kernelTenant, registry, new DateOnly(2026, 12, 21));
+        ProtocolTerminologyResolution meddraRes = await dictSession.ResolveAsync(
+            new ProtocolTerminologyCandidate("src-meddra", null, "MedDRA", KnownCodeSystems.MedDra, "MedDRA", "27.0", []),
+            ct);
+        meddraRes.Binding.Should().Be(new TerminologyBinding(meddraVersionId));
+
+        ProtocolTerminologyResolution whodrugRes = await dictSession.ResolveAsync(
+            new ProtocolTerminologyCandidate("src-whodrug", null, "WHODrug", KnownCodeSystems.WhoDrug, "WHODrug", "2024-03", []),
+            ct);
+        whodrugRes.Binding.Should().Be(new TerminologyBinding(whodrugVersionId));
+        dictSession.HasErrors.Should().BeFalse();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenSponsorCodelistVersionIsFutureDateRelativeToClock_FailsClosedWith422()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, commands, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        string futureSponsorUsdm = UsdmWithSponsorCodelistV1.Replace("\"codeSystemVersion\": \"v1\"", "\"codeSystemVersion\": \"2099-01-01\"", StringComparison.Ordinal);
+
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", futureSponsorUsdm, [], [], "Compile future-dated sponsor codelist", "usdm_json"),
+            ct);
+
+        BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_INVALID");
+        ex.Message.Should().Contain("2099-01-01").And.Contain("future date");
+        (await db.ProtocolBuilds.CountAsync(ct)).Should().Be(0);
+        (await db.CompilationArtifacts.CountAsync(ct)).Should().Be(0);
+        commands.SentCommands.Should().BeEmpty();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_UnmodifiedCdiscUsdm4Full1Fixture_ResolvesDmSexToC66731SubsetAndRecordsImportNote()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var (compiler, _, _, _, db) = CreateSut(registry: registry);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
         CodeSystemId systemId = CodeSystemId.New();
         CodeSystemVersionId versionId = CodeSystemVersionId.New();
 
         registry.SeedVersion(
             kernelTenant,
             new CodeSystemView(systemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
-            new CodeSystemVersionView(versionId, systemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-unique", 4),
+            new CodeSystemVersionView(versionId, systemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:sdtm-2024-09-27", 4),
             [
-                new CodeSystemEntryView(versionId, "F", "Female", "SEX", "F", null, []),
-                new CodeSystemEntryView(versionId, "M", "Male", "SEX", "M", null, []),
-                new CodeSystemEntryView(versionId, "Y", "Yes", "NY", "Y", null, []),
-                new CodeSystemEntryView(versionId, "N", "No", "NY", "N", null, []),
+                new CodeSystemEntryView(versionId, "C16576", "Female", "C66731", "F", null, []),
+                new CodeSystemEntryView(versionId, "C17998", "Unknown", "C66731", "U", null, []),
+                new CodeSystemEntryView(versionId, "C20197", "Male", "C66731", "M", null, []),
+                new CodeSystemEntryView(versionId, "C45908", "Intersex", "C66731", "INTERSEX", null, []),
             ]);
 
-        var session = new BlueprintTerminologyResolutionSession(kernelTenant, registry, new DateOnly(2026, 12, 20));
+        string fixturePath = System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "..", "tests", "fixtures", "usdm", "cdisc_usdm4_full_1.json"));
+        string rawFixtureJson = await System.IO.File.ReadAllTextAsync(fixturePath, ct);
 
-        // Exact match to unique registered group SEX -> binds WITH Codelist = "SEX".
-        ProtocolTerminologyResolution matched = await session.ResolveAsync(
-            new ProtocolTerminologyCandidate(
-                "src-unique",
-                CodelistCode: null,
-                CodelistName: string.Empty,
-                CodeSystemUri: "sdtmct",
-                CodeSystemName: "CDISC SDTM CT",
-                CodeSystemVersion: "2024-09-27",
-                Entries: [new CodeSystemEntryData("F", "Female"), new CodeSystemEntryData("M", "Male")]),
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", rawFixtureJson, [], [], "Compile unmodified CDISC USDM4 fixture", "usdm_json", "cdisc_usdm4_full_1.json"),
             ct);
-        matched.Binding.Should().Be(new TerminologyBinding(versionId, "SEX"));
-        session.HasErrors.Should().BeFalse();
 
-        // Cross-group entries (F + Y) without codelist code -> fails closed (422), never binds unrestricted.
-        ProtocolTerminologyResolution mismatched = await session.ResolveAsync(
-            new ProtocolTerminologyCandidate(
-                "src-cross",
-                CodelistCode: null,
-                CodelistName: string.Empty,
-                CodeSystemUri: "sdtmct",
-                CodeSystemName: "CDISC SDTM CT",
-                CodeSystemVersion: "2024-09-27",
-                Entries: [new CodeSystemEntryData("F", "Female"), new CodeSystemEntryData("Y", "Yes")]),
-            ct);
-        mismatched.Binding.Should().BeNull();
-        session.HasUnregisteredStandardTerminology.Should().BeTrue();
-        session.GetOrderedStagedVersions().Should().BeEmpty();
+        compiled.ImportNotes.Should().Contain(n =>
+            n.Contains("Activity_1.BiomedicalConcept_2", StringComparison.Ordinal)
+            && n.Contains("DM.SEX -> C66731", StringComparison.Ordinal)
+            && n.Contains("CDISC SDTMIG v3.4 / CDASHIG v2.3", StringComparison.Ordinal));
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        ParseStagedArray(record.StagedTerminologyJson).Should().BeEmpty();
+        ProtocolDesign design = ProtocolDesignDocument.Read(record.CanonicalUsdmJson).Design!;
+        CollectionItem sexItem = design.CollectionSpecs.SelectMany(s => s.Items).Single(i => i.Id == "Activity_1.BiomedicalConcept_2");
+        sexItem.Terminology.Should().Be(new TerminologyBinding(versionId, "C66731", ["C16576", "C20197"]));
     }
 
     [Fact]
@@ -1277,13 +1380,13 @@ public sealed class BlueprintTerminologyStagingTests
         CodeSystemId systemId = CodeSystemId.New();
         CodeSystemVersionId versionId = CodeSystemVersionId.New();
 
-        // Register SDTM CT SEX with only F; protocol supplies F and M (simulating sponsor extension).
+        // Register SDTM CT C66731 with only F; protocol supplies F and M (simulating sponsor extension).
         registry.SeedVersion(
             kernelTenant,
             new CodeSystemView(systemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
             new CodeSystemVersionView(versionId, systemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-ext", 1),
             [
-                new CodeSystemEntryView(versionId, "F", "Female", "SEX", "F", null, []),
+                new CodeSystemEntryView(versionId, "F", "Female", "C66731", "F", null, []),
             ]);
 
         Func<Task> act = () => compiler.CompileProtocolAsync(
