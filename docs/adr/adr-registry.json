@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 665,
-    "active": 443,
+    "total": 666,
+    "active": 444,
     "byStatus": {
-      "Accepted": 185,
+      "Accepted": 186,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 313,
+    "activeWithConcreteEnforcement": 314,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.65
+    "enforcementCoveragePercent": 70.72
   },
   "adrs": [
     {
@@ -15341,6 +15341,38 @@
         "tests/Cadence.UnitTests/Interop/EsourceReconciliationTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs",
         "tests/Cadence.IntegrationTests/Interop/EsourceReconciliationPostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261221-terminology-binding-codelist-subsets-and-cdisc-mapping",
+      "title": "Protocol Codelist Subsets on TerminologyBinding and Fail-Closed CDISC Terminology Governance",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-21-terminology-binding-codelist-subsets-and-cdisc-mapping.md",
+      "date": "2026-12-21",
+      "lastRevised": "2026-12-21",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Blueprint"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261220-blueprint-terminology-registration-lifecycle"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/Protocol/ProtocolDesignTests.cs",
+        "tests/Cadence.UnitTests/Kernel/ObservationValueTests.cs",
+        "tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs",
+        "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintTerminologyStagingTests.cs",
+        "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintTerminologyLifecyclePostgresTests.cs"
       ]
     },
     {
