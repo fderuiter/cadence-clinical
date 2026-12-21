@@ -195,12 +195,19 @@ public sealed class AuditCheckpointCustodyAndVerificationTests
             .WithMessage("*conflicting SHA-256*");
     }
 
-    [Fact(DisplayName = "S3WormAuditCheckpointCustodySink treats 412 as idempotent on retry with matching final-digest and rejects conflicting final-digest")]
+    [Fact(DisplayName = "S3WormAuditCheckpointCustodySink treats 412 as idempotent on retry with matching final-digest, returns stored envelope, and rejects conflicting final-digest")]
     public async Task S3WormSinkHandles412FinalDigestRetryIdempotencyAndConflict()
     {
         var clock = new FakeClock(BaseUtc);
         var s3 = Substitute.For<IAmazonS3>();
-        AuditCheckpointEnvelope checkpoint = CreateSignedCheckpoint(out _, out _);
+        AuditCheckpointEnvelope firstAttempt = CreateSignedCheckpoint(out _, out _);
+        AuditCheckpointEnvelope retryAttempt = firstAttempt with
+        {
+            SealedAtUtc = firstAttempt.SealedAtUtc.AddMinutes(5),
+            KeyId = "rotated-k2",
+            SignatureBase64 = Convert.ToBase64String(new byte[64]),
+        };
+        byte[] storedCanonicalBytes = S3WormAuditCheckpointCustodySink.SerializeCanonicalEnvelope(firstAttempt);
 
         s3.PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>())
             .Returns<Task<PutObjectResponse>>(_ => throw new AmazonS3Exception("Precondition failed")
@@ -209,32 +216,40 @@ public sealed class AuditCheckpointCustodyAndVerificationTests
                 ErrorCode = "PreconditionFailed",
             });
 
-        // Simulate a retry where sealed_at_utc/signature differed (different full-envelope SHA-256),
+        // Simulate a retry where sealed_at_utc/key_id/signature differed (different full-envelope SHA-256),
         // but final-digest and checkpoint-id match the immutable chain state.
         var matchingHead = new GetObjectMetadataResponse { HttpStatusCode = HttpStatusCode.OK };
         matchingHead.Metadata.Add(S3WormAuditCheckpointCustodySink.Sha256MetadataKey, new string('1', 64));
-        matchingHead.Metadata.Add(S3WormAuditCheckpointCustodySink.FinalDigestMetadataKey, checkpoint.FinalDigest);
-        matchingHead.Metadata.Add("checkpoint-id", checkpoint.CheckpointId.ToString("D"));
+        matchingHead.Metadata.Add(S3WormAuditCheckpointCustodySink.FinalDigestMetadataKey, retryAttempt.FinalDigest);
+        matchingHead.Metadata.Add("checkpoint-id", retryAttempt.CheckpointId.ToString("D"));
         s3.GetObjectMetadataAsync("cadence-worm-custody", Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(matchingHead));
+        s3.GetObjectAsync("cadence-worm-custody", Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(new GetObjectResponse
+            {
+                HttpStatusCode = HttpStatusCode.OK,
+                ResponseStream = new MemoryStream(storedCanonicalBytes, writable: false),
+            }));
 
         var sink = new S3WormAuditCheckpointCustodySink(
             s3,
             new AuditCheckpointCustodyOptions { Provider = "s3", BucketName = "cadence-worm-custody" },
             clock);
 
-        await sink.Invoking(x => x.PublishAsync(checkpoint, TestContext.Current.CancellationToken))
-            .Should().NotThrowAsync();
+        AuditCheckpointEnvelope reconciled = await sink.PublishAsync(retryAttempt, TestContext.Current.CancellationToken);
+        reconciled.SealedAtUtc.Should().Be(firstAttempt.SealedAtUtc);
+        reconciled.KeyId.Should().Be(firstAttempt.KeyId);
+        reconciled.SignatureBase64.Should().Be(firstAttempt.SignatureBase64);
 
         // Now simulate a conflicting final-digest at the same (tenant, chain, count) object key -> must throw!
         var conflictingHead = new GetObjectMetadataResponse { HttpStatusCode = HttpStatusCode.OK };
         conflictingHead.Metadata.Add(S3WormAuditCheckpointCustodySink.Sha256MetadataKey, new string('2', 64));
         conflictingHead.Metadata.Add(S3WormAuditCheckpointCustodySink.FinalDigestMetadataKey, new string('e', 64));
-        conflictingHead.Metadata.Add("checkpoint-id", checkpoint.CheckpointId.ToString("D"));
+        conflictingHead.Metadata.Add("checkpoint-id", retryAttempt.CheckpointId.ToString("D"));
         s3.GetObjectMetadataAsync("cadence-worm-custody", Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(conflictingHead));
 
-        await sink.Invoking(x => x.PublishAsync(checkpoint, TestContext.Current.CancellationToken))
+        await sink.Invoking(x => x.PublishAsync(retryAttempt, TestContext.Current.CancellationToken))
             .Should().ThrowAsync<StorageIntegrityException>()
             .WithMessage("*conflicting final digest*");
     }

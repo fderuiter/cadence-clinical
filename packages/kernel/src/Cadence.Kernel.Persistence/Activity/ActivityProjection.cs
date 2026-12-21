@@ -386,9 +386,18 @@ internal sealed partial class KernelActivityProjectionService(
                     },
                     stoppingToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Host shutdown.
+                break;
+            }
+            catch (Exception ex)
             {
                 LogPassFailed(logger, ex);
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
 
             await KernelOutboxRelayService.Delay(options.ActivityInterval, stoppingToken).ConfigureAwait(false);

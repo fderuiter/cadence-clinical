@@ -118,8 +118,12 @@ public interface IAuditCheckpointCustodyStatus
 /// </summary>
 public interface IAuditCheckpointCustodySink : IAuditCheckpointCustodyStatus
 {
-    /// <summary>Publishes a newly sealed and signed checkpoint envelope to independent integrity custody.</summary>
-    Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Publishes a newly sealed and signed checkpoint envelope to independent integrity custody and returns the
+    /// authoritative envelope persisted in custody (which may be the previously stored envelope on an idempotent
+    /// retry so the caller records matching timestamp, key id, and signature).
+    /// </summary>
+    Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

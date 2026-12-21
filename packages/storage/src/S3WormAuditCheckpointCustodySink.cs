@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Security.Cryptography;
@@ -10,6 +11,7 @@ using System.Threading.Tasks;
 using Amazon.S3;
 using Amazon.S3.Model;
 
+using Cadence.Kernel;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Time;
@@ -94,7 +96,7 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
     }
 
     /// <inheritdoc />
-    public async Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
+    public async Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
 
@@ -132,14 +134,15 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
         try
         {
             await _client.PutObjectAsync(request, cancellationToken).ConfigureAwait(false);
+            return checkpoint;
         }
         catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
         {
-            await VerifyExistingObjectMatchesAsync(key, sha256Hex, checkpoint, cancellationToken).ConfigureAwait(false);
+            return await VerifyExistingObjectMatchesAsync(key, sha256Hex, checkpoint, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task VerifyExistingObjectMatchesAsync(
+    private async Task<AuditCheckpointEnvelope> VerifyExistingObjectMatchesAsync(
         string key,
         string expectedSha256Hex,
         AuditCheckpointEnvelope checkpoint,
@@ -153,7 +156,7 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
         if (!string.IsNullOrWhiteSpace(storedHex)
             && string.Equals(storedHex, expectedSha256Hex, StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            return checkpoint;
         }
 
         string? storedFinalDigest = metadata.Metadata[FinalDigestMetadataKey];
@@ -163,14 +166,16 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
             bool checkpointIdMatches = string.IsNullOrWhiteSpace(storedCheckpointId)
                 || string.Equals(storedCheckpointId, checkpoint.CheckpointId.ToString("D"), StringComparison.OrdinalIgnoreCase);
 
-            if (string.Equals(storedFinalDigest, checkpoint.FinalDigest, StringComparison.Ordinal)
-                && checkpointIdMatches)
+            if (!string.Equals(storedFinalDigest, checkpoint.FinalDigest, StringComparison.Ordinal)
+                || !checkpointIdMatches)
             {
-                return;
+                throw new StorageIntegrityException(
+                    $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting final digest '{storedFinalDigest}' (expected '{checkpoint.FinalDigest}').");
             }
 
-            throw new StorageIntegrityException(
-                $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting final digest '{storedFinalDigest}' (expected '{checkpoint.FinalDigest}').");
+            // Metadata confirms the same chain state was already sealed; read the stored object back so the caller
+            // persists the exact sealed_at, key_id, and signature held in WORM custody.
+            return await ReadAndVerifyExistingEnvelopeAsync(key, expectedSha256Hex, checkpoint, cancellationToken).ConfigureAwait(false);
         }
 
         if (!string.IsNullOrWhiteSpace(storedHex))
@@ -179,6 +184,15 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
                 $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting SHA-256 '{storedHex}' (expected '{expectedSha256Hex}').");
         }
 
+        return await ReadAndVerifyExistingEnvelopeAsync(key, expectedSha256Hex, checkpoint, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AuditCheckpointEnvelope> ReadAndVerifyExistingEnvelopeAsync(
+        string key,
+        string expectedSha256Hex,
+        AuditCheckpointEnvelope checkpoint,
+        CancellationToken cancellationToken)
+    {
         using GetObjectResponse existing = await _client
             .GetObjectAsync(_options.BucketName, key, cancellationToken)
             .ConfigureAwait(false);
@@ -188,20 +202,23 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
         string actualHex = Convert.ToHexStringLower(SHA256.HashData(existingBytes));
         if (string.Equals(actualHex, expectedSha256Hex, StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            return checkpoint;
         }
 
-        if (ExistingEnvelopeBindsSameState(existingBytes, checkpoint))
+        if (TryDeserializeCanonicalEnvelope(existingBytes, out AuditCheckpointEnvelope? existingEnvelope)
+            && existingEnvelope is not null
+            && EnvelopeBindsSameState(existingEnvelope, checkpoint))
         {
-            return;
+            return existingEnvelope;
         }
 
         throw new StorageIntegrityException(
             $"Audit checkpoint object '{key}' already exists in custody bucket '{_options.BucketName}' with conflicting content SHA-256 '{actualHex}' (expected '{expectedSha256Hex}').");
     }
 
-    private static bool ExistingEnvelopeBindsSameState(byte[] existingBytes, AuditCheckpointEnvelope expected)
+    private static bool TryDeserializeCanonicalEnvelope(byte[] existingBytes, out AuditCheckpointEnvelope? envelope)
     {
+        envelope = null;
         try
         {
             JsonNode? node = JsonNode.Parse(existingBytes);
@@ -210,17 +227,70 @@ public sealed class S3WormAuditCheckpointCustodySink : IAuditCheckpointCustodySi
                 return false;
             }
 
-            return string.Equals(obj["tenant_id"]?.GetValue<string>(), expected.TenantId.Value.ToString("D"), StringComparison.OrdinalIgnoreCase)
-                && string.Equals(obj["chain_id"]?.GetValue<string>(), expected.ChainId, StringComparison.Ordinal)
-                && obj["entry_count"]?.GetValue<long>() == expected.EntryCount
-                && string.Equals(obj["final_digest"]?.GetValue<string>(), expected.FinalDigest, StringComparison.Ordinal)
-                && string.Equals(obj["checkpoint_id"]?.GetValue<string>(), expected.CheckpointId.ToString("D"), StringComparison.OrdinalIgnoreCase);
+            if (!Guid.TryParse(obj["checkpoint_id"]?.GetValue<string>(), out Guid checkpointId)
+                || !Guid.TryParse(obj["tenant_id"]?.GetValue<string>(), out Guid tenantId)
+                || !DateTimeOffset.TryParse(
+                    obj["cutoff_at_utc"]?.GetValue<string>(),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind,
+                    out DateTimeOffset cutoffAtUtc)
+                || !DateTimeOffset.TryParse(
+                    obj["sealed_at_utc"]?.GetValue<string>(),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind,
+                    out DateTimeOffset sealedAtUtc))
+            {
+                return false;
+            }
+
+            string? chainId = obj["chain_id"]?.GetValue<string>();
+            long? entryCount = obj["entry_count"]?.GetValue<long>();
+            string? finalDigest = obj["final_digest"]?.GetValue<string>();
+            string? sealedBy = obj["sealed_by"]?.GetValue<string>();
+            string? keyId = obj["key_id"]?.GetValue<string>();
+            string? algorithm = obj["algorithm"]?.GetValue<string>();
+            string? envelopeVersion = obj["envelope_version"]?.GetValue<string>();
+            string? signatureBase64 = obj["signature_base64"]?.GetValue<string>();
+
+            if (entryCount is null
+                || string.IsNullOrWhiteSpace(chainId)
+                || string.IsNullOrWhiteSpace(finalDigest)
+                || string.IsNullOrWhiteSpace(sealedBy)
+                || string.IsNullOrWhiteSpace(keyId)
+                || string.IsNullOrWhiteSpace(algorithm)
+                || string.IsNullOrWhiteSpace(envelopeVersion)
+                || string.IsNullOrWhiteSpace(signatureBase64))
+            {
+                return false;
+            }
+
+            envelope = new AuditCheckpointEnvelope(
+                checkpointId,
+                new TenantId(tenantId),
+                chainId,
+                entryCount.Value,
+                finalDigest,
+                cutoffAtUtc,
+                sealedAtUtc,
+                sealedBy,
+                keyId,
+                algorithm,
+                envelopeVersion,
+                signatureBase64);
+            return true;
         }
         catch (Exception)
         {
             return false;
         }
     }
+
+    private static bool EnvelopeBindsSameState(AuditCheckpointEnvelope existing, AuditCheckpointEnvelope expected) =>
+        existing.TenantId == expected.TenantId
+        && string.Equals(existing.ChainId, expected.ChainId, StringComparison.Ordinal)
+        && existing.EntryCount == expected.EntryCount
+        && string.Equals(existing.FinalDigest, expected.FinalDigest, StringComparison.Ordinal)
+        && existing.CheckpointId == expected.CheckpointId;
 
     private static ObjectLockMode ResolveObjectLockMode(string mode) =>
         string.Equals(mode, "Governance", StringComparison.OrdinalIgnoreCase)

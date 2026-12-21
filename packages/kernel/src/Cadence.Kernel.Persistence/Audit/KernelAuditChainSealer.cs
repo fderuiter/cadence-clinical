@@ -258,10 +258,18 @@ internal sealed partial class KernelAuditChainSealer(
 
         // Publish to independent custody BEFORE inserting the insert-only seal row: if custody delivery fails,
         // no seal row is written for this sequence, so the next pass automatically retries sealing and publishing.
+        // On an idempotent retry (e.g., S3 412 after a prior DB insert failure), custody returns the already-stored
+        // envelope so the database row matches WORM custody byte-for-byte (sealed_at, key_id, and signature).
         if (envelope is not null && custodySink is not null)
         {
-            await custodySink.PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
+            envelope = await custodySink.PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
         }
+
+        Guid persistedId = envelope?.CheckpointId ?? checkpointId;
+        DateTimeOffset persistedSealedAt = envelope is not null
+            ? KernelTimestamps.ToStoredPrecision(envelope.SealedAtUtc)
+            : sealedAt;
+        string persistedSealedBy = envelope?.SealedBy ?? SealerActorId;
 
         var inserted = await db.Database.ExecuteSqlAsync(
             $"""
@@ -269,7 +277,7 @@ internal sealed partial class KernelAuditChainSealer(
                 id, tenant_id, sequence, hash, sealed_at, sealed_by,
                 chain_id, cutoff_at_utc, key_id, algorithm, envelope_version, signature_base64)
             VALUES (
-                {checkpointId}, {tenant.Value}, {entryCount}, {finalDigest}, {sealedAt}, {SealerActorId},
+                {persistedId}, {tenant.Value}, {entryCount}, {finalDigest}, {persistedSealedAt}, {persistedSealedBy},
                 {envelope?.ChainId ?? chainId}, {envelope?.CutoffAtUtc ?? cutoffAt}, {envelope?.KeyId}, {envelope?.Algorithm}, {envelope?.EnvelopeVersion}, {envelope?.SignatureBase64})
             ON CONFLICT (tenant_id, chain_id, sequence) DO NOTHING
             """,

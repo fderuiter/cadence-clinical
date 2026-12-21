@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -576,7 +578,8 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
         // Advance clock so Pass 2 signs with a different sealedAt and fresh ECDSA nonce.
         fixture.Clock.Advance(TimeSpan.FromMinutes(5));
 
-        // Pass 2: takes 412 idempotency path, creates NO second custody object, and inserts the seal row.
+        // Pass 2: takes 412 idempotency path, creates NO second custody object, and inserts the seal row
+        // reconciled to the exact envelope held in WORM custody.
         SealResult pass2 = await sealer.SealAsync(tenant, ct);
         pass2.Outcome.Should().Be(SealOutcome.Sealed);
         pass2.Checkpoint.Should().NotBeNull();
@@ -586,6 +589,32 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
         storedObjects.Should().ContainKey(expectedKey);
         storedObjects[expectedKey].Metadata["checkpoint-id"]
             .Should().Be(pass2.Checkpoint!.CheckpointId.ToString("D"));
+
+        using var custodyDoc = JsonDocument.Parse(storedObjects[expectedKey].Body);
+        JsonElement custodyRoot = custodyDoc.RootElement;
+        DateTimeOffset custodySealedAt = DateTimeOffset.Parse(
+            custodyRoot.GetProperty("sealed_at_utc").GetString()!,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind);
+        string custodySignature = custodyRoot.GetProperty("signature_base64").GetString()!;
+        string custodyKeyId = custodyRoot.GetProperty("key_id").GetString()!;
+
+        pass2.Checkpoint!.SealedAtUtc.Should().Be(custodySealedAt);
+        pass2.Checkpoint.SignatureBase64.Should().Be(custodySignature);
+        pass2.Checkpoint.KeyId.Should().Be(custodyKeyId);
+
+        await using var db = fixture.TenantContexts.Create(tenant);
+        AuditChainSeal persistedSeal = await db.AuditChainSeals.AsNoTracking()
+            .SingleAsync(
+                s => s.TenantId == tenant && s.ChainId == KernelAuditChainSealer.ChainIdFor(tenant),
+                ct);
+        persistedSeal.SealedAt.Should().Be(custodySealedAt);
+        persistedSeal.SignatureBase64.Should().Be(custodySignature);
+        persistedSeal.KeyId.Should().Be(custodyKeyId);
+
+        AuditChainVerification verification = await verifier.VerifyAsync(tenant, ct);
+        verification.IsIntact.Should().BeTrue();
+        verification.SealSignatureVerified.Should().BeTrue();
     }
 
     [Fact(DisplayName = "Cadence.Platform.Host registers KernelAuditSealingService and PlatformProductAuditCheckpointSource when Kernel persistence is enabled")]
@@ -626,10 +655,10 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
         public bool IsIndependentDurableCustody => true;
         public string ProviderName => "recording-test";
 
-        public Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
+        public Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
         {
             Published.Add(checkpoint);
-            return Task.CompletedTask;
+            return Task.FromResult(checkpoint);
         }
     }
 
@@ -640,7 +669,7 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
         public bool IsIndependentDurableCustody => true;
         public string ProviderName => "flaky-test";
 
-        public Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
+        public Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
         {
             if (checkpoint.ChainId.StartsWith("beacon.audit.", StringComparison.Ordinal)
                 && _failedOnce.Add(checkpoint.ChainId))
@@ -649,7 +678,7 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
             }
 
             Published.Add(checkpoint);
-            return Task.CompletedTask;
+            return Task.FromResult(checkpoint);
         }
     }
 
@@ -736,6 +765,26 @@ public sealed class AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests(Ker
                 }
 
                 return Task.FromResult(resp);
+            });
+
+        s3.GetObjectAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                string key = callInfo.ArgAt<string>(1);
+                if (!store.TryGetValue(key, out var entry))
+                {
+                    return Task.FromException<GetObjectResponse>(new AmazonS3Exception("Not found")
+                    {
+                        StatusCode = HttpStatusCode.NotFound,
+                        ErrorCode = "NoSuchKey",
+                    });
+                }
+
+                return Task.FromResult(new GetObjectResponse
+                {
+                    HttpStatusCode = HttpStatusCode.OK,
+                    ResponseStream = new MemoryStream(entry.Body, writable: false),
+                });
             });
 
         return s3;

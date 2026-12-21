@@ -881,7 +881,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
 
         public List<AuditCheckpointEnvelope> Published { get; } = [];
 
-        public Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
+        public Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref _attempts) == 1)
             {
@@ -889,7 +889,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             }
 
             Published.Add(checkpoint);
-            return Task.CompletedTask;
+            return Task.FromResult(checkpoint);
         }
     }
 

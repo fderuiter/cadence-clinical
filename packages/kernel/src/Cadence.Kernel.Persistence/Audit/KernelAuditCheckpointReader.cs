@@ -72,7 +72,7 @@ internal sealed partial class LoggingAuditCheckpointCustodySink(
 
     public string ProviderName => "logging";
 
-    public Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
+    public Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
         LogCheckpointPublished(
@@ -82,7 +82,7 @@ internal sealed partial class LoggingAuditCheckpointCustodySink(
             checkpoint.ChainId,
             checkpoint.EntryCount,
             checkpoint.KeyId);
-        return Task.CompletedTask;
+        return Task.FromResult(checkpoint);
     }
 
     [LoggerMessage(
