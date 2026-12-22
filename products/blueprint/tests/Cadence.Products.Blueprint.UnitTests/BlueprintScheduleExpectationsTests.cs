@@ -40,7 +40,7 @@ namespace Cadence.Products.Blueprint.UnitTests;
 [Trait("Category", "Unit")]
 public sealed class BlueprintScheduleExpectationsTests
 {
-    private const string ExpectedFixtureSha256 = "718965c91a369a56b5165766ea1272d57679f1b75d861ba8f98f7952a800714d";
+    private const string ExpectedFixtureSha256 = "718965c91a369a56b5165766ea1272d57679f1b75d861ba8f98f7952a800714d"; // pragma: allowlist secret
 
     /// <summary>
     /// Compiles the unmodified <c>cdisc_usdm4_full_1.json</c> fixture through <see cref="BlueprintCompilerService"/>

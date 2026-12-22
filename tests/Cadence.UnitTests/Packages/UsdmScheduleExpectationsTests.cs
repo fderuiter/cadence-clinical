@@ -30,7 +30,7 @@ namespace Cadence.UnitTests.Packages;
 public sealed class UsdmScheduleExpectationsTests
 {
     /// <summary>Expected SHA-256 hex digest of the unmodified <c>tests/fixtures/usdm/cdisc_usdm4_full_1.json</c> fixture.</summary>
-    public const string ExpectedFixtureSha256 = "718965c91a369a56b5165766ea1272d57679f1b75d861ba8f98f7952a800714d";
+    public const string ExpectedFixtureSha256 = "718965c91a369a56b5165766ea1272d57679f1b75d861ba8f98f7952a800714d"; // pragma: allowlist secret
 
     private static readonly DateOnly ReferenceStart = new(2026, 10, 1);
 
