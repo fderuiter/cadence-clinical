@@ -54,7 +54,7 @@ internal static class UsdmUncarriedReporter
             {
                 notes.Add(new UsdmImportNote(
                     source,
-                    $"intervention type '{interventionType.Display}' is not carried by the protocol design."));
+                    $"intervention type classification '{interventionType.Display}' is not carried by the protocol design (the intervention itself is still carried)."));
             }
 
             foreach (var administration in Usdm.Arr(intervention, "administrations"))
@@ -77,26 +77,28 @@ internal static class UsdmUncarriedReporter
         {
             if (Usdm.Code(typeObject) is { } code)
             {
-                var display = string.IsNullOrWhiteSpace(code.Decode) ? code.Code : code.Decode;
-                return !string.IsNullOrWhiteSpace(display) ? (code.Code, display) : null;
+                var normalizedCode = string.IsNullOrWhiteSpace(code.Code) ? null : code.Code.Trim();
+                var display = string.IsNullOrWhiteSpace(code.Decode) ? normalizedCode : code.Decode.Trim();
+                return !string.IsNullOrWhiteSpace(display) ? (normalizedCode, display) : null;
             }
 
             var decode = Usdm.Text(typeObject, "decode");
-            return decode is not null ? (null, decode) : null;
+            return decode is not null ? (null, decode.Trim()) : null;
         }
 
         var rawType = Usdm.Text(intervention, "type");
-        return rawType is not null ? (null, rawType) : null;
+        return rawType is not null ? (null, rawType.Trim()) : null;
     }
 
     private static bool IsSupportedInterventionType((string? Code, string Display) interventionType)
     {
-        if (string.Equals(interventionType.Code, "C1909", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(interventionType.Code))
         {
-            return true;
+            return string.Equals(interventionType.Code, "C1909", StringComparison.OrdinalIgnoreCase);
         }
 
-        return interventionType.Display.Contains("pharmacologic", StringComparison.OrdinalIgnoreCase)
+        return string.Equals(interventionType.Display, "Pharmacologic Substance", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(interventionType.Display, "Pharmacologic", StringComparison.OrdinalIgnoreCase)
             || string.Equals(interventionType.Display, "Drug", StringComparison.OrdinalIgnoreCase);
     }
 }

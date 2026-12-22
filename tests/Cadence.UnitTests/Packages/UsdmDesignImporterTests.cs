@@ -491,7 +491,7 @@ public sealed class UsdmDesignImporterTests
         result.Notes.Select(n => $"{n.Source}: {n.Message}").Should().Contain(
         [
             "medicalDevices: medicalDevices (1) are not carried by the protocol design.",
-            "SI_1: intervention type 'Medical Device' is not carried by the protocol design.",
+            "SI_1: intervention type classification 'Medical Device' is not carried by the protocol design (the intervention itself is still carried).",
             "Admin_1: medicalDeviceId 'MedicalDevice_1' is not carried by the protocol design.",
         ]);
 
@@ -506,6 +506,38 @@ public sealed class UsdmDesignImporterTests
         designLevelResult.IsSuccess.Should().BeTrue(string.Join("; ", designLevelResult.Problems));
         designLevelResult.Notes.Should().Contain(
             n => n.Source == "medicalDevices" && n.Message == "medicalDevices (1) are not carried by the protocol design.");
+    }
+
+    /// <summary>
+    /// Labels such as <c>Non-Pharmacologic Intervention</c> (with no code or a non-<c>C1909</c> code) and non-<c>C1909</c>
+    /// codes with pharmacologic-looking decode text must not pass silently via substring matching; they emit an explicit
+    /// uncarried classification note while still carrying the intervention itself.
+    /// </summary>
+    [Theory(DisplayName = "Import_NonPharmacologicOrNonC1909InterventionType_EmitsExplicitUncarriedNote")]
+    [InlineData(null, "Non-Pharmacologic Intervention")]
+    [InlineData("   ", "Non-Pharmacologic Intervention")]
+    [InlineData("C25218", "Non-Pharmacologic Intervention")]
+    [InlineData("C99999", "Pharmacologic Substance")]
+    public async Task ImportNonPharmacologicOrNonC1909InterventionTypeEmitsExplicitUncarriedNote(string? code, string decode)
+    {
+        var json = EditVersion(Mini, version =>
+        {
+            var typeNode = new JsonObject { ["decode"] = decode };
+            if (code is not null)
+            {
+                typeNode["code"] = code;
+            }
+
+            version["studyInterventions"]![0]!["type"] = typeNode;
+        });
+
+        var result = await ImportAsync(json);
+
+        result.IsSuccess.Should().BeTrue(string.Join("; ", result.Problems));
+        result.Design!.Interventions.Should().ContainSingle(i => i.Id == "SI_1" && i.Name == "Drug X");
+        result.Notes.Should().Contain(n =>
+            n.Source == "SI_1"
+            && n.Message == $"intervention type classification '{decode}' is not carried by the protocol design (the intervention itself is still carried).");
     }
 
     /// <summary>

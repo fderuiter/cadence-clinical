@@ -431,7 +431,7 @@ public sealed class BlueprintCompilerTests
         artifact.ImportNotes!.Should().Contain(
             "medicalDevices: medicalDevices (1) are not carried by the protocol design.");
         artifact.ImportNotes!.Should().Contain(
-            "SI_DEV_1: intervention type 'Device' is not carried by the protocol design.");
+            "SI_DEV_1: intervention type classification 'Device' is not carried by the protocol design (the intervention itself is still carried).");
         artifact.ImportNotes!.Should().Contain(
             "ADMIN_DEV_1: medicalDeviceId 'MD_1' is not carried by the protocol design.");
     }
