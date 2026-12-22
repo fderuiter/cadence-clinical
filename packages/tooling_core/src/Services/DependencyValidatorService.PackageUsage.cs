@@ -39,6 +39,13 @@ public static partial class DependencyValidatorService
             "Microsoft.IdentityModel.Tokens",
             "System.Security.Cryptography.Pkcs",
         ],
+        ["YamlDotNet"] =
+        [
+            "Aspire.Hosting.AppHost",
+            "Aspire.Hosting.JavaScript",
+            "Aspire.Hosting.PostgreSQL",
+            "Aspire.Hosting.Testing",
+        ],
     };
 
     private static readonly HashSet<string> OpenApiAndMinimalApiTokens = new(StringComparer.Ordinal)

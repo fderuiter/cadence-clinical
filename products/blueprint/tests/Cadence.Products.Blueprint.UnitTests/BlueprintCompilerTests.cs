@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -370,6 +371,69 @@ public sealed class BlueprintCompilerTests
         first.ImportNotes!.Should().Contain(n => n.Contains("C49677", StringComparison.Ordinal));
         first.ImportNotes!.Should().Contain(n => n.Contains("edc-layout", StringComparison.Ordinal));
         (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-PROV-1")]
+    public async Task CompileProtocol_UsdmV4WithUnsupportedMedicalDevicesAndInterventionType_SurfacesExplicitImportNotes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, _, db) = CreateSut();
+        await using var _ = db;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenantKey);
+
+        JsonNode root = JsonNode.Parse(SampleUsdmV4)!;
+        JsonNode version = root["study"]!["versions"]![0]!;
+        version["medicalDevices"] = new JsonArray(
+            new JsonObject
+            {
+                ["id"] = "MD_1",
+                ["name"] = "Synthetic Patch Device",
+                ["instanceType"] = "MedicalDevice",
+            });
+        version["studyInterventions"] = new JsonArray(
+            new JsonObject
+            {
+                ["id"] = "SI_DEV_1",
+                ["name"] = "Synthetic Patch Device Intervention",
+                ["type"] = new JsonObject
+                {
+                    ["id"] = "CODE_DEV",
+                    ["code"] = "C16830",
+                    ["decode"] = "Device",
+                },
+                ["administrations"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["id"] = "ADMIN_DEV_1",
+                        ["medicalDeviceId"] = "MD_1",
+                    }),
+            });
+        version["studyDesigns"]![0]!["studyInterventionIds"] = new JsonArray("SI_DEV_1");
+
+        var request = new BlueprintCompilationRequest(
+            tenantKey,
+            studyKey,
+            "v1.0-device-unsupported",
+            root.ToJsonString(),
+            [],
+            [],
+            "USDM v4 unsupported medicalDevices and device intervention reporting",
+            PayloadFormat: "usdm_json",
+            FileName: "synthetic-device.usdm.json");
+
+        BlueprintCompilationArtifact artifact = await compiler.CompileProtocolAsync(caller, request, ct);
+
+        artifact.ImportNotes.Should().NotBeNull();
+        artifact.ImportNotes!.Should().Contain(
+            "medicalDevices: medicalDevices (1) are not carried by the protocol design.");
+        artifact.ImportNotes!.Should().Contain(
+            "SI_DEV_1: intervention type classification 'Device' is not carried by the protocol design (the intervention itself is still carried).");
+        artifact.ImportNotes!.Should().Contain(
+            "ADMIN_DEV_1: medicalDeviceId 'MD_1' is not carried by the protocol design.");
     }
 
     [Fact]
