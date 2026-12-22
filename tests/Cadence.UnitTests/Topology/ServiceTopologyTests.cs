@@ -134,6 +134,82 @@ public sealed class ServiceTopologyTests
     }
 
     /// <summary>
+    /// Validates docker compose internal host allowlist and startup health dependencies: <c>x-dotnet-env</c>'s
+    /// <c>CADENCE_ALLOWED_HOSTS</c> includes loopback, proxy, and every active <see cref="ServiceTopology.Services"/>
+    /// hostname without retired <c>execution</c> or wildcard <c>*</c>; <c>beacon-portal</c> stays isolated from
+    /// <c>*dotnet-env</c>; and <c>kernel</c> waits for both <c>postgres</c> and <c>keycloak</c> health whenever
+    /// <c>KeycloakAdmin__BaseUrl</c> is configured.
+    /// </summary>
+    [Fact(DisplayName = "ServiceTopology_DockerCompose_AllowedHostsAndKernelDependencies_AreValid")]
+    public void ServiceTopologyDockerComposeAllowedHostsAndKernelDependenciesAreValid()
+    {
+        var compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
+
+        var dotnetEnvBlock = TopLevelBlock(compose, "x-dotnet-env");
+        var allowedHostsMatch = Regex.Match(
+            dotnetEnvBlock,
+            @"^\s+CADENCE_ALLOWED_HOSTS:\s*(?<hosts>[^\r\n#]+)",
+            RegexOptions.Multiline);
+        allowedHostsMatch.Success.Should().BeTrue("x-dotnet-env must define CADENCE_ALLOWED_HOSTS");
+
+        string[] allowedHosts = allowedHostsMatch.Groups["hosts"].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        allowedHosts.Should().OnlyHaveUniqueItems("CADENCE_ALLOWED_HOSTS should not contain duplicate entries");
+        allowedHosts.Should().Contain(["localhost", "127.0.0.1", "[::1]", "front-proxy", "gateway"]);
+        foreach (var service in ServiceTopology.Services)
+        {
+            allowedHosts.Should().Contain(
+                service.Name,
+                $"x-dotnet-env CADENCE_ALLOWED_HOSTS must permit internal compose requests to {service.Name}");
+        }
+
+        allowedHosts.Should().NotContain(
+            "execution",
+            "retired execution service hostname must not remain in CADENCE_ALLOWED_HOSTS");
+        allowedHosts.Should().NotContain(
+            "*",
+            "CADENCE_ALLOWED_HOSTS must stay fail-closed and never use a wildcard");
+
+        var beaconPortal = Block(compose, "beacon-portal");
+        beaconPortal.Should().NotContain("*dotnet-env", "beacon-portal must remain isolated from shared *dotnet-env");
+        beaconPortal.Should().NotContain("*db-env", "beacon-portal must remain DB-free and isolated from *db-env");
+        var beaconAllowedHostsMatch = Regex.Match(
+            beaconPortal,
+            @"^\s+CADENCE_ALLOWED_HOSTS:\s*(?<hosts>[^\r\n#]+)",
+            RegexOptions.Multiline);
+        beaconAllowedHostsMatch.Success.Should().BeTrue("beacon-portal must declare its own explicit CADENCE_ALLOWED_HOSTS");
+        string[] beaconAllowedHosts = beaconAllowedHostsMatch.Groups["hosts"].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        beaconAllowedHosts.Should().Contain("beacon-portal");
+        beaconAllowedHosts.Should().NotContain("*");
+
+        var dbDependsBlock = TopLevelBlock(compose, "x-db-depends");
+        dbDependsBlock.Should().MatchRegex(
+            @"(?m)^\s+postgres:\s*\r?\n\s+condition:\s*service_healthy\s*$",
+            "x-db-depends must wait for postgres to become healthy");
+
+        var kernel = Block(compose, "kernel");
+        if (Regex.IsMatch(kernel, @"^\s+KeycloakAdmin__BaseUrl:\s*\S+", RegexOptions.Multiline))
+        {
+            var dependsOnMatch = Regex.Match(
+                kernel,
+                @"^    depends_on:\s*$(?<body>(?:\r?\n(?:      .*|\s*))*)",
+                RegexOptions.Multiline);
+            dependsOnMatch.Success.Should().BeTrue(
+                "kernel must declare a depends_on mapping when KeycloakAdmin__BaseUrl is configured");
+
+            var dependsOnBody = dependsOnMatch.Groups["body"].Value;
+            dependsOnBody.Should().MatchRegex(
+                @"(?m)^      <<:\s*\*db-depends\s*$",
+                "kernel depends_on must merge *db-depends so it waits for postgres health");
+            dependsOnBody.Should().MatchRegex(
+                @"(?m)^      keycloak:\s*\r?\n        condition:\s*service_healthy\s*$",
+                "kernel depends_on must wait for keycloak health when KeycloakAdmin__BaseUrl is configured");
+        }
+    }
+
+    /// <summary>
     /// Validates the docs that list the services against the manifest: the gateway's address variables
     /// (<c>docs/env/gateway-routing.json</c>, and synthesized <c>ENVIRONMENT_VARIABLES.md</c> when
     /// <c>CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS</c> is enabled), the local ports (LOCAL_DEV_ENVIRONMENT.md and the
@@ -187,6 +263,14 @@ public sealed class ServiceTopologyTests
         }
 
         return ports;
+    }
+
+    private static string TopLevelBlock(string compose, string key)
+    {
+        var start = Regex.Match(compose, $@"^{Regex.Escape(key)}:(?:\s+&[a-z0-9_-]+)?\s*$", RegexOptions.Multiline);
+        start.Success.Should().BeTrue($"docker compose defines top-level {key}");
+        var next = Regex.Match(compose[(start.Index + start.Length)..], @"^[a-z][a-z0-9_-]*:", RegexOptions.Multiline);
+        return next.Success ? compose.Substring(start.Index, start.Length + next.Index) : compose[start.Index..];
     }
 
     private static string Block(string compose, string service)

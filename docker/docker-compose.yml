@@ -38,7 +38,7 @@ x-dotnet-env: &dotnet-env
   # private addresses and restrict Host / X-Forwarded-Host to local and internal compose endpoints.
   # In production, list only the front proxy and gateway addresses and explicit public hostnames.
   CADENCE_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
-  CADENCE_ALLOWED_HOSTS: localhost,127.0.0.1,[::1],front-proxy,gateway,kernel,execution
+  CADENCE_ALLOWED_HOSTS: localhost,127.0.0.1,[::1],front-proxy,gateway,platform-host,kernel,designer,etmf,interop,notifications,ctms,safety,tickets,econsent,fileshare,imaging,knowledge,payments
 
 x-db-env: &db-env
   <<: *dotnet-env
@@ -519,7 +519,10 @@ services:
       KeycloakAdmin__AdminPassword: admin_password # pragma: allowlist secret
       # Local-only HMAC-SHA256 key shared with econsent for biometric liveness tokens (ADR-2660); generate a real one with `openssl rand -base64 32`.
       CADENCE_BIOMETRIC_LIVENESS_KEY: bG9jYWwtZGV2LWJpb21ldHJpYy1saXZlbmVzcy1rZXk= # pragma: allowlist secret
-    depends_on: *db-depends
+    depends_on:
+      <<: *db-depends
+      keycloak:
+        condition: service_healthy
 
   dotnet-dev:
     build:
