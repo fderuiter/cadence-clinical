@@ -74,7 +74,7 @@
     "@vitest/coverage-v8": "catalog:",
     "axe-core": "catalog:",
     "dependency-cruiser": "18.9.1",
-    "eslint": "^10.15.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-vue": "catalog:",
     "eslint-plugin-vuejs-accessibility": "^2.6.3",
     "globals": "catalog:",
