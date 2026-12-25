@@ -210,6 +210,75 @@ public sealed class ServiceTopologyTests
     }
 
     /// <summary>
+    /// Validates that <c>services.keycloak</c> in <c>docker/docker-compose.yml</c> probes Keycloak 26's container-internal
+    /// management endpoint (<c>/health/ready</c> on <c>/dev/tcp/127.0.0.1/9000</c>, not port <c>8080</c>) with a
+    /// <c>200 OK</c> check and <c>start_period: 60s</c>, publishes only host port <c>8080:8080</c> without exposing
+    /// management port <c>9000</c>, and keeps <c>condition: service_healthy</c> on <c>kernel</c> and <c>gateway</c>.
+    /// </summary>
+    [Fact(DisplayName = "ServiceTopology_DockerCompose_KeycloakHealthcheck_IsValid")]
+    public void ServiceTopologyDockerComposeKeycloakHealthcheckIsValid()
+    {
+        var compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
+
+        var keycloak = Block(compose, "keycloak");
+        var healthcheckMatch = Regex.Match(
+            keycloak,
+            @"^    healthcheck:\s*$(?<body>(?:\r?\n      .*)+)",
+            RegexOptions.Multiline);
+        healthcheckMatch.Success.Should().BeTrue("keycloak must declare a healthcheck block");
+
+        var healthcheckBody = healthcheckMatch.Groups["body"].Value;
+        healthcheckBody.Should().Contain(
+            "/dev/tcp/127.0.0.1/9000",
+            "Keycloak 26 serves health endpoints on container-internal management port 9000");
+        healthcheckBody.Should().Contain(
+            "GET /health/ready",
+            "keycloak healthcheck must probe /health/ready on the management endpoint");
+        healthcheckBody.Should().Contain(
+            "200 OK",
+            "keycloak healthcheck must assert an HTTP 200 OK readiness response");
+        healthcheckBody.Should().NotContain(
+            "127.0.0.1/8080",
+            "Keycloak 26 does not serve /health on HTTP port 8080");
+        healthcheckBody.Should().MatchRegex(
+            @"(?m)^\s+start_period:\s*60s\s*$",
+            "keycloak healthcheck must allow a 60s start_period for cold Quarkus augmentation and realm import");
+
+        var portsMatch = Regex.Match(
+            keycloak,
+            @"^    ports:\s*$(?<body>(?:\r?\n      .*)+)",
+            RegexOptions.Multiline);
+        portsMatch.Success.Should().BeTrue("keycloak must declare a ports block");
+
+        var portsBody = portsMatch.Groups["body"].Value;
+        portsBody.Should().NotContain(
+            "9000",
+            "keycloak management port 9000 must stay container-internal and not conflict with minio");
+        string[] publishedPorts = Regex.Matches(
+                portsBody,
+                @"^\s+-\s+""?(?<mapping>[^""\r\n#]+)""?",
+                RegexOptions.Multiline)
+            .Select(static m => m.Groups["mapping"].Value.Trim())
+            .ToArray();
+        publishedPorts.Should().Equal(
+            ["8080:8080"],
+            "keycloak should publish only HTTP port 8080:8080 on the host");
+
+        foreach (string dependentService in new[] { "kernel", "gateway" })
+        {
+            var serviceBlock = Block(compose, dependentService);
+            var dependsOnMatch = Regex.Match(
+                serviceBlock,
+                @"^    depends_on:\s*$(?<body>(?:\r?\n(?:      .*|\s*))*)",
+                RegexOptions.Multiline);
+            dependsOnMatch.Success.Should().BeTrue($"{dependentService} must declare a depends_on block");
+            dependsOnMatch.Groups["body"].Value.Should().MatchRegex(
+                @"(?m)^      keycloak:\s*\r?\n        condition:\s*service_healthy\s*$",
+                $"{dependentService} must continue to wait for keycloak with condition: service_healthy");
+        }
+    }
+
+    /// <summary>
     /// Validates that <c>services.platform-host.environment</c> in <c>docker/docker-compose.yml</c> configures
     /// <c>CADENCE_BIOMETRIC_LIVENESS_KEY</c> and <c>BEACON_COMPREHENSION_TOKEN_KEY</c> as valid 32-byte base64 keys,
     /// and that <c>BEACON_COMPREHENSION_TOKEN_KEY</c> is distinct from the staff gateway, edge internal,
