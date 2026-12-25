@@ -19,8 +19,9 @@ dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --filter "FullyQual
 Passed 7, failed 0, skipped 0. This file isn't in SHA256SUMS, so recording a run doesn't change the pinned digests.
 
 Generator and offline checks: build.py, verify.py, test_contract.py and prepare_test.py (1.1) are not in the
-repository, because Python is retired here. Fred holds them with the 1.0 archive, outside the repository. To change
-the package, regenerate in a disposable copy with them, then update SHA256SUMS and the pinned digest in
+repository, because Python is retired here. They are kept in the maintainer's project files (cadence-arc01,
+v1.1-scripts), next to the 1.0 files they were rebuilt from; the 1.0 archive is attached to CAD-3269. To change the
+package, regenerate in a disposable copy with them, then update SHA256SUMS and the pinned digest in
 Arc01PackageTests.
 
 36 UAT rows, all NOT RUN. No server, browser, database, Folio or production run.
