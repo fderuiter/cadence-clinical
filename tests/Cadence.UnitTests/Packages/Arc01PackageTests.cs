@@ -35,7 +35,7 @@ namespace Cadence.UnitTests.Packages;
 public sealed class Arc01PackageTests
 {
     /// <summary>Expected SHA-256 of <c>SHA256SUMS</c>, so the manifest and the files cannot change together unnoticed.</summary>
-    private const string ExpectedManifestSha256 = "5d4040a6e9a427fafd2ad49e32a203b726a90e3abdb84c989abad9d7435311ab"; // pragma: allowlist secret
+    private const string ExpectedManifestSha256 = "27a14f7d3b33b34f9601cbd33f4d3cbd08591dfcfc80b0500084437f8018fe22"; // pragma: allowlist secret
 
     private static readonly string[] FormCodes = ["SCR", "USE", "OBS", "DEF", "AE", "END"];
 
@@ -126,18 +126,15 @@ public sealed class Arc01PackageTests
 
     /// <summary>
     /// Each edit vector in <c>cases.json</c>, applied to the package's clean P-01 record, fires exactly the rules it
-    /// expects. Records are built per form with every item visible, as the collection evaluator exposes sibling forms
-    /// on an enrollment under their item IDs.
+    /// expects. Each form is a separate instance on one enrollment, and each record is built by
+    /// <c>CollectionValidationService.BuildRuleRecord</c>,
+    /// as Folio evaluates edit checks, so EC07 reads SCR across forms.
     /// </summary>
     [Fact(DisplayName = "Arc01Package_EditVectorsFireExpectedRules")]
-    public void EditVectorsFireExpectedRules()
+    public async Task EditVectorsFireExpectedRules()
     {
-        var pack = ReadPack();
-        var evaluator = new DotNetRuleEvaluator();
-        var context = new RuleEvaluationContext(ValidationStage.Collection, new DateOnly(2027, 1, 30));
         var itemOf = ReadFields().ToDictionary(static f => f.Field, static f => f.Item, StringComparer.Ordinal);
-
-        using var cases = JsonDocument.Parse(File.ReadAllText(PathOf("cases.json")));
+        using var cases = JsonDocument.Parse(await File.ReadAllTextAsync(PathOf("cases.json"), TestContext.Current.CancellationToken));
         var edits = cases.RootElement.GetProperty("edits").EnumerateArray().ToList();
         edits.Should().HaveCount(17);
         foreach (var edit in edits)
@@ -145,47 +142,116 @@ public sealed class Arc01PackageTests
             var field = edit[0].GetString()!;
             var version = edit[2].GetInt32();
             var expected = edit[3].EnumerateArray().Select(static e => e.GetString()!).ToList();
-            var values = CleanRecord(version);
+            var values = CleanValues(version);
             values[itemOf[field]] = edit[1].ValueKind switch
             {
-                JsonValueKind.Number => RuleValue.FromNumber(edit[1].GetDecimal()),
-                JsonValueKind.String => RuleValue.FromText(edit[1].GetString()),
-                JsonValueKind.True => RuleValue.FromBoolean(true),
-                JsonValueKind.False => RuleValue.FromBoolean(false),
-                _ => RuleValue.Null,
+                JsonValueKind.Number => new QuantityValue(edit[1].GetDecimal(), "1"),
+                JsonValueKind.String => new TextValue(edit[1].GetString()!),
+                JsonValueKind.True => new BooleanValue(true),
+                JsonValueKind.False => new BooleanValue(false),
+                _ => null,
             };
 
-            var records = FormCodes.Select(form => new RuleRecord(form, form, values));
-            var fired = evaluator.Evaluate(pack, context, records).Select(static v => v.RuleId).Distinct().Order(StringComparer.Ordinal);
+            var fired = await FireAsync(version, values);
             fired.Should().Equal(expected, because: $"{field}={edit[1]} at v{version}");
         }
     }
 
-    private static Dictionary<string, RuleValue> CleanRecord(int version)
+    /// <summary>
+    /// EC07 reads the newest SCR form on the enrollment: a newer screening with consent N fires it even though an
+    /// older screening says Y, and a newer Y/Y screening clears it.
+    /// </summary>
+    [Fact(DisplayName = "Arc01Package_Ec07ReadsNewestScreeningForm")]
+    public async Task Ec07ReadsNewestScreeningForm()
     {
-        var values = new Dictionary<string, RuleValue>(StringComparer.Ordinal)
+        var consentYes = CleanValues(1);
+        var consentNo = new Dictionary<string, ObservationValue?>(consentYes, StringComparer.Ordinal) { ["SCR.BC_CONSENT"] = new TextValue("N") };
+
+        (await FireAsync(1, consentNo, olderScreening: consentYes)).Should().Equal("EC07");
+        (await FireAsync(1, consentYes, olderScreening: consentNo)).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// EC06 compares the unit with the one assigned at the site code typed on the USE form. A wrong site code with the
+    /// participant's own unit fires it. A wrong site code typed together with the other site's unit does not: the rule
+    /// can't see the enrollment's actual site. That is a known limit of this synthetic rule (package README).
+    /// </summary>
+    [Fact(DisplayName = "Arc01Package_Ec06UsesTypedSiteCode")]
+    public async Task Ec06UsesTypedSiteCode()
+    {
+        var wrongSite = CleanValues(1);
+        wrongSite["USE.BC_SITE_CODE"] = new TextValue("WEST");
+        (await FireAsync(1, wrongSite)).Should().Equal("EC06");
+
+        var wrongSiteAndUnit = CleanValues(1);
+        wrongSiteAndUnit["USE.BC_SITE_CODE"] = new TextValue("WEST");
+        wrongSiteAndUnit["USE.BC_SERIAL"] = new TextValue("SIM-202");
+        wrongSiteAndUnit["USE.BC_LOT"] = new TextValue("SIM-L2");
+        (await FireAsync(1, wrongSiteAndUnit)).Should().BeEmpty();
+    }
+
+    private static async Task<List<string>> FireAsync(
+        int version,
+        Dictionary<string, ObservationValue?> values,
+        Dictionary<string, ObservationValue?>? olderScreening = null)
+    {
+        var design = (await ImportAsync(version)).Design!;
+        var enrollment = EnrollmentId.New();
+        var study = StudyId.New();
+        var protocolVersion = ProtocolVersionId.New();
+        var openedAt = new DateTimeOffset(2027, 1, 1, 9, 0, 0, TimeSpan.Zero);
+
+        CollectionRuleInput FormFor(CollectionSpec spec, Dictionary<string, ObservationValue?> source, DateTimeOffset at) =>
+            new(
+                CollectionInstanceId.New(),
+                enrollment,
+                study,
+                protocolVersion,
+                spec.Id,
+                at,
+                spec.Items,
+                [.. spec.Items
+                    .Where(i => source.TryGetValue(i.Id, out var v) && v is not null)
+                    .Select(i => new CollectionRuleValue(i.Id, ObservationId.New(), source[i.Id]!))]);
+
+        var forms = design.CollectionSpecs.Select((spec, i) => FormFor(spec, values, openedAt.AddMinutes(i))).ToList();
+        if (olderScreening is not null)
         {
-            ["SCR.BC_CONSENT"] = RuleValue.FromText("Y"),
-            ["SCR.BC_ELIG"] = RuleValue.FromText("Y"),
-            ["SCR.BC_SCR_DT"] = RuleValue.FromText("2026-12-25"),
-            ["USE.BC_USE_DT"] = RuleValue.FromText("2027-01-01"),
-            ["USE.BC_MODEL"] = RuleValue.FromText("SIM-ARC-P1"),
-            ["USE.BC_SERIAL"] = RuleValue.FromText("SIM-101"),
-            ["USE.BC_LOT"] = RuleValue.FromText("SIM-L1"),
-            ["USE.BC_APPLIED"] = RuleValue.FromText("Y"),
-            ["USE.BC_SITE_CODE"] = RuleValue.FromText("EAST"),
-            ["OBS.BC_OBS_DT"] = RuleValue.FromText("2027-01-30"),
-            ["OBS.BC_SIGNAL"] = RuleValue.FromNumber(82m),
-            ["OBS.BC_MODE"] = RuleValue.FromText("AUTO"),
-            ["DEF.BC_DEF_YN"] = RuleValue.FromText("N"),
-            ["AE.BC_AE_YN"] = RuleValue.FromText("N"),
-            ["END.BC_END_DT"] = RuleValue.FromText("2027-03-31"),
-            ["END.BC_STATUS"] = RuleValue.FromText("COMPLETE"),
-            ["END.BC_RETURNED"] = RuleValue.FromText("Y"),
+            var screening = design.CollectionSpecs.Single(static s => s.Id == "SCR");
+            forms.Insert(0, FormFor(screening, olderScreening, openedAt.AddDays(-14)));
+        }
+
+        var pack = ReadPack();
+        var context = new RuleEvaluationContext(ValidationStage.Collection, new DateOnly(2027, 1, 30));
+        var records = forms.Select(f => CollectionValidationService.BuildRuleRecord(f, forms, draftOverlay: null)).ToList();
+        return [.. new DotNetRuleEvaluator().Evaluate(pack, context, records).Select(static v => v.RuleId).Distinct().Order(StringComparer.Ordinal)];
+    }
+
+    private static Dictionary<string, ObservationValue?> CleanValues(int version)
+    {
+        var values = new Dictionary<string, ObservationValue?>(StringComparer.Ordinal)
+        {
+            ["SCR.BC_CONSENT"] = new TextValue("Y"),
+            ["SCR.BC_ELIG"] = new TextValue("Y"),
+            ["SCR.BC_SCR_DT"] = new TextValue("2026-12-25"),
+            ["USE.BC_USE_DT"] = new TextValue("2027-01-01"),
+            ["USE.BC_MODEL"] = new TextValue("SIM-ARC-P1"),
+            ["USE.BC_SERIAL"] = new TextValue("SIM-101"),
+            ["USE.BC_LOT"] = new TextValue("SIM-L1"),
+            ["USE.BC_APPLIED"] = new TextValue("Y"),
+            ["USE.BC_SITE_CODE"] = new TextValue("EAST"),
+            ["OBS.BC_OBS_DT"] = new TextValue("2027-01-30"),
+            ["OBS.BC_SIGNAL"] = new QuantityValue(82m, "1"),
+            ["OBS.BC_MODE"] = new TextValue("AUTO"),
+            ["DEF.BC_DEF_YN"] = new TextValue("N"),
+            ["AE.BC_AE_YN"] = new TextValue("N"),
+            ["END.BC_END_DT"] = new TextValue("2027-03-31"),
+            ["END.BC_STATUS"] = new TextValue("COMPLETE"),
+            ["END.BC_RETURNED"] = new TextValue("Y"),
         };
         if (version == 2)
         {
-            values["OBS.BC_QUALITY"] = RuleValue.FromText("ACCEPT");
+            values["OBS.BC_QUALITY"] = new TextValue("ACCEPT");
         }
 
         return values;

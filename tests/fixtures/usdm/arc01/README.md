@@ -69,6 +69,9 @@ variables are the item IDs in fields.csv (for example `OBS.BC_SIGNAL`). EC07 run
 form on the same enrollment. Like every Cadence edit check, they run after the save and raise findings and automated
 queries; they never refuse a save, and Folio may block form completion while a fatal finding is open (kernel spec
 10.2). The rule language has no whole-number test, so a non-integer SIGNAL inside 0 to 100 passes EC01.
+EC06 trusts the site code typed on the USE form. It can't see the enrollment's actual site, so a wrong site code
+typed together with the other site's unit passes; a wrong site code with the participant's own unit fires.
+`Arc01PackageTests` shows both cases. This is accepted for the synthetic study (decision of 25 Dec 2026).
 
 For the query rehearsal use P-01 E4 and an explicitly configured queryable range check. Start at 82, change to 101 with reason “synthetic transcription exercise”, then correct to 82 after checking the revised feed. An answered manual query still requires DM disposition. Capture actual policy separately if the system rejects the invalid save. Never bypass validation to force the example. Preserve revisions, timestamps, role, reason, rule version and retry identity. Verify post-correction source review and any renewed attestation before lock.
 
