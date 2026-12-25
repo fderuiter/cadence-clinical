@@ -1,0 +1,336 @@
+{
+  "study": "ARC-01",
+  "tenant": "SIM-A",
+  "activation": {
+    "EAST": {
+      "v2": "2027-01-20"
+    },
+    "WEST": {
+      "v2": null
+    }
+  },
+  "activationInstant": {
+    "EAST": "2027-01-20T00:00:00-06:00",
+    "WEST": null
+  },
+  "siteTimeZones": {
+    "EAST": "America/Chicago",
+    "WEST": "America/Chicago"
+  },
+  "boundaryCases": [
+    [
+      "EAST",
+      "2027-01-19T23:30:00-06:00",
+      1
+    ],
+    [
+      "EAST",
+      "2027-01-20T00:00:00-06:00",
+      2
+    ],
+    [
+      "WEST",
+      "2027-01-20T00:00:00-06:00",
+      1
+    ]
+  ],
+  "participants": [
+    {
+      "subject": "P-01",
+      "site": "EAST",
+      "application": "2027-01-01",
+      "serial": "SIM-101",
+      "lot": "SIM-L1"
+    },
+    {
+      "subject": "P-02",
+      "site": "WEST",
+      "application": "2027-01-01",
+      "serial": "SIM-202",
+      "lot": "SIM-L2"
+    }
+  ],
+  "visits": [
+    [
+      "E1",
+      -7,
+      3,
+      3,
+      "SCR"
+    ],
+    [
+      "E2",
+      1,
+      0,
+      0,
+      "USE OBS DEF AE"
+    ],
+    [
+      "E3",
+      7,
+      1,
+      1,
+      "OBS DEF AE"
+    ],
+    [
+      "E4",
+      30,
+      3,
+      2,
+      "OBS DEF AE"
+    ],
+    [
+      "E5",
+      90,
+      7,
+      7,
+      "DEF AE END"
+    ]
+  ],
+  "records": [
+    [
+      "P-01",
+      "E1",
+      "2026-12-25",
+      1,
+      null
+    ],
+    [
+      "P-01",
+      "E2",
+      "2027-01-01",
+      1,
+      70
+    ],
+    [
+      "P-01",
+      "E3",
+      "2027-01-07",
+      1,
+      75
+    ],
+    [
+      "P-01",
+      "E4",
+      "2027-01-30",
+      2,
+      82
+    ],
+    [
+      "P-01",
+      "E5",
+      "2027-03-31",
+      2,
+      null
+    ],
+    [
+      "P-02",
+      "E1",
+      "2026-12-25",
+      1,
+      null
+    ],
+    [
+      "P-02",
+      "E2",
+      "2027-01-01",
+      1,
+      60
+    ],
+    [
+      "P-02",
+      "E3",
+      "2027-01-07",
+      1,
+      65
+    ],
+    [
+      "P-02",
+      "E4",
+      "2027-02-02",
+      1,
+      80
+    ],
+    [
+      "P-02",
+      "E5",
+      "2027-03-31",
+      1,
+      null
+    ]
+  ],
+  "edits": [
+    [
+      "SIGNAL",
+      82,
+      1,
+      []
+    ],
+    [
+      "SIGNAL",
+      101,
+      1,
+      [
+        "EC01"
+      ]
+    ],
+    [
+      "SIGNAL",
+      -1,
+      1,
+      [
+        "EC01"
+      ]
+    ],
+    [
+      "SIGNAL",
+      0,
+      1,
+      []
+    ],
+    [
+      "SIGNAL",
+      100,
+      2,
+      []
+    ],
+    [
+      "SIGNAL",
+      null,
+      2,
+      [
+        "EC01"
+      ]
+    ],
+    [
+      "SIGNAL",
+      true,
+      1,
+      [
+        "EC01"
+      ]
+    ],
+    [
+      "MODE",
+      "MANUAL",
+      2,
+      [
+        "EC02"
+      ]
+    ],
+    [
+      "DEF_YN",
+      "Y",
+      2,
+      [
+        "EC03"
+      ]
+    ],
+    [
+      "AE_YN",
+      "Y",
+      2,
+      [
+        "EC04"
+      ]
+    ],
+    [
+      "QUALITY",
+      null,
+      1,
+      []
+    ],
+    [
+      "QUALITY",
+      null,
+      2,
+      []
+    ],
+    [
+      "QUALITY",
+      "REPEAT",
+      2,
+      [
+        "EC05"
+      ]
+    ],
+    [
+      "APPLIED",
+      "Y",
+      2,
+      []
+    ],
+    [
+      "SERIAL",
+      "SIM-202",
+      2,
+      [
+        "EC06"
+      ]
+    ],
+    [
+      "CONSENT",
+      "N",
+      1,
+      [
+        "EC07"
+      ]
+    ],
+    [
+      "ELIG",
+      "N",
+      1,
+      [
+        "EC07"
+      ]
+    ]
+  ],
+  "queryHistory": [
+    [
+      "r1",
+      82,
+      "clean",
+      "CRC-East"
+    ],
+    [
+      "r2",
+      101,
+      "open",
+      "CRC-East"
+    ],
+    [
+      "r3",
+      82,
+      "answered",
+      "CRC-East"
+    ],
+    [
+      "r3",
+      82,
+      "closed",
+      "DM"
+    ]
+  ],
+  "lockSequence": [
+    [
+      "candidate-A",
+      "open query",
+      "DENY"
+    ],
+    [
+      "candidate-B",
+      "unreviewed correction",
+      "DENY"
+    ],
+    [
+      "candidate-C",
+      "approved snapshot",
+      "ALLOW"
+    ],
+    [
+      "candidate-C",
+      "post-lock overwrite",
+      "DENY"
+    ]
+  ]
+}

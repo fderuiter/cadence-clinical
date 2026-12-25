@@ -12,6 +12,9 @@
 packages/kernel/src/Cadence.Standards/Seed/*.json -text
 packages/kernel/src/Cadence.Standards/Blocks/*.json -text
 
+# Preserve the exact bytes of the checksum-verified ARC-01 fixture package (SHA256SUMS pins each file).
+tests/fixtures/usdm/arc01/** -text whitespace=-blank-at-eol,-blank-at-eof,-cr-at-eol
+
 # Preserve the exact bytes of the checksum-verified clean-room export.
 docs/clean-room-baseline/** -text whitespace=-blank-at-eol,-blank-at-eof
 

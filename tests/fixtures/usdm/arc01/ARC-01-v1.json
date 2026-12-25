@@ -1,0 +1,2251 @@
+{
+  "usdmVersion": "4.0.0",
+  "systemName": "Cadence synthetic rehearsal",
+  "systemVersion": "1",
+  "study": {
+    "instanceType": "Study",
+    "id": "4d9a1801-68c3-4552-8b3a-181645cd0901",
+    "name": "ARC-01",
+    "versions": [
+      {
+        "instanceType": "StudyVersion",
+        "id": "SV1",
+        "versionIdentifier": "1",
+        "rationale": "Initial rehearsal",
+        "studyIdentifiers": [
+          {
+            "instanceType": "StudyIdentifier",
+            "id": "SID",
+            "text": "ARC-01",
+            "scopeId": "ORG"
+          }
+        ],
+        "titles": [
+          {
+            "instanceType": "StudyTitle",
+            "id": "TITLE",
+            "text": "ARC-01 synthetic recorder feasibility study",
+            "type": {
+              "instanceType": "Code",
+              "id": "C114",
+              "code": "OFFICIAL_STUDY_TITLE",
+              "decode": "Official Study Title",
+              "codeSystem": "urn:cadence:synthetic:arc",
+              "codeSystemVersion": "1"
+            }
+          }
+        ],
+        "organizations": [
+          {
+            "instanceType": "Organization",
+            "id": "ORG",
+            "name": "Synthetic Evidence Lab",
+            "type": {
+              "instanceType": "Code",
+              "id": "C1",
+              "code": "SPONSOR",
+              "decode": "Sponsor",
+              "codeSystem": "urn:cadence:synthetic:arc",
+              "codeSystemVersion": "1"
+            },
+            "identifierScheme": "urn:cadence:synthetic",
+            "identifier": "SIM"
+          }
+        ],
+        "studyDesigns": [
+          {
+            "instanceType": "InterventionalStudyDesign",
+            "id": "DESIGN",
+            "name": "ARC-01 single arm",
+            "rationale": "Exercise device evidence lineage",
+            "arms": [
+              {
+                "instanceType": "StudyArm",
+                "id": "ARM",
+                "name": "Single device cohort",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C107",
+                  "code": "EXPERIMENTAL",
+                  "decode": "Experimental",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "dataOriginDescription": "Simulated records only",
+                "dataOriginType": {
+                  "instanceType": "Code",
+                  "id": "C108",
+                  "code": "COLLECTED",
+                  "decode": "Collected",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                }
+              }
+            ],
+            "studyCells": [
+              {
+                "instanceType": "StudyCell",
+                "id": "CELL_E1",
+                "armId": "ARM",
+                "epochId": "EP_E1",
+                "elementIds": [
+                  "EL_E1"
+                ]
+              },
+              {
+                "instanceType": "StudyCell",
+                "id": "CELL_E2",
+                "armId": "ARM",
+                "epochId": "EP_E2",
+                "elementIds": [
+                  "EL_E2"
+                ]
+              },
+              {
+                "instanceType": "StudyCell",
+                "id": "CELL_E3",
+                "armId": "ARM",
+                "epochId": "EP_E3",
+                "elementIds": [
+                  "EL_E3"
+                ]
+              },
+              {
+                "instanceType": "StudyCell",
+                "id": "CELL_E4",
+                "armId": "ARM",
+                "epochId": "EP_E4",
+                "elementIds": [
+                  "EL_E4"
+                ]
+              },
+              {
+                "instanceType": "StudyCell",
+                "id": "CELL_E5",
+                "armId": "ARM",
+                "epochId": "EP_E5",
+                "elementIds": [
+                  "EL_E5"
+                ]
+              }
+            ],
+            "epochs": [
+              {
+                "instanceType": "StudyEpoch",
+                "id": "EP_E1",
+                "name": "Screening",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C82",
+                  "code": "SCREENING",
+                  "decode": "Screening",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "nextId": "EP_E2"
+              },
+              {
+                "instanceType": "StudyEpoch",
+                "id": "EP_E2",
+                "name": "Application",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C87",
+                  "code": "TREATMENT",
+                  "decode": "Treatment",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "previousId": "EP_E1",
+                "nextId": "EP_E3"
+              },
+              {
+                "instanceType": "StudyEpoch",
+                "id": "EP_E3",
+                "name": "Day 7 review",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C92",
+                  "code": "FOLLOW_UP",
+                  "decode": "Follow-up",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "previousId": "EP_E2",
+                "nextId": "EP_E4"
+              },
+              {
+                "instanceType": "StudyEpoch",
+                "id": "EP_E4",
+                "name": "Day 30 review",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C97",
+                  "code": "FOLLOW_UP",
+                  "decode": "Follow-up",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "previousId": "EP_E3",
+                "nextId": "EP_E5"
+              },
+              {
+                "instanceType": "StudyEpoch",
+                "id": "EP_E5",
+                "name": "Closeout",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C102",
+                  "code": "FOLLOW_UP",
+                  "decode": "Follow-up",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "previousId": "EP_E4"
+              }
+            ],
+            "elements": [
+              {
+                "instanceType": "StudyElement",
+                "id": "EL_E1",
+                "name": "Screening",
+                "studyInterventionIds": []
+              },
+              {
+                "instanceType": "StudyElement",
+                "id": "EL_E2",
+                "name": "Application",
+                "studyInterventionIds": [
+                  "INT"
+                ]
+              },
+              {
+                "instanceType": "StudyElement",
+                "id": "EL_E3",
+                "name": "Day 7 review",
+                "studyInterventionIds": []
+              },
+              {
+                "instanceType": "StudyElement",
+                "id": "EL_E4",
+                "name": "Day 30 review",
+                "studyInterventionIds": []
+              },
+              {
+                "instanceType": "StudyElement",
+                "id": "EL_E5",
+                "name": "Closeout",
+                "studyInterventionIds": []
+              }
+            ],
+            "encounters": [
+              {
+                "instanceType": "Encounter",
+                "id": "E1",
+                "name": "Screening",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C83",
+                  "code": "SCHEDULED",
+                  "decode": "Scheduled",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "environmentalSettings": [
+                  {
+                    "instanceType": "Code",
+                    "id": "C84",
+                    "code": "SITE",
+                    "decode": "Site",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                ],
+                "nextId": "E2"
+              },
+              {
+                "instanceType": "Encounter",
+                "id": "E2",
+                "name": "Application",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C88",
+                  "code": "SCHEDULED",
+                  "decode": "Scheduled",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "environmentalSettings": [
+                  {
+                    "instanceType": "Code",
+                    "id": "C89",
+                    "code": "SITE",
+                    "decode": "Site",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                ],
+                "previousId": "E1",
+                "nextId": "E3"
+              },
+              {
+                "instanceType": "Encounter",
+                "id": "E3",
+                "name": "Day 7 review",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C93",
+                  "code": "SCHEDULED",
+                  "decode": "Scheduled",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "environmentalSettings": [
+                  {
+                    "instanceType": "Code",
+                    "id": "C94",
+                    "code": "SITE",
+                    "decode": "Site",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                ],
+                "previousId": "E2",
+                "nextId": "E4"
+              },
+              {
+                "instanceType": "Encounter",
+                "id": "E4",
+                "name": "Day 30 review",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C98",
+                  "code": "SCHEDULED",
+                  "decode": "Scheduled",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "environmentalSettings": [
+                  {
+                    "instanceType": "Code",
+                    "id": "C99",
+                    "code": "SITE",
+                    "decode": "Site",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                ],
+                "previousId": "E3",
+                "nextId": "E5"
+              },
+              {
+                "instanceType": "Encounter",
+                "id": "E5",
+                "name": "Closeout",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C103",
+                  "code": "SCHEDULED",
+                  "decode": "Scheduled",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "environmentalSettings": [
+                  {
+                    "instanceType": "Code",
+                    "id": "C104",
+                    "code": "SITE",
+                    "decode": "Site",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                ],
+                "previousId": "E4"
+              }
+            ],
+            "activities": [
+              {
+                "instanceType": "Activity",
+                "id": "SCR",
+                "name": "Screening",
+                "biomedicalConceptIds": [
+                  "BC_CONSENT",
+                  "BC_ELIG",
+                  "BC_SCR_DT"
+                ],
+                "nextId": "USE"
+              },
+              {
+                "instanceType": "Activity",
+                "id": "USE",
+                "name": "Device use",
+                "biomedicalConceptIds": [
+                  "BC_USE_DT",
+                  "BC_MODEL",
+                  "BC_SERIAL",
+                  "BC_LOT",
+                  "BC_APPLIED",
+                  "BC_SITE_CODE"
+                ],
+                "previousId": "SCR",
+                "nextId": "OBS"
+              },
+              {
+                "instanceType": "Activity",
+                "id": "OBS",
+                "name": "Device assessment",
+                "biomedicalConceptIds": [
+                  "BC_OBS_DT",
+                  "BC_SIGNAL",
+                  "BC_MODE",
+                  "BC_REASON"
+                ],
+                "previousId": "USE",
+                "nextId": "DEF"
+              },
+              {
+                "instanceType": "Activity",
+                "id": "DEF",
+                "name": "Device deficiency",
+                "biomedicalConceptIds": [
+                  "BC_DEF_YN",
+                  "BC_DEF_KIND",
+                  "BC_DEF_ACTION"
+                ],
+                "previousId": "OBS",
+                "nextId": "AE"
+              },
+              {
+                "instanceType": "Activity",
+                "id": "AE",
+                "name": "Event assessment",
+                "biomedicalConceptIds": [
+                  "BC_AE_YN",
+                  "BC_AE_TERM",
+                  "BC_AE_DATE",
+                  "BC_SERIOUS",
+                  "BC_RELATED"
+                ],
+                "previousId": "DEF",
+                "nextId": "END"
+              },
+              {
+                "instanceType": "Activity",
+                "id": "END",
+                "name": "Study completion",
+                "biomedicalConceptIds": [
+                  "BC_END_DT",
+                  "BC_STATUS",
+                  "BC_RETURNED"
+                ],
+                "previousId": "AE"
+              }
+            ],
+            "scheduleTimelines": [
+              {
+                "instanceType": "ScheduleTimeline",
+                "id": "TL",
+                "name": "Main",
+                "mainTimeline": true,
+                "entryCondition": "Synthetic screening begins",
+                "entryId": "SI_E1",
+                "instances": [
+                  {
+                    "instanceType": "ScheduledActivityInstance",
+                    "id": "SI_E1",
+                    "name": "Screening",
+                    "encounterId": "E1",
+                    "epochId": "EP_E1",
+                    "activityIds": [
+                      "SCR"
+                    ],
+                    "defaultConditionId": "SI_E2"
+                  },
+                  {
+                    "instanceType": "ScheduledActivityInstance",
+                    "id": "SI_E2",
+                    "name": "Application",
+                    "encounterId": "E2",
+                    "epochId": "EP_E2",
+                    "activityIds": [
+                      "USE",
+                      "OBS",
+                      "DEF",
+                      "AE"
+                    ],
+                    "defaultConditionId": "SI_E3"
+                  },
+                  {
+                    "instanceType": "ScheduledActivityInstance",
+                    "id": "SI_E3",
+                    "name": "Day 7 review",
+                    "encounterId": "E3",
+                    "epochId": "EP_E3",
+                    "activityIds": [
+                      "OBS",
+                      "DEF",
+                      "AE"
+                    ],
+                    "defaultConditionId": "SI_E4"
+                  },
+                  {
+                    "instanceType": "ScheduledActivityInstance",
+                    "id": "SI_E4",
+                    "name": "Day 30 review",
+                    "encounterId": "E4",
+                    "epochId": "EP_E4",
+                    "activityIds": [
+                      "OBS",
+                      "DEF",
+                      "AE"
+                    ],
+                    "defaultConditionId": "SI_E5"
+                  },
+                  {
+                    "instanceType": "ScheduledActivityInstance",
+                    "id": "SI_E5",
+                    "name": "Closeout",
+                    "encounterId": "E5",
+                    "epochId": "EP_E5",
+                    "activityIds": [
+                      "DEF",
+                      "AE",
+                      "END"
+                    ],
+                    "timelineExitId": "EXIT"
+                  }
+                ],
+                "timings": [
+                  {
+                    "instanceType": "Timing",
+                    "id": "T_E1",
+                    "name": "Screening",
+                    "type": {
+                      "instanceType": "Code",
+                      "id": "C85",
+                      "code": "BEFORE",
+                      "decode": "Before",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "value": "P7D",
+                    "valueLabel": "Day -7",
+                    "relativeToFrom": {
+                      "instanceType": "Code",
+                      "id": "C86",
+                      "code": "START_TO_START",
+                      "decode": "Start to Start",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "relativeFromScheduledInstanceId": "SI_E1",
+                    "windowLower": "P3D",
+                    "windowUpper": "P3D",
+                    "windowLabel": "±3 days",
+                    "relativeToScheduledInstanceId": "SI_E2"
+                  },
+                  {
+                    "instanceType": "Timing",
+                    "id": "T_E2",
+                    "name": "Application",
+                    "type": {
+                      "instanceType": "Code",
+                      "id": "C90",
+                      "code": "FIXED_REFERENCE",
+                      "decode": "Fixed Reference",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "value": "P1D",
+                    "valueLabel": "Day 1",
+                    "relativeToFrom": {
+                      "instanceType": "Code",
+                      "id": "C91",
+                      "code": "START_TO_START",
+                      "decode": "Start to Start",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "relativeFromScheduledInstanceId": "SI_E2",
+                    "windowLower": "P0D",
+                    "windowUpper": "P0D",
+                    "windowLabel": "±0 days"
+                  },
+                  {
+                    "instanceType": "Timing",
+                    "id": "T_E3",
+                    "name": "Day 7 review",
+                    "type": {
+                      "instanceType": "Code",
+                      "id": "C95",
+                      "code": "AFTER",
+                      "decode": "After",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "value": "P6D",
+                    "valueLabel": "Day 7",
+                    "relativeToFrom": {
+                      "instanceType": "Code",
+                      "id": "C96",
+                      "code": "START_TO_START",
+                      "decode": "Start to Start",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "relativeFromScheduledInstanceId": "SI_E3",
+                    "windowLower": "P1D",
+                    "windowUpper": "P1D",
+                    "windowLabel": "±1 days",
+                    "relativeToScheduledInstanceId": "SI_E2"
+                  },
+                  {
+                    "instanceType": "Timing",
+                    "id": "T_E4",
+                    "name": "Day 30 review",
+                    "type": {
+                      "instanceType": "Code",
+                      "id": "C100",
+                      "code": "AFTER",
+                      "decode": "After",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "value": "P29D",
+                    "valueLabel": "Day 30",
+                    "relativeToFrom": {
+                      "instanceType": "Code",
+                      "id": "C101",
+                      "code": "START_TO_START",
+                      "decode": "Start to Start",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "relativeFromScheduledInstanceId": "SI_E4",
+                    "windowLower": "P3D",
+                    "windowUpper": "P3D",
+                    "windowLabel": "±3 days",
+                    "relativeToScheduledInstanceId": "SI_E2"
+                  },
+                  {
+                    "instanceType": "Timing",
+                    "id": "T_E5",
+                    "name": "Closeout",
+                    "type": {
+                      "instanceType": "Code",
+                      "id": "C105",
+                      "code": "AFTER",
+                      "decode": "After",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "value": "P89D",
+                    "valueLabel": "Day 90",
+                    "relativeToFrom": {
+                      "instanceType": "Code",
+                      "id": "C106",
+                      "code": "START_TO_START",
+                      "decode": "Start to Start",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    },
+                    "relativeFromScheduledInstanceId": "SI_E5",
+                    "windowLower": "P7D",
+                    "windowUpper": "P7D",
+                    "windowLabel": "±7 days",
+                    "relativeToScheduledInstanceId": "SI_E2"
+                  }
+                ],
+                "exits": [
+                  {
+                    "instanceType": "ScheduleTimelineExit",
+                    "id": "EXIT"
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "instanceType": "Code",
+              "id": "C113",
+              "code": "SINGLE_GROUP",
+              "decode": "Single Group",
+              "codeSystem": "urn:cadence:synthetic:arc",
+              "codeSystemVersion": "1"
+            },
+            "population": {
+              "instanceType": "StudyDesignPopulation",
+              "id": "POP",
+              "name": "Synthetic cohort",
+              "includesHealthySubjects": false,
+              "criterionIds": [
+                "EC0",
+                "EC1"
+              ]
+            },
+            "studyInterventionIds": [
+              "INT"
+            ],
+            "objectives": [
+              {
+                "instanceType": "Objective",
+                "id": "OBJ",
+                "name": "Capture completeness",
+                "level": {
+                  "instanceType": "Code",
+                  "id": "C109",
+                  "code": "PRIMARY",
+                  "decode": "Primary",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "text": "Assess synthetic signal capture at day 30.",
+                "endpoints": [
+                  {
+                    "instanceType": "Endpoint",
+                    "id": "ENDPOINT",
+                    "name": "Matched observations",
+                    "text": "Proportion of applied participants with a reconciled in-window E4 observation.",
+                    "purpose": "Engineering rehearsal only",
+                    "level": {
+                      "instanceType": "Code",
+                      "id": "C110",
+                      "code": "PRIMARY",
+                      "decode": "Primary",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "eligibilityCriteria": [
+              {
+                "instanceType": "EligibilityCriterion",
+                "id": "EC0",
+                "name": "Synthetic consent documented",
+                "category": {
+                  "instanceType": "Code",
+                  "id": "C111",
+                  "code": "INCLUSION",
+                  "decode": "Inclusion",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "identifier": "K0",
+                "criterionItemId": "ECI0"
+              },
+              {
+                "instanceType": "EligibilityCriterion",
+                "id": "EC1",
+                "name": "Synthetic device already assigned elsewhere",
+                "category": {
+                  "instanceType": "Code",
+                  "id": "C112",
+                  "code": "EXCLUSION",
+                  "decode": "Exclusion",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                },
+                "identifier": "K1",
+                "criterionItemId": "ECI1"
+              }
+            ]
+          }
+        ],
+        "medicalDevices": [
+          {
+            "instanceType": "MedicalDevice",
+            "id": "DEV",
+            "name": "ARC-P1",
+            "description": "Fictional external signal recorder. No clinical use.",
+            "hardwareVersion": "H1",
+            "softwareVersion": "S1",
+            "identifiers": [
+              {
+                "instanceType": "MedicalDeviceIdentifier",
+                "id": "DID",
+                "scopeId": "ORG",
+                "text": "SIM-ARC-P1",
+                "type": {
+                  "instanceType": "Code",
+                  "id": "C2",
+                  "code": "MODEL",
+                  "decode": "Model",
+                  "codeSystem": "urn:cadence:synthetic:arc",
+                  "codeSystemVersion": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "studyInterventions": [
+          {
+            "instanceType": "StudyIntervention",
+            "id": "INT",
+            "name": "ARC-P1 application",
+            "description": "Synthetic device DEV, model SIM-ARC-P1",
+            "type": {
+              "instanceType": "Code",
+              "id": "C3",
+              "code": "DEVICE",
+              "decode": "Device",
+              "codeSystem": "urn:cadence:synthetic:arc",
+              "codeSystemVersion": "1"
+            },
+            "role": {
+              "instanceType": "Code",
+              "id": "C4",
+              "code": "EXPERIMENTAL",
+              "decode": "Experimental",
+              "codeSystem": "urn:cadence:synthetic:arc",
+              "codeSystemVersion": "1"
+            }
+          }
+        ],
+        "biomedicalConcepts": [
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_CONSENT",
+            "name": "Consent documented",
+            "reference": "urn:cadence:synthetic:CONSENT",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_CONSENT",
+                "name": "CONSENT",
+                "label": "Consent documented",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_CONSENT",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C5",
+                    "code": "VAL_CONSENT",
+                    "decode": "Consent documented",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_CONSENT_Y",
+                    "name": "Y",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C6",
+                      "code": "Y",
+                      "decode": "Y",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_CONSENT_N",
+                    "name": "N",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C7",
+                      "code": "N",
+                      "decode": "N",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_CONSENT",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C8",
+                "code": "ARC_CONSENT",
+                "decode": "Consent documented",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_ELIG",
+            "name": "Eligibility confirmed",
+            "reference": "urn:cadence:synthetic:ELIG",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_ELIG",
+                "name": "ELIG",
+                "label": "Eligibility confirmed",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_ELIG",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C9",
+                    "code": "VAL_ELIG",
+                    "decode": "Eligibility confirmed",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_ELIG_Y",
+                    "name": "Y",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C10",
+                      "code": "Y",
+                      "decode": "Y",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_ELIG_N",
+                    "name": "N",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C11",
+                      "code": "N",
+                      "decode": "N",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_ELIG",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C12",
+                "code": "ARC_ELIG",
+                "decode": "Eligibility confirmed",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_SCR_DT",
+            "name": "Screening date",
+            "reference": "urn:cadence:synthetic:SCR_DT",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_SCR_DT",
+                "name": "SCR_DT",
+                "label": "Screening date",
+                "datatype": "date",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_SCR_DT",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C13",
+                    "code": "VAL_SCR_DT",
+                    "decode": "Screening date",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_SCR_DT",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C14",
+                "code": "ARC_SCR_DT",
+                "decode": "Screening date",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_USE_DT",
+            "name": "Application date",
+            "reference": "urn:cadence:synthetic:USE_DT",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_USE_DT",
+                "name": "USE_DT",
+                "label": "Application date",
+                "datatype": "date",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_USE_DT",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C15",
+                    "code": "VAL_USE_DT",
+                    "decode": "Application date",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_USE_DT",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C16",
+                "code": "ARC_USE_DT",
+                "decode": "Application date",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_MODEL",
+            "name": "Device model",
+            "reference": "urn:cadence:synthetic:MODEL",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_MODEL",
+                "name": "MODEL",
+                "label": "Device model",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_MODEL",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C17",
+                    "code": "VAL_MODEL",
+                    "decode": "Device model",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_MODEL",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C18",
+                "code": "ARC_MODEL",
+                "decode": "Device model",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_SERIAL",
+            "name": "Synthetic serial",
+            "reference": "urn:cadence:synthetic:SERIAL",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_SERIAL",
+                "name": "SERIAL",
+                "label": "Synthetic serial",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_SERIAL",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C19",
+                    "code": "VAL_SERIAL",
+                    "decode": "Synthetic serial",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_SERIAL",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C20",
+                "code": "ARC_SERIAL",
+                "decode": "Synthetic serial",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_LOT",
+            "name": "Lot identifier",
+            "reference": "urn:cadence:synthetic:LOT",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_LOT",
+                "name": "LOT",
+                "label": "Lot identifier",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_LOT",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C21",
+                    "code": "VAL_LOT",
+                    "decode": "Lot identifier",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_LOT",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C22",
+                "code": "ARC_LOT",
+                "decode": "Lot identifier",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_APPLIED",
+            "name": "Applied",
+            "reference": "urn:cadence:synthetic:APPLIED",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_APPLIED",
+                "name": "APPLIED",
+                "label": "Applied",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_APPLIED",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C23",
+                    "code": "VAL_APPLIED",
+                    "decode": "Applied",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_APPLIED_Y",
+                    "name": "Y",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C24",
+                      "code": "Y",
+                      "decode": "Y",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_APPLIED_N",
+                    "name": "N",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C25",
+                      "code": "N",
+                      "decode": "N",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_APPLIED",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C26",
+                "code": "ARC_APPLIED",
+                "decode": "Applied",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_SITE_CODE",
+            "name": "Site code",
+            "reference": "urn:cadence:synthetic:SITE_CODE",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_SITE_CODE",
+                "name": "SITE_CODE",
+                "label": "Site code",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_SITE_CODE",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C27",
+                    "code": "VAL_SITE_CODE",
+                    "decode": "Site code",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_SITE_CODE_EAST",
+                    "name": "EAST",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C28",
+                      "code": "EAST",
+                      "decode": "EAST",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_SITE_CODE_WEST",
+                    "name": "WEST",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C29",
+                      "code": "WEST",
+                      "decode": "WEST",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_SITE_CODE",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C30",
+                "code": "ARC_SITE_CODE",
+                "decode": "Site code",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_OBS_DT",
+            "name": "Assessment date",
+            "reference": "urn:cadence:synthetic:OBS_DT",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_OBS_DT",
+                "name": "OBS_DT",
+                "label": "Assessment date",
+                "datatype": "date",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_OBS_DT",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C31",
+                    "code": "VAL_OBS_DT",
+                    "decode": "Assessment date",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_OBS_DT",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C32",
+                "code": "ARC_OBS_DT",
+                "decode": "Assessment date",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_SIGNAL",
+            "name": "Synthetic signal score (points)",
+            "reference": "urn:cadence:synthetic:SIGNAL",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_SIGNAL",
+                "name": "SIGNAL",
+                "label": "Synthetic signal score (points)",
+                "datatype": "integer",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_SIGNAL",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C33",
+                    "code": "VAL_SIGNAL",
+                    "decode": "Synthetic signal score (points)",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_SIGNAL",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C34",
+                "code": "ARC_SIGNAL",
+                "decode": "Synthetic signal score (points)",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_MODE",
+            "name": "Acquisition mode",
+            "reference": "urn:cadence:synthetic:MODE",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_MODE",
+                "name": "MODE",
+                "label": "Acquisition mode",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_MODE",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C35",
+                    "code": "VAL_MODE",
+                    "decode": "Acquisition mode",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_MODE_AUTO",
+                    "name": "AUTO",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C36",
+                      "code": "AUTO",
+                      "decode": "AUTO",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_MODE_MANUAL",
+                    "name": "MANUAL",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C37",
+                      "code": "MANUAL",
+                      "decode": "MANUAL",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_MODE",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C38",
+                "code": "ARC_MODE",
+                "decode": "Acquisition mode",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_REASON",
+            "name": "Manual acquisition reason",
+            "reference": "urn:cadence:synthetic:REASON",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_REASON",
+                "name": "REASON",
+                "label": "Manual acquisition reason",
+                "datatype": "string",
+                "isRequired": false,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_REASON",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C39",
+                    "code": "VAL_REASON",
+                    "decode": "Manual acquisition reason",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_REASON",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C40",
+                "code": "ARC_REASON",
+                "decode": "Manual acquisition reason",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_DEF_YN",
+            "name": "Deficiency observed",
+            "reference": "urn:cadence:synthetic:DEF_YN",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_DEF_YN",
+                "name": "DEF_YN",
+                "label": "Deficiency observed",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_DEF_YN",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C41",
+                    "code": "VAL_DEF_YN",
+                    "decode": "Deficiency observed",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_YN_Y",
+                    "name": "Y",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C42",
+                      "code": "Y",
+                      "decode": "Y",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_YN_N",
+                    "name": "N",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C43",
+                      "code": "N",
+                      "decode": "N",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_DEF_YN",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C44",
+                "code": "ARC_DEF_YN",
+                "decode": "Deficiency observed",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_DEF_KIND",
+            "name": "Deficiency type",
+            "reference": "urn:cadence:synthetic:DEF_KIND",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_DEF_KIND",
+                "name": "DEF_KIND",
+                "label": "Deficiency type",
+                "datatype": "string",
+                "isRequired": false,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_DEF_KIND",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C45",
+                    "code": "VAL_DEF_KIND",
+                    "decode": "Deficiency type",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_KIND_SENSOR",
+                    "name": "SENSOR",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C46",
+                      "code": "SENSOR",
+                      "decode": "SENSOR",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_KIND_POWER",
+                    "name": "POWER",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C47",
+                      "code": "POWER",
+                      "decode": "POWER",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_KIND_OTHER",
+                    "name": "OTHER",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C48",
+                      "code": "OTHER",
+                      "decode": "OTHER",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_DEF_KIND",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C49",
+                "code": "ARC_DEF_KIND",
+                "decode": "Deficiency type",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_DEF_ACTION",
+            "name": "Device disposition",
+            "reference": "urn:cadence:synthetic:DEF_ACTION",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_DEF_ACTION",
+                "name": "DEF_ACTION",
+                "label": "Device disposition",
+                "datatype": "string",
+                "isRequired": false,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_DEF_ACTION",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C50",
+                    "code": "VAL_DEF_ACTION",
+                    "decode": "Device disposition",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_ACTION_RETAIN",
+                    "name": "RETAIN",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C51",
+                      "code": "RETAIN",
+                      "decode": "RETAIN",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_ACTION_RETURN",
+                    "name": "RETURN",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C52",
+                      "code": "RETURN",
+                      "decode": "RETURN",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_DEF_ACTION_QUARANTINE",
+                    "name": "QUARANTINE",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C53",
+                      "code": "QUARANTINE",
+                      "decode": "QUARANTINE",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_DEF_ACTION",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C54",
+                "code": "ARC_DEF_ACTION",
+                "decode": "Device disposition",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_AE_YN",
+            "name": "Event reported",
+            "reference": "urn:cadence:synthetic:AE_YN",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_AE_YN",
+                "name": "AE_YN",
+                "label": "Event reported",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_AE_YN",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C55",
+                    "code": "VAL_AE_YN",
+                    "decode": "Event reported",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_AE_YN_Y",
+                    "name": "Y",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C56",
+                      "code": "Y",
+                      "decode": "Y",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_AE_YN_N",
+                    "name": "N",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C57",
+                      "code": "N",
+                      "decode": "N",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_AE_YN",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C58",
+                "code": "ARC_AE_YN",
+                "decode": "Event reported",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_AE_TERM",
+            "name": "Event description",
+            "reference": "urn:cadence:synthetic:AE_TERM",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_AE_TERM",
+                "name": "AE_TERM",
+                "label": "Event description",
+                "datatype": "string",
+                "isRequired": false,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_AE_TERM",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C59",
+                    "code": "VAL_AE_TERM",
+                    "decode": "Event description",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_AE_TERM",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C60",
+                "code": "ARC_AE_TERM",
+                "decode": "Event description",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_AE_DATE",
+            "name": "Event onset",
+            "reference": "urn:cadence:synthetic:AE_DATE",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_AE_DATE",
+                "name": "AE_DATE",
+                "label": "Event onset",
+                "datatype": "date",
+                "isRequired": false,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_AE_DATE",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C61",
+                    "code": "VAL_AE_DATE",
+                    "decode": "Event onset",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_AE_DATE",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C62",
+                "code": "ARC_AE_DATE",
+                "decode": "Event onset",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_SERIOUS",
+            "name": "Seriousness assessment",
+            "reference": "urn:cadence:synthetic:SERIOUS",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_SERIOUS",
+                "name": "SERIOUS",
+                "label": "Seriousness assessment",
+                "datatype": "string",
+                "isRequired": false,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_SERIOUS",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C63",
+                    "code": "VAL_SERIOUS",
+                    "decode": "Seriousness assessment",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_SERIOUS_Y",
+                    "name": "Y",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C64",
+                      "code": "Y",
+                      "decode": "Y",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_SERIOUS_N",
+                    "name": "N",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C65",
+                      "code": "N",
+                      "decode": "N",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_SERIOUS",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C66",
+                "code": "ARC_SERIOUS",
+                "decode": "Seriousness assessment",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_RELATED",
+            "name": "Device relationship",
+            "reference": "urn:cadence:synthetic:RELATED",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_RELATED",
+                "name": "RELATED",
+                "label": "Device relationship",
+                "datatype": "string",
+                "isRequired": false,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_RELATED",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C67",
+                    "code": "VAL_RELATED",
+                    "decode": "Device relationship",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_RELATED_YES",
+                    "name": "YES",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C68",
+                      "code": "YES",
+                      "decode": "YES",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_RELATED_NO",
+                    "name": "NO",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C69",
+                      "code": "NO",
+                      "decode": "NO",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_RELATED_UNKNOWN",
+                    "name": "UNKNOWN",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C70",
+                      "code": "UNKNOWN",
+                      "decode": "UNKNOWN",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_RELATED",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C71",
+                "code": "ARC_RELATED",
+                "decode": "Device relationship",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_END_DT",
+            "name": "Completion date",
+            "reference": "urn:cadence:synthetic:END_DT",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_END_DT",
+                "name": "END_DT",
+                "label": "Completion date",
+                "datatype": "date",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_END_DT",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C72",
+                    "code": "VAL_END_DT",
+                    "decode": "Completion date",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": []
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_END_DT",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C73",
+                "code": "ARC_END_DT",
+                "decode": "Completion date",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_STATUS",
+            "name": "Disposition",
+            "reference": "urn:cadence:synthetic:STATUS",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_STATUS",
+                "name": "STATUS",
+                "label": "Disposition",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_STATUS",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C74",
+                    "code": "VAL_STATUS",
+                    "decode": "Disposition",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_STATUS_COMPLETE",
+                    "name": "COMPLETE",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C75",
+                      "code": "COMPLETE",
+                      "decode": "COMPLETE",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_STATUS_WITHDRAWN",
+                    "name": "WITHDRAWN",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C76",
+                      "code": "WITHDRAWN",
+                      "decode": "WITHDRAWN",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_STATUS",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C77",
+                "code": "ARC_STATUS",
+                "decode": "Disposition",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          },
+          {
+            "instanceType": "BiomedicalConcept",
+            "id": "BC_RETURNED",
+            "name": "Unit returned",
+            "reference": "urn:cadence:synthetic:RETURNED",
+            "properties": [
+              {
+                "instanceType": "BiomedicalConceptProperty",
+                "id": "P_RETURNED",
+                "name": "RETURNED",
+                "label": "Unit returned",
+                "datatype": "string",
+                "isRequired": true,
+                "isEnabled": true,
+                "code": {
+                  "instanceType": "AliasCode",
+                  "id": "AL_VAL_RETURNED",
+                  "standardCode": {
+                    "instanceType": "Code",
+                    "id": "C78",
+                    "code": "VAL_RETURNED",
+                    "decode": "Unit returned",
+                    "codeSystem": "urn:cadence:synthetic:arc",
+                    "codeSystemVersion": "1"
+                  }
+                },
+                "responseCodes": [
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_RETURNED_Y",
+                    "name": "Y",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C79",
+                      "code": "Y",
+                      "decode": "Y",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  },
+                  {
+                    "instanceType": "ResponseCode",
+                    "id": "RC_RETURNED_N",
+                    "name": "N",
+                    "isEnabled": true,
+                    "code": {
+                      "instanceType": "Code",
+                      "id": "C80",
+                      "code": "N",
+                      "decode": "N",
+                      "codeSystem": "urn:cadence:synthetic:arc",
+                      "codeSystemVersion": "1"
+                    }
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "instanceType": "AliasCode",
+              "id": "AL_ARC_RETURNED",
+              "standardCode": {
+                "instanceType": "Code",
+                "id": "C81",
+                "code": "ARC_RETURNED",
+                "decode": "Unit returned",
+                "codeSystem": "urn:cadence:synthetic:arc",
+                "codeSystemVersion": "1"
+              }
+            }
+          }
+        ],
+        "eligibilityCriterionItems": [
+          {
+            "instanceType": "EligibilityCriterionItem",
+            "id": "ECI0",
+            "name": "Synthetic consent documented",
+            "text": "Synthetic consent documented"
+          },
+          {
+            "instanceType": "EligibilityCriterionItem",
+            "id": "ECI1",
+            "name": "Synthetic device already assigned elsewhere",
+            "text": "Synthetic device already assigned elsewhere"
+          }
+        ]
+      }
+    ]
+  }
+}
