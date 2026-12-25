@@ -287,7 +287,7 @@
     {
       "clientId": "cadence-participant-esignature",
       "name": "Cadence participant e-signature re-authentication",
-      "description": "Local-dev-only public client used by Cadence.Beacon.Portal to re-check a participant's password before issuing a participant X-Sig-Token. Production realms must provision this client as confidential (publicClient: false) and inject OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET.",
+      "description": "Local-dev-only public client used by Cadence.Beacon.Portal to re-check a participant's password before issuing a participant X-Sig-Token. Production realms must provision it as confidential with OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET.",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": false,

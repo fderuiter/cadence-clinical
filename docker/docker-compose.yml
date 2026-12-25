@@ -290,6 +290,10 @@ services:
       RANDOMIZATION_ALLOCATION_KEY: Y2FkZW5jZS1sb2NhbC1kZXYtcmFuZG9taXphdGlvbiE= # pragma: allowlist secret
       # Local-only CGT barcode HMAC key (ADR-2666), different from the demographics and randomisation keys.
       CGT_BARCODE_HMAC_KEY: Y2FkZW5jZS1sb2NhbC1kZXYtY2d0LWJhcmNvZGUtMDE= # pragma: allowlist secret
+      # Local-only HMAC-SHA256 key shared with kernel and econsent for biometric liveness tokens (ADR-2660); generate a real one with `openssl rand -base64 32`.
+      CADENCE_BIOMETRIC_LIVENESS_KEY: bG9jYWwtZGV2LWJpb21ldHJpYy1saXZlbmVzcy1rZXk= # pragma: allowlist secret
+      # Local-only HMAC-SHA256 key for Beacon comprehension attestation tokens, distinct from staff gateway and participant step-up secrets; generate a real one with `openssl rand -base64 32`.
+      BEACON_COMPREHENSION_TOKEN_KEY: bG9jYWwtZGV2LWJlYWNvbi1jb21wcmVoZW5zaW9uMDE= # pragma: allowlist secret
       KERNEL_SERVICE_URL: http://kernel:8080
       BEACON_EDGE_INTERNAL_KEY: cadence-local-dev-beacon-edge-internal-key-01 # pragma: allowlist secret
     depends_on: *db-depends

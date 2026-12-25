@@ -146,6 +146,30 @@ public sealed class KeycloakRealmTenantTests
         audienceMapper.GetProperty("included.custom.audience").GetString().Should().Be("cadence-beacon-portal");
     }
 
+    /// <summary>
+    /// Every client description in <c>docker/cadence-realm.json</c> must stay within Keycloak's
+    /// <c>CLIENT.DESCRIPTION VARCHAR(255)</c> column limit so realm import cannot fail with SQLState 22001.
+    /// </summary>
+    [Fact]
+    public void EveryRealmClient_DescriptionFitsKeycloakVarchar255Limit()
+    {
+        var clients = Realm().GetProperty("clients").EnumerateArray().ToList();
+        clients.Should().NotBeEmpty();
+
+        foreach (var client in clients)
+        {
+            string clientId = client.GetProperty("clientId").GetString()!;
+            if (client.TryGetProperty("description", out var descriptionElement)
+                && descriptionElement.ValueKind == JsonValueKind.String)
+            {
+                string description = descriptionElement.GetString()!;
+                description.Length.Should().BeLessThanOrEqualTo(
+                    255,
+                    $"Keycloak CLIENT.DESCRIPTION is VARCHAR(255) and rejects longer descriptions for client '{clientId}'");
+            }
+        }
+    }
+
     [Fact]
     public void WebClient_MapsTheUnblindedAccessAttributeIntoTheAccessToken()
     {
