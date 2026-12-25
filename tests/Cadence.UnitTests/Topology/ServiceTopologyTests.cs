@@ -210,6 +210,61 @@ public sealed class ServiceTopologyTests
     }
 
     /// <summary>
+    /// Validates that <c>services.platform-host.environment</c> in <c>docker/docker-compose.yml</c> configures
+    /// <c>CADENCE_BIOMETRIC_LIVENESS_KEY</c> and <c>BEACON_COMPREHENSION_TOKEN_KEY</c> as valid 32-byte base64 keys,
+    /// and that <c>BEACON_COMPREHENSION_TOKEN_KEY</c> is distinct from the staff gateway and participant step-up secrets.
+    /// </summary>
+    [Fact(DisplayName = "ServiceTopology_DockerCompose_PlatformHostBeaconKeys_AreValid")]
+    public void ServiceTopologyDockerComposePlatformHostBeaconKeysAreValid()
+    {
+        var compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
+
+        var platformHost = Block(compose, "platform-host");
+        string biometricLivenessKey = RequiredComposeEnvValue(platformHost, "CADENCE_BIOMETRIC_LIVENESS_KEY");
+        string comprehensionTokenKey = RequiredComposeEnvValue(platformHost, "BEACON_COMPREHENSION_TOKEN_KEY");
+
+        DecodeBase64Key(biometricLivenessKey, "CADENCE_BIOMETRIC_LIVENESS_KEY").Length.Should().Be(
+            32,
+            "CADENCE_BIOMETRIC_LIVENESS_KEY must decode to a 32-byte HMAC-SHA256 key");
+        DecodeBase64Key(comprehensionTokenKey, "BEACON_COMPREHENSION_TOKEN_KEY").Length.Should().Be(
+            32,
+            "BEACON_COMPREHENSION_TOKEN_KEY must decode to a 32-byte HMAC-SHA256 key");
+
+        var dotnetEnv = TopLevelBlock(compose, "x-dotnet-env");
+        string gatewaySecret = RequiredComposeEnvValue(dotnetEnv, "GATEWAY_SECRET");
+        var beaconPortal = Block(compose, "beacon-portal");
+        string participantStepUpSecret = RequiredComposeEnvValue(beaconPortal, "BEACON_PORTAL_SIGNATURE_SECRET");
+
+        comprehensionTokenKey.Should().NotBe(
+            gatewaySecret,
+            "BEACON_COMPREHENSION_TOKEN_KEY must be distinct from staff GATEWAY_SECRET");
+        comprehensionTokenKey.Should().NotBe(
+            participantStepUpSecret,
+            "BEACON_COMPREHENSION_TOKEN_KEY must be distinct from participant BEACON_PORTAL_SIGNATURE_SECRET");
+        comprehensionTokenKey.Should().NotBe(
+            biometricLivenessKey,
+            "BEACON_COMPREHENSION_TOKEN_KEY must be distinct from CADENCE_BIOMETRIC_LIVENESS_KEY");
+    }
+
+    private static string RequiredComposeEnvValue(string block, string variableName)
+    {
+        var match = Regex.Match(
+            block,
+            $@"^\s+{Regex.Escape(variableName)}:\s*(?<value>[^\r\n#]+)",
+            RegexOptions.Multiline);
+        match.Success.Should().BeTrue($"docker compose block must define {variableName}");
+        return match.Groups["value"].Value.Trim();
+    }
+
+    private static byte[] DecodeBase64Key(string value, string variableName)
+    {
+        byte[]? decoded = null;
+        var act = () => decoded = Convert.FromBase64String(value);
+        act.Should().NotThrow($"{variableName} must be valid base64");
+        return decoded!;
+    }
+
+    /// <summary>
     /// Validates the docs that list the services against the manifest: the gateway's address variables
     /// (<c>docs/env/gateway-routing.json</c>, and synthesized <c>ENVIRONMENT_VARIABLES.md</c> when
     /// <c>CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS</c> is enabled), the local ports (LOCAL_DEV_ENVIRONMENT.md and the
