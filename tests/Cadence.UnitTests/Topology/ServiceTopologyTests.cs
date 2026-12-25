@@ -212,7 +212,8 @@ public sealed class ServiceTopologyTests
     /// <summary>
     /// Validates that <c>services.platform-host.environment</c> in <c>docker/docker-compose.yml</c> configures
     /// <c>CADENCE_BIOMETRIC_LIVENESS_KEY</c> and <c>BEACON_COMPREHENSION_TOKEN_KEY</c> as valid 32-byte base64 keys,
-    /// and that <c>BEACON_COMPREHENSION_TOKEN_KEY</c> is distinct from the staff gateway and participant step-up secrets.
+    /// and that <c>BEACON_COMPREHENSION_TOKEN_KEY</c> is distinct from the staff gateway, edge internal,
+    /// participant step-up, and biometric liveness secrets.
     /// </summary>
     [Fact(DisplayName = "ServiceTopology_DockerCompose_PlatformHostBeaconKeys_AreValid")]
     public void ServiceTopologyDockerComposePlatformHostBeaconKeysAreValid()
@@ -222,6 +223,7 @@ public sealed class ServiceTopologyTests
         var platformHost = Block(compose, "platform-host");
         string biometricLivenessKey = RequiredComposeEnvValue(platformHost, "CADENCE_BIOMETRIC_LIVENESS_KEY");
         string comprehensionTokenKey = RequiredComposeEnvValue(platformHost, "BEACON_COMPREHENSION_TOKEN_KEY");
+        string beaconEdgeInternalKey = RequiredComposeEnvValue(platformHost, "BEACON_EDGE_INTERNAL_KEY");
 
         DecodeBase64Key(biometricLivenessKey, "CADENCE_BIOMETRIC_LIVENESS_KEY").Length.Should().Be(
             32,
@@ -238,6 +240,9 @@ public sealed class ServiceTopologyTests
         comprehensionTokenKey.Should().NotBe(
             gatewaySecret,
             "BEACON_COMPREHENSION_TOKEN_KEY must be distinct from staff GATEWAY_SECRET");
+        comprehensionTokenKey.Should().NotBe(
+            beaconEdgeInternalKey,
+            "BEACON_COMPREHENSION_TOKEN_KEY must be distinct from BEACON_EDGE_INTERNAL_KEY");
         comprehensionTokenKey.Should().NotBe(
             participantStepUpSecret,
             "BEACON_COMPREHENSION_TOKEN_KEY must be distinct from participant BEACON_PORTAL_SIGNATURE_SECRET");
