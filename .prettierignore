@@ -76,6 +76,7 @@ packages/kernel/src/Cadence.Standards/Blocks/*.json
 packages/kernel/src/Cadence.Standards/Seed/*.json
 tests/fixtures/soa/*.json
 tests/fixtures/usdm/*.json
+tests/fixtures/usdm/arc01/
 docs/migration/slices/**/fixtures/*.json
 
 # Managed by Dependabot's NuGet updater (multi-line commands array without trailing newline); validated structurally by DependencyValidatorService.ValidateDotnetToolsManifest

@@ -1,0 +1,211 @@
+{
+  "authority": "Study",
+  "title": "ARC-01 collection edit checks EC01-EC07",
+  "rules": [
+    {
+      "id": "EC01",
+      "version": 1,
+      "citation": {
+        "document": "ARC-01 synthetic device study package 1.1, README, Collection and discrepancy policy",
+        "section": "EC01"
+      },
+      "applicability": {
+        "stage": "Collection",
+        "dataset": "OBS",
+        "variable": "OBS.BC_SIGNAL"
+      },
+      "severity": "Error",
+      "condition": {
+        "op": "or",
+        "args": [
+          { "op": "is_empty", "args": [{ "var": "OBS.BC_SIGNAL" }] },
+          { "op": "<", "args": [{ "var": "OBS.BC_SIGNAL" }, 0] },
+          { "op": ">", "args": [{ "var": "OBS.BC_SIGNAL" }, 100] }
+        ]
+      },
+      "explanation": "The synthetic signal score is missing or outside 0 to 100 points.",
+      "remediation": "Check the score against the device reading and enter a whole number from 0 to 100."
+    },
+    {
+      "id": "EC02",
+      "version": 1,
+      "citation": {
+        "document": "ARC-01 synthetic device study package 1.1, README, Collection and discrepancy policy",
+        "section": "EC02"
+      },
+      "applicability": {
+        "stage": "Collection",
+        "dataset": "OBS",
+        "variable": "OBS.BC_REASON"
+      },
+      "severity": "Error",
+      "condition": {
+        "op": "and",
+        "args": [
+          { "op": "==", "args": [{ "var": "OBS.BC_MODE" }, "MANUAL"] },
+          { "op": "is_empty", "args": [{ "var": "OBS.BC_REASON" }] }
+        ]
+      },
+      "explanation": "Acquisition mode is Manual but no reason for manual acquisition is recorded.",
+      "remediation": "Enter why the reading was taken manually."
+    },
+    {
+      "id": "EC03",
+      "version": 1,
+      "citation": {
+        "document": "ARC-01 synthetic device study package 1.1, README, Collection and discrepancy policy",
+        "section": "EC03"
+      },
+      "applicability": {
+        "stage": "Collection",
+        "dataset": "DEF",
+        "variable": "DEF.BC_DEF_YN"
+      },
+      "severity": "Error",
+      "condition": {
+        "op": "and",
+        "args": [
+          { "op": "==", "args": [{ "var": "DEF.BC_DEF_YN" }, "Y"] },
+          {
+            "op": "or",
+            "args": [
+              { "op": "is_empty", "args": [{ "var": "DEF.BC_DEF_KIND" }] },
+              { "op": "is_empty", "args": [{ "var": "DEF.BC_DEF_ACTION" }] }
+            ]
+          }
+        ]
+      },
+      "explanation": "A device deficiency is recorded without its type or the device disposition.",
+      "remediation": "Enter the deficiency type and what was done with the device. Keep the deficiency even if no event occurred."
+    },
+    {
+      "id": "EC04",
+      "version": 1,
+      "citation": {
+        "document": "ARC-01 synthetic device study package 1.1, README, Collection and discrepancy policy",
+        "section": "EC04"
+      },
+      "applicability": {
+        "stage": "Collection",
+        "dataset": "AE",
+        "variable": "AE.BC_AE_YN"
+      },
+      "severity": "Error",
+      "condition": {
+        "op": "and",
+        "args": [
+          { "op": "==", "args": [{ "var": "AE.BC_AE_YN" }, "Y"] },
+          {
+            "op": "or",
+            "args": [
+              { "op": "is_empty", "args": [{ "var": "AE.BC_AE_TERM" }] },
+              { "op": "is_empty", "args": [{ "var": "AE.BC_AE_DATE" }] },
+              { "op": "is_empty", "args": [{ "var": "AE.BC_SERIOUS" }] },
+              { "op": "is_empty", "args": [{ "var": "AE.BC_RELATED" }] }
+            ]
+          }
+        ]
+      },
+      "explanation": "An event is reported without its description, onset date, seriousness or device relationship.",
+      "remediation": "Complete all four. Record Unknown for the relationship when it is not known. The clinical assessment belongs to an authorized person."
+    },
+    {
+      "id": "EC05",
+      "version": 1,
+      "citation": {
+        "document": "ARC-01 synthetic device study package 1.1, README, Collection and discrepancy policy",
+        "section": "EC05"
+      },
+      "applicability": {
+        "stage": "Collection",
+        "dataset": "OBS",
+        "variable": "OBS.BC_QUALITY"
+      },
+      "severity": "Warning",
+      "condition": {
+        "op": "==",
+        "args": [{ "var": "OBS.BC_QUALITY" }, "REPEAT"]
+      },
+      "explanation": "Acquisition quality is Repeat, so this reading needs review before it counts.",
+      "remediation": "Review the reading. Record Accept once the quality condition is cleared."
+    },
+    {
+      "id": "EC06",
+      "version": 1,
+      "citation": {
+        "document": "ARC-01 synthetic device study package 1.1, README, Collection and discrepancy policy and Protocol and clinical assumptions",
+        "section": "EC06"
+      },
+      "applicability": {
+        "stage": "Collection",
+        "dataset": "USE",
+        "variable": "USE.BC_SERIAL"
+      },
+      "severity": "Error",
+      "condition": {
+        "op": "and",
+        "args": [
+          { "op": "==", "args": [{ "var": "USE.BC_APPLIED" }, "Y"] },
+          {
+            "op": "or",
+            "args": [
+              { "op": "!=", "args": [{ "var": "USE.BC_MODEL" }, "SIM-ARC-P1"] },
+              { "op": "not_in", "args": [{ "var": "USE.BC_SITE_CODE" }, "EAST", "WEST"] },
+              {
+                "op": "and",
+                "args": [
+                  { "op": "==", "args": [{ "var": "USE.BC_SITE_CODE" }, "EAST"] },
+                  {
+                    "op": "or",
+                    "args": [
+                      { "op": "!=", "args": [{ "var": "USE.BC_SERIAL" }, "SIM-101"] },
+                      { "op": "!=", "args": [{ "var": "USE.BC_LOT" }, "SIM-L1"] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": "and",
+                "args": [
+                  { "op": "==", "args": [{ "var": "USE.BC_SITE_CODE" }, "WEST"] },
+                  {
+                    "op": "or",
+                    "args": [
+                      { "op": "!=", "args": [{ "var": "USE.BC_SERIAL" }, "SIM-202"] },
+                      { "op": "!=", "args": [{ "var": "USE.BC_LOT" }, "SIM-L2"] }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "explanation": "The applied unit's model, serial or lot does not match the unit assigned at this site.",
+      "remediation": "Check the unit label. Do not change the assignment to fit the entry; raise an identity conflict if the unit belongs elsewhere."
+    },
+    {
+      "id": "EC07",
+      "version": 1,
+      "citation": {
+        "document": "ARC-01 synthetic device study package 1.1, README, Collection and discrepancy policy",
+        "section": "EC07"
+      },
+      "applicability": {
+        "stage": "Collection",
+        "dataset": "USE",
+        "variable": "SCR.BC_CONSENT"
+      },
+      "severity": "Error",
+      "condition": {
+        "op": "or",
+        "args": [
+          { "op": "!=", "args": [{ "var": "SCR.BC_CONSENT" }, "Y"] },
+          { "op": "!=", "args": [{ "var": "SCR.BC_ELIG" }, "Y"] }
+        ]
+      },
+      "explanation": "Device application is recorded but screening does not show both consent documented and eligibility confirmed.",
+      "remediation": "Do not proceed to application. Keep the screening record and its reason as evidence of the screening outcome."
+    }
+  ]
+}
