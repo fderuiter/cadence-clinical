@@ -1,0 +1,26 @@
+form,field,label,datatype,required,choices,since,source,item
+SCR,CONSENT,Consent documented,string,True,Y|N,1,BC_CONSENT,SCR.BC_CONSENT
+SCR,ELIG,Eligibility confirmed,string,True,Y|N,1,BC_ELIG,SCR.BC_ELIG
+SCR,SCR_DT,Screening date,date,True,,1,BC_SCR_DT,SCR.BC_SCR_DT
+USE,USE_DT,Application date,date,True,,1,BC_USE_DT,USE.BC_USE_DT
+USE,MODEL,Device model,string,True,,1,BC_MODEL,USE.BC_MODEL
+USE,SERIAL,Synthetic serial,string,True,,1,BC_SERIAL,USE.BC_SERIAL
+USE,LOT,Lot identifier,string,True,,1,BC_LOT,USE.BC_LOT
+USE,APPLIED,Applied,string,True,Y|N,1,BC_APPLIED,USE.BC_APPLIED
+USE,SITE_CODE,Site code,string,True,EAST|WEST,1,BC_SITE_CODE,USE.BC_SITE_CODE
+OBS,OBS_DT,Assessment date,date,True,,1,BC_OBS_DT,OBS.BC_OBS_DT
+OBS,SIGNAL,Synthetic signal score (points),integer,True,,1,BC_SIGNAL,OBS.BC_SIGNAL
+OBS,MODE,Acquisition mode,string,True,AUTO|MANUAL,1,BC_MODE,OBS.BC_MODE
+OBS,REASON,Manual acquisition reason,string,False,,1,BC_REASON,OBS.BC_REASON
+OBS,QUALITY,Acquisition quality,string,True,ACCEPT|REPEAT,2,BC_QUALITY,OBS.BC_QUALITY
+DEF,DEF_YN,Deficiency observed,string,True,Y|N,1,BC_DEF_YN,DEF.BC_DEF_YN
+DEF,DEF_KIND,Deficiency type,string,False,SENSOR|POWER|OTHER,1,BC_DEF_KIND,DEF.BC_DEF_KIND
+DEF,DEF_ACTION,Device disposition,string,False,RETAIN|RETURN|QUARANTINE,1,BC_DEF_ACTION,DEF.BC_DEF_ACTION
+AE,AE_YN,Event reported,string,True,Y|N,1,BC_AE_YN,AE.BC_AE_YN
+AE,AE_TERM,Event description,string,False,,1,BC_AE_TERM,AE.BC_AE_TERM
+AE,AE_DATE,Event onset,date,False,,1,BC_AE_DATE,AE.BC_AE_DATE
+AE,SERIOUS,Seriousness assessment,string,False,Y|N,1,BC_SERIOUS,AE.BC_SERIOUS
+AE,RELATED,Device relationship,string,False,YES|NO|UNKNOWN,1,BC_RELATED,AE.BC_RELATED
+END,END_DT,Completion date,date,True,,1,BC_END_DT,END.BC_END_DT
+END,STATUS,Disposition,string,True,COMPLETE|WITHDRAWN,1,BC_STATUS,END.BC_STATUS
+END,RETURNED,Unit returned,string,True,Y|N,1,BC_RETURNED,END.BC_RETURNED
