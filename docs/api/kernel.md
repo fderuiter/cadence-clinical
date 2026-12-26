@@ -66,4 +66,7 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/studies/{studyRef}/sites` | KernelLinkSiteToStudy | Links an investigational site (registering it inline when site details are supplied) to a study in the caller's tenant (site.register, study_site.link). |
 | `POST` | `/api/v1/kernel/studies/{studyRef}/withdraw` | KernelWithdrawStudy | Records a 21 CFR Part 11 Withdrawn attestation bound to the study state and retires an active study under legal-hold retention (protocol.withdraw, CORE-FEAT-706). |
 | `PUT` | `/api/v1/kernel/study-sites/{studySiteRef}/time-zone` | KernelSetStudySiteTimeZone | Sets or clears one study's IANA time zone at a site, overriding the site's own zone (study_site.set_time_zone, CORE-NFR-713). |
+| `POST` | `/api/v1/kernel/terminology/cdisc-ct/packages` | KernelImportCdiscCtPackage | Loads a CDISC Controlled Terminology package into the caller's tenant through TerminologyPackageLoader in one audited transaction (code_system.import_version). |
+| `GET` | `/api/v1/kernel/terminology/cdisc-ct/packages/{package}/versions/{version}` | KernelGetCdiscCtPackageVersion | Reads one pinned CDISC Controlled Terminology package version in the caller's tenant. |
+| `GET` | `/api/v1/kernel/terminology/formats` | KernelListAdmittedTerminologyFormats | Lists the terminology package file formats admitted by Cadence Core (CORE-FEAT-719). |
 | `GET` | `/healthz` | KernelHealthCheck | Clinical Kernel API health probe. |

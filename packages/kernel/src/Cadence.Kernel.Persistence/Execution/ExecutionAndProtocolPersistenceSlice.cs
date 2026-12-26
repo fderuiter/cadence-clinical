@@ -41,6 +41,7 @@ internal sealed class ExecutionAndProtocolPersistenceSlice : IKernelPersistenceS
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelTransactionCommitParticipant, ProtocolReopenCommitParticipant>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelMultiAggregateRule, AtomicStudyRegistrationMultiAggregateRule>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelMultiAggregateRule, CodeSystemVersionImportMultiAggregateRule>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelMultiAggregateRule, StudyLockedProtocolImportMultiAggregateRule>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelMultiAggregateRule, ProtocolApprovalSnapshotsMultiAggregateRule>());
     }

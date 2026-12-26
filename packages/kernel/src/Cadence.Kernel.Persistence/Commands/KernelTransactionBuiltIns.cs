@@ -6,6 +6,7 @@ using Cadence.Kernel.Persistence.Evidence;
 using Cadence.Kernel.Persistence.Execution;
 using Cadence.Kernel.Persistence.Governance;
 using Cadence.Kernel.Persistence.IdentityVault;
+using Cadence.Kernel.Persistence.Knowledge;
 using Cadence.Kernel.Persistence.Protocol;
 using Cadence.Kernel.Persistence.Trust;
 
@@ -37,6 +38,7 @@ internal static class KernelTransactionBuiltIns
         new SignedLockAssertionMultiAggregateRule(),
         new FormSaveMultiAggregateRule(),
         new AtomicStudyRegistrationMultiAggregateRule(),
+        new CodeSystemVersionImportMultiAggregateRule(),
         new StudyLockedProtocolImportMultiAggregateRule(),
         new ProtocolApprovalSnapshotsMultiAggregateRule(),
     ];

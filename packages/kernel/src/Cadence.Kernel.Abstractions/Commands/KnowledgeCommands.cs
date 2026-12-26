@@ -25,6 +25,16 @@ public sealed record RegisterCodeSystem(
     string ReasonForChange) : ICommand<CodeSystemId>;
 
 /// <summary>
+/// Metadata allowing <see cref="ImportCodeSystemVersion"/> to register the owning <c>CodeSystem</c> atomically in the
+/// same audited transaction when the tenant has not yet registered it.
+/// </summary>
+public sealed record CodeSystemRegistration(
+    string Uri,
+    string Name,
+    string Publisher,
+    LicenseClass License);
+
+/// <summary>
 /// Imports one release of a code system with all of its entries. A version is imported once and never changes; every
 /// specification, rule and projection names the version it used, never "the latest" (spec §6.1).
 /// </summary>
@@ -40,7 +50,8 @@ public sealed record ImportCodeSystemVersion(
     TerminologyPackage Package,
     IReadOnlyList<CodeSystemEntryData> Entries,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<CodeSystemVersionId>;
+    string ReasonForChange,
+    CodeSystemRegistration? AutoRegisterCodeSystem = null) : ICommand<CodeSystemVersionId>;
 
 /// <summary>
 /// The file a code-system version was loaded from: its SHA-256, name, source and size. The digest binds the imported

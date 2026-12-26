@@ -22,6 +22,16 @@ internal sealed class KernelStudyImportsEndpointSlice : IKernelEndpointSlice
     public void Map(RouteGroupBuilder group) => group.MapKernelStudyImports();
 }
 
+/// <summary>Endpoint slice for tenant-scoped terminology package import and lookup endpoints.</summary>
+internal sealed class KernelTerminologyEndpointSlice : IKernelEndpointSlice
+{
+    public string OpenApiDocument => KernelOpenApiDocuments.Core;
+
+    public int Order => 25;
+
+    public void Map(RouteGroupBuilder group) => group.MapKernelTerminology();
+}
+
 /// <summary>Endpoint slice for tenant entitlement and subscription endpoints.</summary>
 internal sealed class KernelEntitlementsEndpointSlice : IKernelEndpointSlice
 {

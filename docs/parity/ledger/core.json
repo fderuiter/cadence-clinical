@@ -699,17 +699,23 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Persistence/Knowledge/KernelConceptRegistry.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Knowledge/KernelConceptRegistry.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Knowledge/Terminology/TerminologyParsers.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Knowledge/Terminology/TerminologyPackageLoader.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTerminologyEndpoints.cs",
+      "scripts/convert-cdisc-ct-xlsx-to-tsv.mjs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/ConceptRegistryPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/ConceptRegistryPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelTerminologyImportPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Knowledge/CdiscCtConversionScriptTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [
       "CORE-AMB-719"
     ],
-    "gap_summary": "Audited package import has tests. Prove malformed inputs preserve the effective release and record admitted formats. Verified: CdiscCtPackage_Loads_AsOnePinnedVersion_WithAuditedDigest and Terminology_IsInvisibleToOtherTenants support scope-bound publication of an accepted release.",
+    "gap_summary": "Audited CDISC CT package import API (POST /api/v1/kernel/terminology/cdisc-ct/packages), explicit admitted format catalog (nci-evs-tsv, ucum-essence-xml, loinc-csv), reproducible SDTM_CT_2024-09-27.xlsx conversion script, and PostgreSQL 18 acceptance tests covering provenance, idempotency, conflict refusal, malformed input boundary preservation, RLS isolation, and code_system.import_version authorization are implemented (CAD-3356). Remaining: non-CDISC HTTP import surfaces (UCUM/LOINC/licensed vocabularies) and UI workflow.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

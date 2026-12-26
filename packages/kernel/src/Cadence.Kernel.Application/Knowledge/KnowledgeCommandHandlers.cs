@@ -50,7 +50,31 @@ internal sealed class ImportCodeSystemVersionHandler : ICommandHandler<ImportCod
     {
         if (!await context.Work.ExistsAsync<CodeSystem>(command.CodeSystemId, cancellationToken).ConfigureAwait(false))
         {
-            return KnowledgeErrors.CodeSystemUnknown;
+            if (command.AutoRegisterCodeSystem is not { } registration)
+            {
+                return KnowledgeErrors.CodeSystemUnknown;
+            }
+
+            if (!await context.Work.ExistsAsync<Tenant>(command.TenantId, cancellationToken).ConfigureAwait(false))
+            {
+                return IdentityErrors.TenantUnknown;
+            }
+
+            var registered = CodeSystem.Register(
+                command.CodeSystemId,
+                command.TenantId,
+                registration.Uri,
+                registration.Name,
+                registration.Publisher,
+                registration.License);
+            if (!registered.IsSuccess)
+            {
+                return registered.Error!;
+            }
+
+            var codeSystem = registered.Value!;
+            context.Work.Add(codeSystem);
+            context.Work.Raise(new CodeSystemRegistered(command.TenantId, codeSystem.Id, codeSystem.Uri, codeSystem.Name, codeSystem.License));
         }
 
         if (await context.Work.ExistsAsync<CodeSystemVersion>(command.CodeSystemVersionId, cancellationToken).ConfigureAwait(false))
