@@ -210,6 +210,44 @@ public sealed class ServiceTopologyTests
     }
 
     /// <summary>
+    /// Validates that <c>services.platform-host.depends_on</c> in <c>docker/docker-compose.yml</c> waits for both
+    /// <c>postgres</c> (via <c>*db-depends</c> or an explicit mapping) and <c>kernel</c> with
+    /// <c>condition: service_healthy</c>, matching AppHost startup order so <c>platform-host</c> does not probe
+    /// readiness before <c>kernel</c> finishes migrating its schema.
+    /// </summary>
+    [Fact(DisplayName = "ServiceTopology_DockerCompose_PlatformHostDependencies_AreValid")]
+    public void ServiceTopologyDockerComposePlatformHostDependenciesAreValid()
+    {
+        var compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
+
+        var dbDependsBlock = TopLevelBlock(compose, "x-db-depends");
+        bool dbDependsWaitsForPostgres = Regex.IsMatch(
+            dbDependsBlock,
+            @"(?m)^\s+postgres:\s*\r?\n\s+condition:\s*service_healthy\s*$");
+
+        var platformHost = Block(compose, "platform-host");
+        var dependsOnMatch = Regex.Match(
+            platformHost,
+            @"^    depends_on:\s*$(?<body>(?:\r?\n(?:      .*|\s*))*)",
+            RegexOptions.Multiline);
+        dependsOnMatch.Success.Should().BeTrue(
+            "platform-host must declare a depends_on mapping for postgres and kernel");
+
+        var dependsOnBody = dependsOnMatch.Groups["body"].Value;
+        bool waitsForPostgresViaAnchor = dbDependsWaitsForPostgres
+            && Regex.IsMatch(dependsOnBody, @"(?m)^      <<:\s*\*db-depends\s*$");
+        bool waitsForPostgresExplicitly = Regex.IsMatch(
+            dependsOnBody,
+            @"(?m)^      postgres:\s*\r?\n        condition:\s*service_healthy\s*$");
+
+        (waitsForPostgresViaAnchor || waitsForPostgresExplicitly).Should().BeTrue(
+            "platform-host depends_on must wait for postgres with condition: service_healthy (via *db-depends or explicit mapping)");
+        dependsOnBody.Should().MatchRegex(
+            @"(?m)^      kernel:\s*\r?\n        condition:\s*service_healthy\s*$",
+            "platform-host depends_on must wait for kernel with condition: service_healthy");
+    }
+
+    /// <summary>
     /// Validates that <c>services.keycloak</c> in <c>docker/docker-compose.yml</c> probes Keycloak 26's container-internal
     /// management endpoint (<c>/health/ready</c> on <c>/dev/tcp/127.0.0.1/9000</c>, not port <c>8080</c>) with a
     /// <c>200 OK</c> check and <c>start_period: 60s</c>, publishes only host port <c>8080:8080</c> without exposing

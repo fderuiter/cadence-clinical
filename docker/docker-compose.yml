@@ -297,7 +297,10 @@ services:
       BEACON_COMPREHENSION_TOKEN_KEY: bG9jYWwtZGV2LWJlYWNvbi1jb21wcmVoZW5zaW9uMDE= # pragma: allowlist secret
       KERNEL_SERVICE_URL: http://kernel:8080
       BEACON_EDGE_INTERNAL_KEY: cadence-local-dev-beacon-edge-internal-key-01 # pragma: allowlist secret
-    depends_on: *db-depends
+    depends_on:
+      <<: *db-depends
+      kernel:
+        condition: service_healthy
 
   beacon-portal:
     <<: *dotnet-service
