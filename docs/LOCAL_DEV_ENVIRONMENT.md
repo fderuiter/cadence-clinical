@@ -100,6 +100,25 @@ only.
 - **Reset:** `docker compose -f docker/docker-compose.yml down -v` removes the database volume. Do this once
   if your database predates the schema-per-service layout (ADR-2447).
 
+#### Local TOTP MFA for seeded privileged users
+
+Browser sign-in on `cadence-web` requires a 6-digit TOTP code so privileged staff tokens carry a real Keycloak `amr: ["otp"]` claim (the participant account `subject.site101` on `cadence-participant` is unchanged and does not use TOTP). Every seeded privileged user in `docker/cadence-realm.json` shares a single deterministic **local development use only** TOTP credential (SHA-1, 6 digits, 30-second period):
+
+- **Raw UTF-8 secret (local development use only — never use outside local dev):** `CADENCELOCALTOTP` <!-- pragma: allowlist secret -->
+- **Base32 key for authenticator apps / `oathtool` (local development use only):** `INAUIRKOINCUYT2DIFGFIT2UKA` <!-- pragma: allowlist secret -->
+
+Generate a current 6-digit code locally with `oathtool` or Node.js:
+
+```bash
+# Using oathtool (Base32 key, local development use only)
+oathtool --totp -b INAUIRKOINCUYT2DIFGFIT2UKA # pragma: allowlist secret
+
+# Using Node.js (no extra packages required, local development use only)
+node -e 'const c=require("crypto"),b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=c.createHmac("sha1","CADENCELOCALTOTP").update(b).digest(),o=h[19]&15;console.log(String(((h.readUInt32BE(o)&0x7fffffff)%1e6)).padStart(6,"0"))' # pragma: allowlist secret
+```
+
+You can also add the Base32 key above to any RFC 6238 authenticator app (SHA-1, 6 digits, 30s) for local workstation sign-ins. Because Keycloak enforces single-use replay protection per 30-second step, wait for the next 30-second window if you reuse the same account back-to-back.
+
 ### Option B: .NET Aspire AppHost
 
 ```bash

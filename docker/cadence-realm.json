@@ -14,6 +14,65 @@
   "attributes": {
     "userProfileEnabled": "true"
   },
+  "authenticationFlows": [
+    {
+      "id": "c4d3e2f1-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+      "alias": "cadence-web-browser",
+      "description": "Cadence web browser sign-in flow requiring TOTP MFA for privileged staff sessions (local dev)",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "flowAlias": "cadence-web-forms",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "cadence-web-forms",
+      "description": "Username, password, and required TOTP form for cadence-web",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "authenticatorConfig": "cadence-web-otp-amr",
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "cadence-web-otp-amr",
+      "config": {
+        "default.reference.value": "otp",
+        "default.reference.maxAge": "28800"
+      }
+    }
+  ],
   "components": {
     "org.keycloak.userprofile.UserProfileProvider": [
       {
@@ -121,7 +180,21 @@
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "+"
       },
+      "authenticationFlowBindingOverrides": {
+        "browser": "c4d3e2f1-0a1b-4c2d-8e3f-4a5b6c7d8e9f"
+      },
       "protocolMappers": [
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
         {
           "name": "cadence-api audience",
           "protocol": "openid-connect",
@@ -311,6 +384,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["Sponsor Designer"],
@@ -328,6 +407,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["Sponsor Designer", "Data Manager", "Sponsor Admin"],
@@ -345,6 +430,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["Site Investigator"],
@@ -366,6 +457,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["Site Investigator", "Principal Investigator"],
@@ -387,6 +484,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["CRA", "Monitor", "Sponsor Admin"],
@@ -408,6 +511,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["Data Manager", "Sponsor Designer", "Sponsor Admin"],
@@ -425,6 +534,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["Sponsor Admin"],
@@ -442,6 +557,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["Auditor", "Sponsor Admin"],
@@ -459,6 +580,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["unblinded_statistician"],
@@ -480,6 +607,12 @@
           "type": "password",
           "value": "password",
           "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local Dev TOTP",
+          "secretData": "{\"value\":\"CADENCELOCALTOTP\"}",
+          "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
         }
       ],
       "realmRoles": ["unblinded_statistician"],
