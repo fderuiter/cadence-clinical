@@ -223,8 +223,9 @@ public static class DeidTransforms
         string hex = PseudonymizeValue(subjectId, salt);
         byte[] bytes = Convert.FromHexString(hex);
         var bigInt = new BigInteger(bytes, isUnsigned: true, isBigEndian: true);
-        BigInteger remainder = bigInt % 731;
-        return (int)remainder - 365;
+        BigInteger remainder = bigInt % 730;
+        int offset = (int)remainder - 365;
+        return offset >= 0 ? offset + 1 : offset;
     }
 
     public static int GetSubjectDateShift(string subjectId, string salt)
