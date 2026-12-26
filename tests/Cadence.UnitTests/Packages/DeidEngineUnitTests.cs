@@ -435,6 +435,34 @@ public class DeidEngineUnitTests
     }
 
     [Fact]
+    public void DeidTransforms_GetSubjectDateShift_NeverReturnsZeroForNonEmptySubjectId()
+    {
+        DeidTransforms.GetSubjectDateShift(string.Empty, PseudonymKey).Should().Be(0);
+
+        bool sawNegative = false;
+        bool sawPositive = false;
+
+        for (int i = 0; i < 3000; i++)
+        {
+            int shift = DeidTransforms.GetSubjectDateShift($"SUBJ-{i:D4}", PseudonymKey);
+            shift.Should().BeInRange(-365, 365);
+            shift.Should().NotBe(0);
+
+            if (shift < 0)
+            {
+                sawNegative = true;
+            }
+            else
+            {
+                sawPositive = true;
+            }
+        }
+
+        sawNegative.Should().BeTrue();
+        sawPositive.Should().BeTrue();
+    }
+
+    [Fact]
     public void DeidTransforms_ScrubErrorMessage_StripsIdentifiersAndQuotedValues()
     {
         string rawMsg = "Failed processing SUBJ-101 at SITE-01 for STUDY-2026: SSN 123-45-6789, email john@example.com with value 'secret_token'";

@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 
+using Cadence.Apps.Gateway;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Host;
@@ -269,6 +271,140 @@ public sealed class KeycloakRealmTenantTests
         DevelopmentDemoData.ModuleServiceAccounts.SelectMany(m => m.Capabilities).Should().NotBeEmpty().And.BeSubsetOf(registered);
         DevelopmentDemoData.Seed.Roles.SelectMany(r => r.Capabilities).Should().NotBeEmpty().And.BeSubsetOf(registered);
     }
+
+    [Fact]
+    public void EveryPrivilegedSeededUser_HasATotpCredentialAndSubjectRemainsUnchanged()
+    {
+        var users = Realm().GetProperty("users").EnumerateArray().ToList();
+        users.Should().NotBeEmpty();
+
+        var privilegedUsers = users
+            .Where(u => GatewaySessionPolicyMiddleware.IsPrivilegedRoleSet(RealmRolesOf(u)))
+            .ToList();
+        privilegedUsers.Should().NotBeEmpty();
+
+        foreach (var user in privilegedUsers)
+        {
+            string username = user.GetProperty("username").GetString()!;
+            var otpCredentials = user.GetProperty("credentials").EnumerateArray()
+                .Where(c => c.GetProperty("type").GetString() == "otp")
+                .ToList();
+
+            otpCredentials.Should().ContainSingle(
+                $"privileged seeded user '{username}' must carry a TOTP credential for local MFA");
+
+            var otp = otpCredentials[0];
+            using var secretDoc = JsonDocument.Parse(otp.GetProperty("secretData").GetString()!);
+            secretDoc.RootElement.GetProperty("value").GetString().Should().NotBeNullOrWhiteSpace(
+                $"privileged seeded user '{username}' must have a non-empty TOTP secret");
+
+            using var credentialDoc = JsonDocument.Parse(otp.GetProperty("credentialData").GetString()!);
+            var credRoot = credentialDoc.RootElement;
+            credRoot.GetProperty("subType").GetString().Should().Be("totp");
+            credRoot.GetProperty("digits").GetInt32().Should().Be(6);
+            credRoot.GetProperty("period").GetInt32().Should().Be(30);
+            credRoot.GetProperty("algorithm").GetString().Should().Be("HmacSHA1");
+        }
+
+        var subject = users.Single(u => u.GetProperty("username").GetString() == "subject.site101");
+        GatewaySessionPolicyMiddleware.IsPrivilegedRoleSet(RealmRolesOf(subject)).Should().BeFalse();
+        subject.GetProperty("credentials").EnumerateArray()
+            .Should().NotContain(
+                c => c.GetProperty("type").GetString() == "otp",
+                "subject.site101 is a non-privileged participant account and must remain unchanged");
+    }
+
+    [Fact]
+    public void WebClient_UsesKeycloakAmrMapperWithNoHardcodedOrAttributeAmrMapper()
+    {
+        var web = Realm().GetProperty("clients").EnumerateArray()
+            .Single(c => c.GetProperty("clientId").GetString() == "cadence-web");
+        var mappers = web.GetProperty("protocolMappers").EnumerateArray().ToList();
+
+        var amrMappers = mappers
+            .Where(m => m.GetProperty("protocolMapper").GetString() == "oidc-amr-mapper")
+            .ToList();
+        amrMappers.Should().ContainSingle("cadence-web must emit amr via Keycloak's native oidc-amr-mapper");
+
+        var amrConfig = amrMappers[0].GetProperty("config");
+        amrConfig.GetProperty("access.token.claim").GetString().Should().Be("true");
+
+        var forbiddenAmrMappers = mappers
+            .Where(m => m.GetProperty("protocolMapper").GetString() != "oidc-amr-mapper")
+            .Where(m =>
+                (m.TryGetProperty("config", out var cfg)
+                 && cfg.TryGetProperty("claim.name", out var claimName)
+                 && string.Equals(claimName.GetString(), "amr", System.StringComparison.OrdinalIgnoreCase))
+                || string.Equals(m.GetProperty("name").GetString(), "amr", System.StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        forbiddenAmrMappers.Should().BeEmpty(
+            "amr must never be populated by a hardcoded claim mapper, script mapper, or user-attribute mapper");
+    }
+
+    [Fact]
+    public void WebClient_RequiresTotpInCustomBrowserFlowWithAmrMaxAgeWithinGatewayCeiling()
+    {
+        var realm = Realm();
+        var web = realm.GetProperty("clients").EnumerateArray()
+            .Single(c => c.GetProperty("clientId").GetString() == "cadence-web");
+
+        string browserFlowId = web
+            .GetProperty("authenticationFlowBindingOverrides")
+            .GetProperty("browser")
+            .GetString()!;
+        browserFlowId.Should().NotBeNullOrWhiteSpace();
+
+        var flows = realm.GetProperty("authenticationFlows").EnumerateArray().ToList();
+        var customBrowserFlow = flows.Single(f =>
+            f.TryGetProperty("id", out var id) && id.GetString() == browserFlowId);
+        customBrowserFlow.GetProperty("topLevel").GetBoolean().Should().BeTrue();
+
+        var formsAlias = customBrowserFlow.GetProperty("authenticationExecutions").EnumerateArray()
+            .Single(e => e.TryGetProperty("authenticatorFlow", out var isFlow) && isFlow.GetBoolean())
+            .GetProperty("flowAlias")
+            .GetString()!;
+
+        var formsFlow = flows.Single(f => f.GetProperty("alias").GetString() == formsAlias);
+        var formsExecutions = formsFlow.GetProperty("authenticationExecutions").EnumerateArray().ToList();
+
+        formsExecutions.Should().ContainSingle(e =>
+            GetStringPropertyOrNull(e, "authenticator") == "auth-username-password-form"
+            && e.GetProperty("requirement").GetString() == "REQUIRED");
+
+        var otpExecution = formsExecutions.Single(e =>
+            GetStringPropertyOrNull(e, "authenticator") == "auth-otp-form");
+        otpExecution.GetProperty("requirement").GetString().Should().Be("REQUIRED");
+
+        string otpConfigAlias = otpExecution.GetProperty("authenticatorConfig").GetString()!;
+        var otpConfig = realm.GetProperty("authenticatorConfig").EnumerateArray()
+            .Single(c => c.GetProperty("alias").GetString() == otpConfigAlias)
+            .GetProperty("config");
+
+        otpConfig.GetProperty("default.reference.value").GetString().Should().Be("otp");
+
+        int maxAgeSeconds = int.Parse(
+            otpConfig.GetProperty("default.reference.maxAge").GetString()!,
+            CultureInfo.InvariantCulture);
+        maxAgeSeconds.Should().BeGreaterThan(
+            (int)GatewaySessionPolicyMiddleware.MaxAccessTokenLifetime.TotalSeconds,
+            "AMR reference must survive a token refresh after the 5-minute access token expires");
+        maxAgeSeconds.Should().BeLessThanOrEqualTo(
+            (int)GatewaySessionPolicyMiddleware.MaxPrivilegedSessionDuration.TotalSeconds,
+            "AMR reference must not outlast the gateway's 8-hour privileged session ceiling");
+
+        realm.TryGetProperty("directGrantFlow", out _).Should().BeFalse();
+        realm.TryGetProperty("registrationFlow", out _).Should().BeFalse();
+        realm.TryGetProperty("resetCredentialsFlow", out _).Should().BeFalse();
+    }
+
+    private static string? GetStringPropertyOrNull(JsonElement element, string propertyName) =>
+        element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
+            ? prop.GetString()
+            : null;
+
+    private static string[] RealmRolesOf(JsonElement user) =>
+        [.. user.GetProperty("realmRoles").EnumerateArray().Select(r => r.GetString()!)];
 
     private static string[] AttributeValues(JsonElement attributes, string name) =>
         [.. attributes.GetProperty(name).EnumerateArray().Select(v => v.GetString()!)];
