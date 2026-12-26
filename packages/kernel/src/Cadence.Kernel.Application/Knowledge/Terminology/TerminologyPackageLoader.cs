@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,6 +21,8 @@ namespace Cadence.Kernel.Application.Knowledge.Terminology;
 /// <param name="SourceUri">Where the file was obtained.</param>
 /// <param name="ExpectedSha256">The SHA-256 the publisher, or the person loading it, recorded for the file.</param>
 /// <param name="ReasonForChange">Why the tenant adopts this release.</param>
+/// <param name="SourceWorkbookSha256">Optional SHA-256 of the source workbook when the uploaded file was reproducibly converted from a shipped workbook.</param>
+/// <param name="AutoRegisterCodeSystem">Optional code-system registration metadata allowing atomic registration in the same audited transaction when absent.</param>
 public sealed record TerminologyRelease(
     TenantId TenantId,
     CodeSystemId CodeSystemId,
@@ -29,7 +32,9 @@ public sealed record TerminologyRelease(
     string FileName,
     string SourceUri,
     string ExpectedSha256,
-    string ReasonForChange);
+    string ReasonForChange,
+    string? SourceWorkbookSha256 = null,
+    CodeSystemRegistration? AutoRegisterCodeSystem = null);
 
 /// <summary>
 /// Loads a terminology package into a tenant's Concept Registry: checks the file against its expected SHA-256, parses
@@ -52,6 +57,19 @@ public sealed class TerminologyPackageLoader(IKernelCommandSender sender)
                 $"{release.FileName} has SHA-256 {digest}, not the expected {release.ExpectedSha256}.");
         }
 
+        string? normalizedWorkbookSha = null;
+        if (!string.IsNullOrWhiteSpace(release.SourceWorkbookSha256))
+        {
+            var candidate = release.SourceWorkbookSha256.Trim().ToLowerInvariant();
+            if (candidate.Length != 64 || !candidate.All(Uri.IsHexDigit))
+            {
+                return KnowledgeErrors.PackageInvalid.WithMessage(
+                    "source_workbook_sha256 must be a 64-character hexadecimal SHA-256 digest.");
+            }
+
+            normalizedWorkbookSha = candidate;
+        }
+
         IReadOnlyList<CodeSystemEntryData> entries;
         using (var stream = new MemoryStream(content, writable: false))
         {
@@ -65,16 +83,31 @@ public sealed class TerminologyPackageLoader(IKernelCommandSender sender)
             }
         }
 
+        var provenanceSourceUri = FormatProvenanceSourceUri(release.SourceUri, normalizedWorkbookSha);
         var command = new ImportCodeSystemVersion(
             release.TenantId,
             release.CodeSystemVersionId,
             release.CodeSystemId,
             release.Version,
             release.ReleasedOn,
-            new TerminologyPackage(digest, release.FileName, release.SourceUri, content.LongLength, parser.Format),
+            new TerminologyPackage(digest, release.FileName, provenanceSourceUri, content.LongLength, parser.Format),
             entries,
             $"terminology:{release.CodeSystemId}:{release.Version}:{digest}",
-            release.ReasonForChange);
+            release.ReasonForChange,
+            release.AutoRegisterCodeSystem);
         return await sender.SendAsync(command, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string FormatProvenanceSourceUri(string sourceUri, string? sourceWorkbookSha256)
+    {
+        var trimmed = (sourceUri ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(sourceWorkbookSha256))
+        {
+            return trimmed;
+        }
+
+        var separator = trimmed.Contains('#', StringComparison.Ordinal) ? "&" : "#";
+        var formatted = $"{trimmed}{separator}source-workbook-sha256={sourceWorkbookSha256}";
+        return formatted.Length <= 1024 ? formatted : trimmed;
     }
 }

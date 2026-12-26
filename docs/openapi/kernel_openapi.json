@@ -5428,6 +5428,292 @@
         ]
       }
     },
+    "/api/v1/kernel/terminology/formats": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Lists the terminology package file formats admitted by Cadence Core (CORE-FEAT-719).",
+        "operationId": "KernelListAdmittedTerminologyFormats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Kernel_KernelAdmittedTerminologyFormatResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/terminology/cdisc-ct/packages/{package}/versions/{version}": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Reads one pinned CDISC Controlled Terminology package version in the caller\u0027s tenant.",
+        "operationId": "KernelGetCdiscCtPackageVersion",
+        "parameters": [
+          {
+            "name": "package",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelCdiscCtPackageVersionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/terminology/cdisc-ct/packages": {
+      "post": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Loads a CDISC Controlled Terminology package into the caller\u0027s tenant through TerminologyPackageLoader in one audited transaction (code_system.import_version).",
+        "operationId": "KernelImportCdiscCtPackage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelCdiscCtPackageImportResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelCdiscCtPackageImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Identity.TenantUnknown\u0060, \u0060K.Knowledge.CodeSystemUnknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Knowledge.CodeSystemUriInvalid\u0060, \u0060K.Knowledge.DuplicateEntry\u0060, \u0060K.Knowledge.EntriesInvalid\u0060, \u0060K.Knowledge.LicenseMismatch\u0060, \u0060K.Knowledge.PackageChecksumMismatch\u0060, \u0060K.Knowledge.PackageInvalid\u0060, \u0060K.Knowledge.VersionRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Identity.TenantUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Knowledge.CodeSystemUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Knowledge.CodeSystemUriInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Knowledge.DuplicateEntry",
+            "status": 422
+          },
+          {
+            "code": "K.Knowledge.EntriesInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Knowledge.LicenseMismatch",
+            "status": 422
+          },
+          {
+            "code": "K.Knowledge.PackageChecksumMismatch",
+            "status": 422
+          },
+          {
+            "code": "K.Knowledge.PackageInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Knowledge.VersionRequired",
+            "status": 422
+          }
+        ]
+      }
+    },
     "/api/v1/kernel/entitlements": {
       "get": {
         "tags": [
@@ -6476,6 +6762,36 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/Kernel_KernelNodeResponse"
             }
+          }
+        }
+      },
+      "Kernel_KernelAdmittedTerminologyFormatResponse": {
+        "required": [
+          "format",
+          "media_type",
+          "file_extensions",
+          "applicable_systems",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "file_extensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applicable_systems": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
           }
         }
       },
@@ -7630,6 +7946,136 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "Kernel_KernelCdiscCtPackageImportResponse": {
+        "required": [
+          "package",
+          "code_system_uri",
+          "code_system_id",
+          "code_system_version_id",
+          "version",
+          "released_on",
+          "file_name",
+          "format",
+          "package_sha256",
+          "source_workbook_sha256",
+          "source_uri",
+          "byte_length",
+          "entry_count",
+          "replayed"
+        ],
+        "type": "object",
+        "properties": {
+          "package": {
+            "type": "string"
+          },
+          "code_system_uri": {
+            "type": "string"
+          },
+          "code_system_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code_system_version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "released_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "package_sha256": {
+            "type": "string"
+          },
+          "source_workbook_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_uri": {
+            "type": "string"
+          },
+          "byte_length": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "entry_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Kernel_KernelCdiscCtPackageVersionResponse": {
+        "required": [
+          "package",
+          "code_system_uri",
+          "code_system_id",
+          "code_system_version_id",
+          "version",
+          "released_on",
+          "license",
+          "package_sha256",
+          "entry_count"
+        ],
+        "type": "object",
+        "properties": {
+          "package": {
+            "type": "string"
+          },
+          "code_system_uri": {
+            "type": "string"
+          },
+          "code_system_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code_system_version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "released_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "license": {
+            "type": "string"
+          },
+          "package_sha256": {
+            "type": "string"
+          },
+          "entry_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

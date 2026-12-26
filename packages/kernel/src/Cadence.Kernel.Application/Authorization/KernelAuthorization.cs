@@ -74,6 +74,27 @@ public sealed partial class KernelAuthorization(
             return await AuthorizeImportProtocolDraftAsync(actor, importDraft, cancellationToken).ConfigureAwait(false);
         }
 
+        if (command is ImportCodeSystemVersion { AutoRegisterCodeSystem: not null } importVersion)
+        {
+            var codeSystemDecision = await DecideAsync(
+                actor,
+                command.TenantId,
+                entry.Capability,
+                resource,
+                cancellationToken).ConfigureAwait(false);
+            if (codeSystemDecision.Permitted)
+            {
+                return codeSystemDecision;
+            }
+
+            return await DecideAsync(
+                actor,
+                command.TenantId,
+                entry.Capability,
+                NodeRef.For(importVersion.TenantId),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         if (command is RegisterStudyWithInitialProtocol)
         {
             var studyRegisterDecision = await DecideAsync(
