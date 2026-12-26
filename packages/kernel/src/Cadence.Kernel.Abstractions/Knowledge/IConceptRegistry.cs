@@ -135,6 +135,10 @@ public interface IConceptRegistry
     Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default) =>
         Task.FromResult<CodeSystemView?>(null);
 
+    /// <summary>The code system registered with <paramref name="codeSystemId"/> in the tenant, or null if absent.</summary>
+    Task<CodeSystemView?> GetCodeSystemAsync(TenantId tenant, CodeSystemId codeSystemId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CodeSystemView?>(null);
+
     /// <summary>A named version of a code system. <paramref name="version"/> is required; a blank one throws.</summary>
     Task<CodeSystemVersionView?> FindCodeSystemVersionAsync(TenantId tenant, string codeSystemUri, string version, CancellationToken cancellationToken = default);
 

@@ -997,7 +997,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Loads a CDISC Controlled Terminology package into the caller's tenant through TerminologyPackageLoader in one audited transaction (code_system.import_version). */
+    /**
+     * Loads a CDISC Controlled Terminology package into the caller's tenant through TerminologyPackageLoader in one audited transaction (code_system.import_version; requires file, package, version, and expected_sha256).
+     * @description Accepts multipart/form-data with required 'file', 'package', 'version', and 'expected_sha256' fields (plus X-Change-Reason), validates the uploaded file against expected_sha256, and commits code-system registration (when absent) and version import in one audited transaction.
+     */
     post: operations["KernelImportCdiscCtPackage"];
     delete?: never;
     options?: never;
@@ -1205,6 +1208,8 @@ export interface components {
       /** @description Distinct mask reasons explaining why objects were omitted, in deterministic order. */
       reasons: components["schemas"]["Kernel_MaskReason"][];
     };
+    /** Format: binary */
+    Kernel_IFormFile: string;
     Kernel_KernelActivateSubscriptionRequest: {
       tier: string;
       study_phase?: null | string;
@@ -1825,6 +1830,17 @@ export interface components {
     Kernel_KernelHiddenObjectsResponse: {
       more_exist: boolean;
       reasons: string[];
+    };
+    Kernel_KernelImportCdiscCtPackageRequest: {
+      file: components["schemas"]["Kernel_IFormFile"];
+      package: string;
+      version: string;
+      expected_sha256: string;
+      released_on?: null | string;
+      format?: null | string;
+      source_workbook_sha256?: null | string;
+      source_uri?: null | string;
+      file_name?: null | string;
     };
     Kernel_KernelImportedRulePackSummaryResponse: {
       ref: string;
@@ -5936,7 +5952,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Kernel_KernelImportCdiscCtPackageRequest"];
+      };
+    };
     responses: {
       /** @description OK */
       200: {

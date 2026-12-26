@@ -8,6 +8,7 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Explanations;
+using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.References;
@@ -32,7 +33,8 @@ public sealed partial class KernelAuthorization(
     IClock clock,
     ILogger<KernelAuthorization> logger,
     IAuthorityStore? store = null,
-    IProtocolVersionReader? versionReader = null) : IAuthorizer, IAuthorizationProbe
+    IProtocolVersionReader? versionReader = null,
+    IConceptRegistry? concepts = null) : IAuthorizer, IAuthorizationProbe
 {
     /// <summary>Condition code reported when a command type declares no capability.</summary>
     public const string CapabilityDeclaredCondition = "capability.declared";
@@ -76,23 +78,7 @@ public sealed partial class KernelAuthorization(
 
         if (command is ImportCodeSystemVersion { AutoRegisterCodeSystem: not null } importVersion)
         {
-            var codeSystemDecision = await DecideAsync(
-                actor,
-                command.TenantId,
-                entry.Capability,
-                resource,
-                cancellationToken).ConfigureAwait(false);
-            if (codeSystemDecision.Permitted)
-            {
-                return codeSystemDecision;
-            }
-
-            return await DecideAsync(
-                actor,
-                command.TenantId,
-                entry.Capability,
-                NodeRef.For(importVersion.TenantId),
-                cancellationToken).ConfigureAwait(false);
+            return await AuthorizeImportCodeSystemVersionAsync(actor, entry.Capability, resource, importVersion, cancellationToken).ConfigureAwait(false);
         }
 
         if (command is RegisterStudyWithInitialProtocol)
@@ -474,6 +460,44 @@ public sealed partial class KernelAuthorization(
         return AuthorizationDecision.Permit(
             lastPermit?.Reason ?? "Granted.",
             [.. satisfiedConditions.Distinct()]);
+    }
+
+    private async ValueTask<AuthorizationDecision> AuthorizeImportCodeSystemVersionAsync(
+        Actor actor,
+        Capability capability,
+        NodeRef resource,
+        ImportCodeSystemVersion importVersion,
+        CancellationToken cancellationToken)
+    {
+        var codeSystemDecision = await DecideAsync(
+            actor,
+            importVersion.TenantId,
+            capability,
+            resource,
+            cancellationToken).ConfigureAwait(false);
+        if (codeSystemDecision.Permitted || concepts is null)
+        {
+            return codeSystemDecision;
+        }
+
+        if (await concepts.GetCodeSystemAsync(importVersion.TenantId, importVersion.CodeSystemId, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            return codeSystemDecision;
+        }
+
+        var registrationUri = importVersion.AutoRegisterCodeSystem?.Uri;
+        if (!string.IsNullOrWhiteSpace(registrationUri)
+            && await concepts.FindCodeSystemAsync(importVersion.TenantId, registrationUri, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            return codeSystemDecision;
+        }
+
+        return await DecideAsync(
+            actor,
+            importVersion.TenantId,
+            capability,
+            NodeRef.For(importVersion.TenantId),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<AuthorizationDecision> DecideAsync(
