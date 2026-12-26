@@ -954,6 +954,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/terminology/formats": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists the terminology package file formats admitted by Cadence Core (CORE-FEAT-719). */
+    get: operations["KernelListAdmittedTerminologyFormats"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/terminology/cdisc-ct/packages/{package}/versions/{version}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Reads one pinned CDISC Controlled Terminology package version in the caller's tenant. */
+    get: operations["KernelGetCdiscCtPackageVersion"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/terminology/cdisc-ct/packages": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Loads a CDISC Controlled Terminology package into the caller's tenant through TerminologyPackageLoader in one audited transaction (code_system.import_version). */
+    post: operations["KernelImportCdiscCtPackage"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/entitlements": {
     parameters: {
       query?: never;
@@ -1190,6 +1241,13 @@ export interface components {
       nodes?: null | {
         [key: string]: components["schemas"]["Kernel_KernelNodeResponse"];
       };
+    };
+    Kernel_KernelAdmittedTerminologyFormatResponse: {
+      format: string;
+      media_type: string;
+      file_extensions: string[];
+      applicable_systems: string;
+      description: string;
     };
     Kernel_KernelAmendmentImpactResponse: {
       amended: string;
@@ -1471,6 +1529,42 @@ export interface components {
       retracted: boolean;
       /** Format: date-time */
       retracted_at: null | string;
+    };
+    Kernel_KernelCdiscCtPackageImportResponse: {
+      package: string;
+      code_system_uri: string;
+      /** Format: uuid */
+      code_system_id: string;
+      /** Format: uuid */
+      code_system_version_id: string;
+      version: string;
+      /** Format: date */
+      released_on: string;
+      file_name: string;
+      format: string;
+      package_sha256: string;
+      source_workbook_sha256: null | string;
+      source_uri: string;
+      /** Format: int64 */
+      byte_length: number | string;
+      /** Format: int32 */
+      entry_count: number | string;
+      replayed: boolean;
+    };
+    Kernel_KernelCdiscCtPackageVersionResponse: {
+      package: string;
+      code_system_uri: string;
+      /** Format: uuid */
+      code_system_id: string;
+      /** Format: uuid */
+      code_system_version_id: string;
+      version: string;
+      /** Format: date */
+      released_on: string;
+      license: string;
+      package_sha256: string;
+      /** Format: int32 */
+      entry_count: number | string;
     };
     Kernel_KernelChildResponse: {
       node: components["schemas"]["Kernel_KernelNodeResponse"];
@@ -5746,6 +5840,177 @@ export interface operations {
         };
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Identity.NameRequired`, `K.Knowledge.CodeSystemUriInvalid`, `K.Knowledge.ConceptLabelRequired`, `K.Knowledge.DuplicateEntry`, `K.Knowledge.EntriesInvalid`, `K.Knowledge.ExternalCodeMismatch`, `K.Knowledge.LicenseMismatch`, `K.Knowledge.PackageInvalid`, `K.Knowledge.VersionRequired`, `K.Protocol.AmendmentInvalid`, `K.Protocol.AmendmentNotAllowed`, `K.Protocol.ContentInvalid`, `K.Protocol.ContentRequired`, `K.Standards.LibraryItemInvalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListAdmittedTerminologyFormats: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAdmittedTerminologyFormatResponse"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetCdiscCtPackageVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        package: string;
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelCdiscCtPackageVersionResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelImportCdiscCtPackage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelCdiscCtPackageImportResponse"];
+        };
+      };
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelCdiscCtPackageImportResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Identity.TenantUnknown`, `K.Knowledge.CodeSystemUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Payload Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Knowledge.CodeSystemUriInvalid`, `K.Knowledge.DuplicateEntry`, `K.Knowledge.EntriesInvalid`, `K.Knowledge.LicenseMismatch`, `K.Knowledge.PackageChecksumMismatch`, `K.Knowledge.PackageInvalid`, `K.Knowledge.VersionRequired`. */
       422: {
         headers: {
           [name: string]: unknown;

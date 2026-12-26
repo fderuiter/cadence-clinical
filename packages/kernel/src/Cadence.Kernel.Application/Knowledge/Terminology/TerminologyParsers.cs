@@ -12,6 +12,69 @@ using Cadence.Kernel.Knowledge;
 namespace Cadence.Kernel.Application.Knowledge.Terminology;
 
 /// <summary>
+/// Describes a terminology package file format admitted by Cadence Core (<c>CORE-FEAT-719</c>).
+/// </summary>
+/// <param name="Format">Short canonical format identifier stored on <see cref="TerminologyPackage.Format"/>.</param>
+/// <param name="MediaType">Primary MIME media type for uploads.</param>
+/// <param name="FileExtensions">Accepted file extensions (including leading dot).</param>
+/// <param name="ApplicableSystems">Code systems or package families parsed by this format.</param>
+/// <param name="Description">Human-readable description of the format and any required reproducible conversion step.</param>
+public sealed record TerminologyAdmittedFormat(
+    string Format,
+    string MediaType,
+    IReadOnlyList<string> FileExtensions,
+    string ApplicableSystems,
+    string Description);
+
+/// <summary>
+/// Explicit catalog of terminology package formats admitted by Cadence Core (<c>CORE-FEAT-719</c>).
+/// </summary>
+public static class TerminologyAdmittedFormats
+{
+    /// <summary>NCI EVS tab-delimited text format for CDISC Controlled Terminology packages.</summary>
+    public const string NciEvsTsv = "nci-evs-tsv";
+
+    /// <summary>UCUM <c>ucum-essence.xml</c> format.</summary>
+    public const string UcumEssenceXml = "ucum-essence-xml";
+
+    /// <summary>LOINC <c>Loinc.csv</c> table format.</summary>
+    public const string LoincCsv = "loinc-csv";
+
+    /// <summary>All terminology package formats admitted by Core parsers.</summary>
+    public static IReadOnlyList<TerminologyAdmittedFormat> All { get; } =
+    [
+        new(
+            NciEvsTsv,
+            "text/tab-separated-values",
+            [".tsv", ".txt"],
+            "CDISC Controlled Terminology (sdtmct, cdashct, adamct, sendct, protocolct, define-xmlct)",
+            "NCI EVS tab-delimited text with required columns Code, Codelist Code, Codelist Name, CDISC Submission Value, CDISC Synonym(s), CDISC Definition, and NCI Preferred Term. Repository .xlsx workbooks are converted reproducibly via scripts/convert-cdisc-ct-xlsx-to-tsv.mjs."),
+        new(
+            UcumEssenceXml,
+            "application/xml",
+            [".xml"],
+            "UCUM (http://unitsofmeasure.org)",
+            "UCUM ucum-essence.xml release file."),
+        new(
+            LoincCsv,
+            "text/csv",
+            [".csv"],
+            "LOINC (http://loinc.org)",
+            "LOINC Loinc.csv release table."),
+    ];
+
+    /// <summary>Admitted formats for the CDISC Controlled Terminology package import endpoint.</summary>
+    public static IReadOnlyList<TerminologyAdmittedFormat> CdiscCt { get; } =
+    [
+        All[0],
+    ];
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="format"/> is admitted for CDISC CT imports.</summary>
+    public static bool IsAdmittedForCdiscCt(string? format) =>
+        string.Equals(format?.Trim(), NciEvsTsv, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
 /// Turns a publisher's terminology file into code-system entries. Parsers read the published format as released; they
 /// never fetch anything and never contain terminology content themselves (K-SEM-2).
 /// </summary>
