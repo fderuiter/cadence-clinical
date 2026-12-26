@@ -10,6 +10,7 @@ using Cadence.Kernel.Persistence.Evidence;
 using Cadence.Kernel.Persistence.Execution;
 using Cadence.Kernel.Persistence.Governance;
 using Cadence.Kernel.Persistence.IdentityVault;
+using Cadence.Kernel.Persistence.Knowledge;
 using Cadence.Kernel.Persistence.Protocol;
 using Cadence.Kernel.Persistence.Trust;
 
@@ -40,6 +41,7 @@ public sealed class KernelUnitOfWorkFactoryBuiltInsTests
     private static readonly Type[] RequiredRules =
     [
         typeof(AtomicStudyRegistrationMultiAggregateRule),
+        typeof(CodeSystemVersionImportMultiAggregateRule),
         typeof(StudyLockedProtocolImportMultiAggregateRule),
         typeof(FormSaveMultiAggregateRule),
         typeof(SignedLockAssertionMultiAggregateRule),
