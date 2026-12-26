@@ -1620,6 +1620,71 @@ public sealed class BlueprintTerminologyStagingTests
         CdiscBiomedicalConceptCodelistMap.TryResolve("C17049", "C999999", "SEX", out _).Should().BeFalse();
     }
 
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task PromoteBuild_WhenConcurrentPromotionRegistersSameVersionBetweenIdAndKeyLookups_ReusesIdempotently()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var commands = new RecordingKernelCommandSender();
+        var (compiler, promotion, _, _, db) = CreateSut(registry: registry, commands: commands);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before concurrent promote", "usdm_json"),
+            ct);
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        JsonElement staged = ParseStagedArray(record.StagedTerminologyJson).Single();
+
+        Guid codeSystemId = staged.GetProperty("CodeSystemId").GetGuid();
+        Guid versionId = staged.GetProperty("CodeSystemVersionId").GetGuid();
+        string systemUri = staged.GetProperty("SystemUri").GetString()!;
+        string systemName = staged.GetProperty("SystemName").GetString()!;
+        string publisher = staged.GetProperty("Publisher").GetString()!;
+        string versionLabel = staged.GetProperty("VersionLabel").GetString()!;
+        DateOnly releasedOn = DateOnly.Parse(staged.GetProperty("ReleasedOn").GetString()!, CultureInfo.InvariantCulture);
+        string sha256 = staged.GetProperty("Package").GetProperty("Sha256").GetString()!;
+        int entryCount = staged.GetProperty("Entries").GetArrayLength();
+
+        // Simulate a concurrent promotion committing the exact same deterministic CodeSystemVersionId
+        // between GetCodeSystemVersionAsync (returns null) and FindCodeSystemVersionAsync (returns the row).
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(CodeSystemId.FromGuid(codeSystemId), systemUri, systemName, publisher, LicenseClass.Open),
+            new CodeSystemVersionView(
+                CodeSystemVersionId.FromGuid(versionId),
+                CodeSystemId.FromGuid(codeSystemId),
+                systemUri,
+                versionLabel,
+                releasedOn,
+                LicenseClass.Open,
+                sha256,
+                entryCount),
+            []);
+        registry.ReturnNullOnGetCodeSystemVersion = true;
+
+        BlueprintPromotionResult result = await promotion.PromoteBuildAsync(
+            caller,
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote racing with concurrent peer"),
+            "designer-term-1",
+            "sig-race-1",
+            ct);
+
+        result.AlreadyPromoted.Should().BeFalse();
+        commands.SentCommands.OfType<ImportCodeSystemVersion>().Should().BeEmpty(
+            "the concurrently registered matching version should be reused without issuing a duplicate import");
+        commands.SentCommands.OfType<ImportProtocolDraft>().Should().ContainSingle();
+    }
+
     private sealed class RecordingKernelCommandSender : IKernelCommandSender
     {
         public List<object> SentCommands { get; } = [];
@@ -1669,6 +1734,8 @@ public sealed class BlueprintTerminologyStagingTests
         private readonly List<(TenantId Tenant, CodeSystemView System)> _systems = [];
         private readonly List<(TenantId Tenant, CodeSystemVersionView Version, IReadOnlyList<CodeSystemEntryView> Entries)> _versions = [];
 
+        public bool ReturnNullOnGetCodeSystemVersion { get; set; }
+
         public void SeedVersion(
             TenantId tenant,
             CodeSystemView system,
@@ -1699,6 +1766,11 @@ public sealed class BlueprintTerminologyStagingTests
 
         public Task<CodeSystemVersionView?> GetCodeSystemVersionAsync(TenantId tenant, CodeSystemVersionId versionId, CancellationToken cancellationToken = default)
         {
+            if (ReturnNullOnGetCodeSystemVersion)
+            {
+                return Task.FromResult<CodeSystemVersionView?>(null);
+            }
+
             CodeSystemVersionView? match = _versions
                 .Where(v => v.Tenant == tenant && v.Version.Id == versionId)
                 .Select(static v => v.Version)

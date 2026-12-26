@@ -351,36 +351,42 @@ internal static class BlueprintPromotionTerminologyRegistrar
         IConceptRegistry conceptRegistry,
         CancellationToken cancellationToken)
     {
-        CodeSystemVersionView? existingById = await conceptRegistry
+        CodeSystemVersionView? existing = await conceptRegistry
             .GetCodeSystemVersionAsync(tenant, versionId, cancellationToken)
             .ConfigureAwait(false);
-        if (existingById is not null)
+        if (existing is null)
         {
-            if (BlueprintTerminologyResolutionSession.MatchesPinnedVersion(
-                existingById,
-                staged.SystemUri,
-                staged.VersionLabel,
-                licence,
-                staged.Package.Sha256,
-                staged.Entries.Count))
+            CodeSystemVersionView? existingByKey = await conceptRegistry
+                .FindCodeSystemVersionAsync(tenant, staged.SystemUri, staged.VersionLabel, cancellationToken)
+                .ConfigureAwait(false);
+            if (existingByKey is null)
             {
-                return true;
+                return false;
             }
 
-            throw CreateConflict(
-                $"Existing registered code-system version '{versionId}' conflicts with staged terminology '{staged.SystemUri}' version '{staged.VersionLabel}' (expected SHA-256 '{staged.Package.Sha256}', found '{existingById.PackageSha256}').");
+            if (existingByKey.Id != versionId)
+            {
+                throw CreateConflict(
+                    $"Code-system '{staged.SystemUri}' version '{staged.VersionLabel}' is already registered under different id '{existingByKey.Id}' (expected '{versionId}').");
+            }
+
+            // Concurrent promotion registered the same deterministic versionId between the ID and key lookups.
+            existing = existingByKey;
         }
 
-        CodeSystemVersionView? existingByKey = await conceptRegistry
-            .FindCodeSystemVersionAsync(tenant, staged.SystemUri, staged.VersionLabel, cancellationToken)
-            .ConfigureAwait(false);
-        if (existingByKey is not null)
+        if (BlueprintTerminologyResolutionSession.MatchesPinnedVersion(
+            existing,
+            staged.SystemUri,
+            staged.VersionLabel,
+            licence,
+            staged.Package.Sha256,
+            staged.Entries.Count))
         {
-            throw CreateConflict(
-                $"Code-system '{staged.SystemUri}' version '{staged.VersionLabel}' is already registered under different id '{existingByKey.Id}' (expected '{versionId}').");
+            return true;
         }
 
-        return false;
+        throw CreateConflict(
+            $"Existing registered code-system version '{versionId}' conflicts with staged terminology '{staged.SystemUri}' version '{staged.VersionLabel}' (expected SHA-256 '{staged.Package.Sha256}', found '{existing.PackageSha256}').");
     }
 
     private static LicenseClass ParseLicence(string? value)
