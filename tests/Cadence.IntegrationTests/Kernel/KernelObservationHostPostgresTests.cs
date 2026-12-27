@@ -19,6 +19,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
@@ -547,6 +548,58 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
             ct);
         corrected.Value.Should().Be(new MissingValue(NullFlavor.NotDone, "Subject declined repeat cuff"));
         corrected.Version.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Over HTTP, a value of another type than the governing protocol declares for its concept is 422 on recording and on
+    /// correction, and a value of the right type is recorded however far out of range it is (spec §10.2, WORK-FEAT-753).
+    /// </summary>
+    [Fact(DisplayName = "HostObservation_OfAnotherTypeThanTheProtocolDeclares_IsRefusedWith422")]
+    public async Task HostObservationOfAnotherTypeThanTheProtocolDeclaresIsRefusedWith422()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (code, tenant, enrollment) = await SeedAsync(grant: true, ct);
+        StudyId study;
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            study = await db.Enrollments.AsNoTracking().Where(e => e.Id == enrollment).Select(e => e.StudyId).SingleAsync(ct);
+        }
+
+        var version = await new KernelCollectionScenario(fixture).EffectiveVersionAsync(tenant, study, ct);
+        ConceptRef diastolic;
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            var content = (await db.ProtocolVersions.AsNoTracking().SingleAsync(v => v.Id == version, ct)).Content;
+            diastolic = ProtocolDesignDocument.Read(content).Design!.CollectionSpecs
+                .SelectMany(s => s.Items)
+                .Single(i => i.Id == KernelCollectionScenario.Diastolic)
+                .Concept;
+        }
+
+        using var crc = Client(code, Crc);
+        var observedAt = Tick();
+        object Entry(object value) => new
+        {
+            enrollment_ref = NodeRef.For(enrollment).ToString(),
+            concept = diastolic.ToString(),
+            value,
+            observed_at = observedAt,
+        };
+
+        (await ProblemAsync(crc, "observations", "Initial entry", Entry(new { type = "text", value = "80" }), ct))
+            .Should().Be(((HttpStatusCode)422, ObservationErrors.ValueInvalid.Code));
+
+        var recorded = await SendAsync<KernelObservationStateResponse>(
+            crc, HttpMethod.Post, "observations", "Initial entry", Entry(Systolic(900)), HttpStatusCode.Created, ct);
+        recorded.Value.Should().Be(Mmhg(900));
+
+        (await ProblemAsync(crc, $"observations/{NodeRef.Parse(recorded.Ref).Unversioned()}/corrections", CorrectionReason, new
+        {
+            enrollment_ref = NodeRef.For(enrollment).ToString(),
+            value = new { type = "text", value = "80" },
+            expected_version = 1,
+        }, ct)).Should().Be(((HttpStatusCode)422, ObservationErrors.ValueInvalid.Code));
     }
 
     private static object Correction(EnrollmentId enrollment, decimal systolic, long expectedVersion) =>
