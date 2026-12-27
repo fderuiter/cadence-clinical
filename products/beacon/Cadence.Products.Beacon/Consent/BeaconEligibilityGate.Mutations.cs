@@ -29,17 +29,17 @@ internal sealed partial class BeaconEligibilityGate
         DateTimeOffset now,
         CancellationToken ct)
     {
-        BeaconParticipantEligibility? anchor = await AcquireParticipantLockAsync(tenantKey, studyKey, participantKey, ct)
-            .ConfigureAwait(false);
+        (BeaconParticipantIdentity identity, IReadOnlyList<BeaconParticipantEligibility> anchors) =
+            await AcquireParticipantLockAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false);
 
-        if (anchor is null)
+        if (anchors.Count == 0)
         {
             _db.ParticipantEligibilities.Add(new BeaconParticipantEligibility
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = tenantKey,
                 StudyKey = studyKey,
-                ParticipantKey = participantKey,
+                ParticipantKey = identity.CanonicalKey,
                 IsWithdrawn = true,
                 WithdrawnAtUtc = now,
                 WithdrawalReason = reason,
@@ -50,7 +50,8 @@ internal sealed partial class BeaconEligibilityGate
                 VersionIndex = 1,
             });
         }
-        else
+
+        foreach (BeaconParticipantEligibility anchor in anchors)
         {
             anchor.IsWithdrawn = true;
             anchor.WithdrawnAtUtc ??= now;
@@ -59,8 +60,7 @@ internal sealed partial class BeaconEligibilityGate
             anchor.VersionIndex++;
         }
 
-        await MarkActiveConsentRecordsWithdrawnAsync(tenantKey, studyKey, participantKey, now, reason, ct)
-            .ConfigureAwait(false);
+        await MarkActiveConsentRecordsWithdrawnAsync(identity, now, reason, ct).ConfigureAwait(false);
 
         ClinicalSubject? subject = await FindLinkedSubjectAsync(tenantKey, studyKey, participantKey, asNoTracking: false, ct)
             .ConfigureAwait(false);
@@ -85,17 +85,17 @@ internal sealed partial class BeaconEligibilityGate
         DateTimeOffset now,
         CancellationToken ct)
     {
-        BeaconParticipantEligibility? anchor = await AcquireParticipantLockAsync(tenantKey, studyKey, participantKey, ct)
-            .ConfigureAwait(false);
+        (BeaconParticipantIdentity identity, IReadOnlyList<BeaconParticipantEligibility> anchors) =
+            await AcquireParticipantLockAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false);
 
-        if (anchor is null)
+        if (anchors.Count == 0)
         {
             _db.ParticipantEligibilities.Add(new BeaconParticipantEligibility
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = tenantKey,
                 StudyKey = studyKey,
-                ParticipantKey = participantKey,
+                ParticipantKey = identity.CanonicalKey,
                 IsWithdrawn = false,
                 IsEligible = false,
                 RevokedAtUtc = now,
@@ -106,7 +106,8 @@ internal sealed partial class BeaconEligibilityGate
                 VersionIndex = 1,
             });
         }
-        else
+
+        foreach (BeaconParticipantEligibility anchor in anchors)
         {
             anchor.IsEligible = false;
             anchor.RevokedAtUtc ??= now;
@@ -146,138 +147,6 @@ internal sealed partial class BeaconEligibilityGate
         {
             await RevokeEligibilityAsync(subject.TenantId, studyKey, participantKey, actorId, reason, now, ct)
                 .ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Synchronizes staff <c>ReconsentAmendmentAsync</c> mutations into <c>beacon.beacon_reconsent_requirements</c>
-    /// inside the caller's GxP write transaction.
-    /// </summary>
-    public async Task SynchronizeSubjectReconsentAsync(
-        ClinicalSubject subject,
-        string protocolVersionTag,
-        bool requiresReconsent,
-        string actorId,
-        string reason,
-        DateTimeOffset now,
-        CancellationToken ct)
-    {
-        ClinicalParticipantId participantKey = subject.Id.AsParticipantId();
-        ClinicalStudyId studyKey = BeaconSubjectService.ToKernelStudyId(subject.StudyCode.Value);
-        string requiredRevision = protocolVersionTag.Trim();
-
-        await AcquireParticipantLockAsync(subject.TenantId, studyKey, participantKey, ct).ConfigureAwait(false);
-
-        List<BeaconReconsentRequirement> existing = await _db.ReconsentRequirements
-            .Where(r => r.TenantId == subject.TenantId
-                && r.StudyKey == studyKey
-                && r.ParticipantKey == participantKey)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        if (requiresReconsent)
-        {
-            BeaconReconsentRequirement? match = existing.FirstOrDefault(r =>
-                string.Equals(r.RequiredRevision, requiredRevision, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-            {
-                match.IsSatisfied = false;
-                match.SatisfiedAtUtc = null;
-                match.ReasonForChange = reason;
-                match.VersionIndex++;
-            }
-            else
-            {
-                _db.ReconsentRequirements.Add(new BeaconReconsentRequirement
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = subject.TenantId,
-                    StudyKey = studyKey,
-                    ParticipantKey = participantKey,
-                    TemplateCode = AmendmentTemplateCode,
-                    RequiredRevision = requiredRevision,
-                    IsSatisfied = false,
-                    RequestedAtUtc = now,
-                    CreatedAt = now.UtcDateTime,
-                    CreatedBy = actorId,
-                    ReasonForChange = reason,
-                    VersionIndex = 1,
-                });
-            }
-
-            return;
-        }
-
-        foreach (BeaconReconsentRequirement req in existing.Where(static r => !r.IsSatisfied))
-        {
-            req.IsSatisfied = true;
-            req.SatisfiedAtUtc = now;
-            req.ReasonForChange = reason;
-            req.VersionIndex++;
-        }
-    }
-
-    /// <summary>
-    /// Marks matching unsatisfied <see cref="BeaconReconsentRequirement"/> rows as satisfied and clears
-    /// pending <see cref="SubjectConsent.RequiresReconsent"/> flags when a participant signs a consent revision.
-    /// </summary>
-    public async Task SatisfyReconsentAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalParticipantId participantKey,
-        string templateCode,
-        string consentRevision,
-        DateTimeOffset signedAtUtc,
-        string reason,
-        CancellationToken ct)
-    {
-        List<BeaconReconsentRequirement> pending = await _db.ReconsentRequirements
-            .Where(r => r.TenantId == tenantKey
-                && r.StudyKey == studyKey
-                && r.ParticipantKey == participantKey
-                && !r.IsSatisfied)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        foreach (BeaconReconsentRequirement req in pending)
-        {
-            bool templateMatches = string.Equals(req.TemplateCode, templateCode, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(req.TemplateCode, AmendmentTemplateCode, StringComparison.OrdinalIgnoreCase);
-            if (templateMatches && string.Equals(req.RequiredRevision, consentRevision, StringComparison.OrdinalIgnoreCase))
-            {
-                req.IsSatisfied = true;
-                req.SatisfiedAtUtc = signedAtUtc;
-                req.ReasonForChange = reason;
-                req.VersionIndex++;
-            }
-        }
-
-        if (pending.All(static r => r.IsSatisfied))
-        {
-            ClinicalSubject? subject = await FindLinkedSubjectAsync(tenantKey, studyKey, participantKey, asNoTracking: false, ct)
-                .ConfigureAwait(false);
-            if (subject is not null)
-            {
-                if (_db.Database.IsRelational())
-                {
-                    List<SubjectConsent> consents = await _db.SubjectConsents
-                        .Where(c => c.TenantId == tenantKey && c.SubjectCode == subject.SubjectCode && c.RequiresReconsent)
-                        .ToListAsync(ct)
-                        .ConfigureAwait(false);
-                    foreach (SubjectConsent sc in consents.Where(c =>
-                        BeaconSubjectService.ToKernelStudyId(c.ProtocolVersion.StudyCode.Value) == studyKey))
-                    {
-                        sc.ClearReconsentRequirement();
-                        sc.ReasonForChange = reason;
-                    }
-                }
-
-                if (subject.Status == SubjectState.ReconsentRequired
-                    && subject.TransitionTo(SubjectState.Enrolled).IsSuccess)
-                {
-                    subject.ReasonForChange = reason;
-                }
-            }
         }
     }
 }

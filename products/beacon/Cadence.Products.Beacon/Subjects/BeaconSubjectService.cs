@@ -145,7 +145,7 @@ public sealed partial class BeaconSubjectService(
                 await db.SubjectConsents.AddAsync(consent, token).ConfigureAwait(false);
             }
 
-            await RecordAuditAsync(caller, "SUBJECT_CREATED", nameof(ClinicalSubject), subject.Id.ToString(), effectiveReason, new
+            await StageAuditAsync(caller, "SUBJECT_CREATED", nameof(ClinicalSubject), subject.Id.ToString(), effectiveReason, new
             {
                 subject_id = subjectCode.Value,
                 study_id = studyCode.Value,
@@ -177,6 +177,9 @@ public sealed partial class BeaconSubjectService(
             {
                 return SubjectErrors.NotFound(subjectIdOrCode);
             }
+
+            var gate = new BeaconEligibilityGate(db);
+            await gate.LockSubjectAsync(subject, token).ConfigureAwait(false);
 
             if (writeLock is not null
                 && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
@@ -231,9 +234,20 @@ public sealed partial class BeaconSubjectService(
                 await db.SubjectConsents.AddAsync(saved, token).ConfigureAwait(false);
             }
 
-            if (!request.RequiresReconsent && (request.IcfSigned || request.IsPaperOverride))
+            if (existing is null)
             {
-                await ClearOtherReconsentRequirementsAsync(caller.TenantId, subject.SubjectCode, pvStudy, versionIndex, reason, token)
+                subjectConsents.Add(saved);
+            }
+
+            // A consent recorded against another study's protocol says nothing about this subject's study.
+            if (pvStudy == subject.StudyCode && request.RequiresReconsent)
+            {
+                await gate.RequireAmendmentReconsentAsync(subject, versionTag, caller.ActorId, reason, now, token).ConfigureAwait(false);
+            }
+            else if (pvStudy == subject.StudyCode && (request.IcfSigned || request.IsPaperOverride))
+            {
+                await gate
+                    .SatisfyRecordedSignatureAsync(subject, saved.ProtocolVersion, saved.IcfSignedDate, subjectConsents, reason, now, token)
                     .ConfigureAwait(false);
             }
 
@@ -244,7 +258,7 @@ public sealed partial class BeaconSubjectService(
                 ? null
                 : signatureTokenId.Trim();
 
-            await RecordAuditAsync(caller, "SUBJECT_CONSENT_RECORDED", nameof(SubjectConsent), saved.Id.ToString(), reason, new
+            await StageAuditAsync(caller, "SUBJECT_CONSENT_RECORDED", nameof(SubjectConsent), saved.Id.ToString(), reason, new
             {
                 subject_id = subject.SubjectCode.Value,
                 version_tag = versionTag,
@@ -311,7 +325,7 @@ public sealed partial class BeaconSubjectService(
             }
 
             subject.ReasonForChange = reason;
-            await RecordAuditAsync(caller, "SUBJECT_SITE_ASSIGNED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
+            await StageAuditAsync(caller, "SUBJECT_SITE_ASSIGNED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 old_site_id = previousSite,
                 site_id = targetSite.Value,
@@ -344,6 +358,9 @@ public sealed partial class BeaconSubjectService(
             {
                 return DomainError.Validation("STUDY_MISMATCH", $"Subject '{subject.SubjectCode.Value}' does not belong to study '{studyCode.Value}'.");
             }
+
+            var gate = new BeaconEligibilityGate(db);
+            await gate.LockSubjectAsync(subject, token).ConfigureAwait(false);
 
             if (writeLock is not null
                 && !await writeLock.IsWritableAsync(studyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
@@ -380,22 +397,23 @@ public sealed partial class BeaconSubjectService(
                 await db.SubjectConsents.AddAsync(saved, token).ConfigureAwait(false);
             }
 
-            if (request.IcfSigned)
+            if (existing is null)
             {
-                await ClearOtherReconsentRequirementsAsync(caller.TenantId, subject.SubjectCode, studyCode, request.VersionIndex, reason, token)
-                    .ConfigureAwait(false);
-                if (subject.Status == SubjectState.ReconsentRequired)
-                {
-                    subject.TransitionTo(SubjectState.Enrolled);
-                    subject.ReasonForChange = reason;
-                }
+                subjectConsents.Add(saved);
             }
 
-            await new BeaconEligibilityGate(db)
-                .SynchronizeSubjectReconsentAsync(subject, pvRef.VersionTag, requiresReconsent: !request.IcfSigned, caller.ActorId, reason, now, token)
-                .ConfigureAwait(false);
+            if (!request.IcfSigned)
+            {
+                await gate.RequireAmendmentReconsentAsync(subject, pvRef.VersionTag, caller.ActorId, reason, now, token).ConfigureAwait(false);
+            }
+            else if (await gate.SatisfyRecordedSignatureAsync(subject, pvRef, now, subjectConsents, reason, now, token).ConfigureAwait(false)
+                && subject.Status == SubjectState.ReconsentRequired)
+            {
+                subject.TransitionTo(SubjectState.Enrolled);
+                subject.ReasonForChange = reason;
+            }
 
-            await RecordAuditAsync(caller, "AMENDMENT_RECONSENT", nameof(SubjectConsent), saved.Id.ToString(), reason, new
+            await StageAuditAsync(caller, "AMENDMENT_RECONSENT", nameof(SubjectConsent), saved.Id.ToString(), reason, new
             {
                 subject_id = subject.SubjectCode.Value,
                 study_id = studyCode.Value,

@@ -324,7 +324,7 @@ public sealed class UsdmFormFieldMappingExpectationsTests
             .EnumerateArray()
             .ToDictionary(b => b.GetProperty("id").GetString()!, StringComparer.Ordinal);
 
-        // Gap 1 (Silently omitted): Activity_2 definedProcedures (Procedure_1 PR1, Procedure_2 PR2).
+        // Gap 1 (Reported, CAD-3357): Activity_2 definedProcedures (Procedure_1 PR1, Procedure_2 PR2).
         var activity2 = studyDesign.GetProperty("activities")
             .EnumerateArray()
             .Single(a => a.GetProperty("id").GetString() == "Activity_2");
@@ -333,9 +333,8 @@ public sealed class UsdmFormFieldMappingExpectationsTests
             .Select(p => p.GetProperty("id").GetString())
             .Should().Equal("Procedure_1", "Procedure_2");
         design.CollectionSpecs.Single(s => s.Id == "Activity_2").Items.Should().BeEmpty();
-        result.Notes.Should().NotContain(
-            n => n.Source == "Activity_2" || n.Source == "Procedure_1" || n.Source == "Procedure_2",
-            "known gap: Activity_2 definedProcedures are silently omitted with no ImportNote");
+        result.Notes.Should().ContainSingle(n => n.Source == "Activity_2").Which.Message.Should().Be(
+            "definedProcedures (2: Stress procedure, 6MWT) are not carried by the protocol design; only Biomedical Concepts become items.");
 
         // Gap 2 (Reported via qualifier note): Age Unit (C50400) on BC_1 has no responseCodes -> Unit is null.
         var ageUnitProp = bcsById["BiomedicalConcept_1"].GetProperty("properties")

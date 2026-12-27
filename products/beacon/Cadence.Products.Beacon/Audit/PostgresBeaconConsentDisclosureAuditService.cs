@@ -25,7 +25,7 @@ namespace Cadence.Products.Beacon.Audit;
 public sealed class PostgresBeaconConsentDisclosureAuditService(
     IServiceScopeFactory scopeFactory,
     IGxPMerkleAuditService<BeaconDbContext> merkleAudit,
-    IGxPClock clock) : IConsentDisclosureAuditService
+    IGxPClock clock) : IStagedConsentDisclosureAuditService
 {
     /// <summary>Canonical Merkle audit entity name for consent disclosure decisions.</summary>
     public const string AuditEntityName = "ConsentDisclosureDecision";
@@ -55,6 +55,21 @@ public sealed class PostgresBeaconConsentDisclosureAuditService(
         ConsentDisclosureEvaluationRequest request,
         CancellationToken cancellationToken = default)
     {
+        await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+        BeaconDbContext db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+
+        return await db.ExecuteGxPProductWriteAsync(
+            ct => StageDecisionAsync(db, request, ct),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<ConsentDisclosureAuditRecord> StageDecisionAsync(
+        BeaconDbContext db,
+        ConsentDisclosureEvaluationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(request);
         ValidateRequest(request);
 
@@ -110,72 +125,64 @@ public sealed class PostgresBeaconConsentDisclosureAuditService(
             ? JsonSerializer.Serialize(normalizedCategories, SerializerOptions)
             : null;
 
-        await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
-        BeaconDbContext db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
-
-        return await db.ExecuteGxPProductWriteAsync(
-            async ct =>
-            {
-                GxPAuditChainEntry chainEntry = await _merkleAudit.StageAppendAsync(
-                    db,
-                    new GxPAuditEntryInput(
-                        TenantId: request.TenantId,
-                        ActorId: actorId,
-                        Action: action,
-                        EntityName: AuditEntityName,
-                        EntityKey: $"{request.StudyKey:D}:{request.ParticipantKey:D}:{decisionId:D}",
-                        ReasonForChange: reason,
-                        PayloadJson: payloadJson,
-                        OccurredAtUtc: evaluatedAtUtc),
-                    ct).ConfigureAwait(false);
-
-                var entity = new BeaconConsentDisclosureAuditRecord
-                {
-                    Id = decisionId,
-                    TenantId = request.TenantId,
-                    StudyKey = request.StudyKey,
-                    SiteKey = request.SiteKey,
-                    ParticipantKey = request.ParticipantKey,
-                    AuditEntryId = chainEntry.EntryId,
-                    ActorId = actorId,
-                    DelegatedClientId = delegatedClientId,
-                    RecipientId = recipientId,
-                    Outcome = request.Outcome.ToString(),
-                    PolicyId = normalizedPolicy.PolicyId,
-                    PolicyVersion = normalizedPolicy.PolicyVersion,
-                    PurposeOfUse = normalizedPolicy.PurposeOfUse,
-                    ConsentDirectiveId = normalizedPolicy.ConsentDirectiveId,
-                    DataCategoriesJson = categoriesJson,
-                    DenialCode = normalizedPolicy.DenialCode,
-                    ReasonForChange = reason,
-                    EvaluatedAtUtc = chainEntry.OccurredAtUtc,
-                    PredecessorHash = chainEntry.PredecessorHash,
-                    BlockHash = chainEntry.BlockHash,
-                    CreatedAt = chainEntry.OccurredAtUtc.UtcDateTime,
-                    CreatedBy = actorId,
-                    VersionIndex = 1,
-                };
-
-                db.ConsentDisclosureAuditRecords.Add(entity);
-
-                return new ConsentDisclosureAuditRecord(
-                    DecisionId: entity.Id,
-                    AuditEntryId: entity.AuditEntryId,
-                    TenantId: entity.TenantId,
-                    StudyKey: entity.StudyKey,
-                    SiteKey: entity.SiteKey,
-                    ParticipantKey: entity.ParticipantKey,
-                    ActorId: entity.ActorId,
-                    DelegatedClientId: entity.DelegatedClientId,
-                    RecipientId: entity.RecipientId,
-                    Outcome: request.Outcome,
-                    PolicyContext: normalizedPolicy,
-                    ReasonForChange: entity.ReasonForChange,
-                    EvaluatedAtUtc: entity.EvaluatedAtUtc,
-                    PredecessorHash: entity.PredecessorHash,
-                    BlockHash: entity.BlockHash);
-            },
+        GxPAuditChainEntry chainEntry = await _merkleAudit.StageAppendAsync(
+            db,
+            new GxPAuditEntryInput(
+                TenantId: request.TenantId,
+                ActorId: actorId,
+                Action: action,
+                EntityName: AuditEntityName,
+                EntityKey: $"{request.StudyKey:D}:{request.ParticipantKey:D}:{decisionId:D}",
+                ReasonForChange: reason,
+                PayloadJson: payloadJson,
+                OccurredAtUtc: evaluatedAtUtc),
             cancellationToken).ConfigureAwait(false);
+
+        var entity = new BeaconConsentDisclosureAuditRecord
+        {
+            Id = decisionId,
+            TenantId = request.TenantId,
+            StudyKey = request.StudyKey,
+            SiteKey = request.SiteKey,
+            ParticipantKey = request.ParticipantKey,
+            AuditEntryId = chainEntry.EntryId,
+            ActorId = actorId,
+            DelegatedClientId = delegatedClientId,
+            RecipientId = recipientId,
+            Outcome = request.Outcome.ToString(),
+            PolicyId = normalizedPolicy.PolicyId,
+            PolicyVersion = normalizedPolicy.PolicyVersion,
+            PurposeOfUse = normalizedPolicy.PurposeOfUse,
+            ConsentDirectiveId = normalizedPolicy.ConsentDirectiveId,
+            DataCategoriesJson = categoriesJson,
+            DenialCode = normalizedPolicy.DenialCode,
+            ReasonForChange = reason,
+            EvaluatedAtUtc = chainEntry.OccurredAtUtc,
+            PredecessorHash = chainEntry.PredecessorHash,
+            BlockHash = chainEntry.BlockHash,
+            CreatedAt = chainEntry.OccurredAtUtc.UtcDateTime,
+            CreatedBy = actorId,
+            VersionIndex = 1,
+        };
+
+        db.ConsentDisclosureAuditRecords.Add(entity);
+
+        return new ConsentDisclosureAuditRecord(
+            DecisionId: entity.Id,
+            AuditEntryId: entity.AuditEntryId,
+            TenantId: entity.TenantId,
+            StudyKey: entity.StudyKey,
+            SiteKey: entity.SiteKey,
+            ParticipantKey: entity.ParticipantKey,
+            ActorId: entity.ActorId,
+            DelegatedClientId: entity.DelegatedClientId,
+            RecipientId: entity.RecipientId,
+            Outcome: request.Outcome,
+            PolicyContext: normalizedPolicy,
+            ReasonForChange: entity.ReasonForChange,
+            EvaluatedAtUtc: entity.EvaluatedAtUtc,
+            PredecessorHash: entity.PredecessorHash,
+            BlockHash: entity.BlockHash);
     }
 
     /// <summary>Asynchronously queries consent disclosure audit records visible to the caller's tenant and scope.</summary>

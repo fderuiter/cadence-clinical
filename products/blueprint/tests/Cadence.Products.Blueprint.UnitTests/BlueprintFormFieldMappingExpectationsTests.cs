@@ -245,7 +245,7 @@ public sealed class BlueprintFormFieldMappingExpectationsTests
             itemDefsByOid[expected.OdmOid].Attribute("DataType")!.Value.Should().Be(expected.CompiledType);
         }
 
-        // 3. Persisted ImportNotes verify pinned CDISC CT mapping, reported gaps, and silently omitted gaps.
+        // 3. Persisted ImportNotes verify pinned CDISC CT mapping and reported gaps.
         compiled.ImportNotes.Should().NotBeNull();
         compiled.ImportNotes!.Should().Contain(
         [
@@ -259,7 +259,8 @@ public sealed class BlueprintFormFieldMappingExpectationsTests
             "conditions: conditions and conditional collection rules are not carried by the protocol design.",
         ]);
 
-        compiled.ImportNotes!.Should().NotContain(n => n.StartsWith("Activity_2:", StringComparison.Ordinal));
+        compiled.ImportNotes!.Should().ContainSingle(n => n.StartsWith("Activity_2:", StringComparison.Ordinal))
+            .Which.Should().Be("Activity_2: definedProcedures (2: Stress procedure, 6MWT) are not carried by the protocol design; only Biomedical Concepts become items.");
         xformsDoc.Descendants(xf + "select1").Should().BeEmpty();
         odmDoc.Descendants(odm + "CodeList").Should().BeEmpty();
     }

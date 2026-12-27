@@ -81,16 +81,19 @@ public sealed class BeaconOfflineReplayService(
                 "A stable idempotency key is required for offline submission replay.");
         }
 
-        (OfflineSubmissionResult result, GxPAuditEntryInput? auditInput) = await _db.ExecuteGxPProductWriteAsync(
-            ct => ProcessSubmissionInTransactionAsync(caller, tenantKey, studyKey, envelope, now, ct),
+        return await _db.ExecuteGxPProductWriteAsync(
+            async ct =>
+            {
+                (OfflineSubmissionResult result, GxPAuditEntryInput? auditInput) =
+                    await ProcessSubmissionInTransactionAsync(caller, tenantKey, studyKey, envelope, now, ct).ConfigureAwait(false);
+                if (auditInput is not null)
+                {
+                    await _auditService.StageAppendAsync(_db, auditInput, ct).ConfigureAwait(false);
+                }
+
+                return result;
+            },
             cancellationToken).ConfigureAwait(false);
-
-        if (auditInput is not null)
-        {
-            await _auditService.AppendAsync(auditInput, cancellationToken).ConfigureAwait(false);
-        }
-
-        return result;
     }
 
     private async Task<(OfflineSubmissionResult Result, GxPAuditEntryInput? AuditInput)> ProcessSubmissionInTransactionAsync(
@@ -131,6 +134,7 @@ public sealed class BeaconOfflineReplayService(
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 r => r.TenantId == tenantKey
+                    && r.StudyKey == studyKey
                     && r.ParticipantKey == envelope.ParticipantKey
                     && r.IdempotencyKey == idempotencyKey,
                 ct)
