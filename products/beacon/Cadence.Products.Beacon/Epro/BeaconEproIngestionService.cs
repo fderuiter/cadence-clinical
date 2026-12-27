@@ -85,7 +85,7 @@ public sealed class BeaconEproIngestionService(
 
         List<string> validationErrors = CollectValidationErrors(answersJson, request.ValidationErrors);
 
-        BeaconEproIngestionResult result = await db.ExecuteGxPProductWriteAsync(async ct =>
+        return await db.ExecuteGxPProductWriteAsync(async ct =>
         {
             ParticipantEligibilityStatus status = await _gate
                 .EvaluateEligibilityAsync(tenantKey, studyKey, request.ParticipantKey, acquireLock: true, ct)
@@ -94,6 +94,15 @@ public sealed class BeaconEproIngestionService(
             BeaconGateDenial? denial = BeaconEligibilityGate.EvaluateEproGate(status, revision);
             if (denial is not null)
             {
+                await StageAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission),
+                    idempotencyKey, $"ePRO submission denied: {denial.Code}",
+                    new
+                    {
+                        diary_id = diaryId,
+                        code = denial.Code,
+                        verified_sig_token_id = normalizedSigTokenId,
+                        signer_display_name = signerDisplayName,
+                    }, now, ct).ConfigureAwait(false);
                 return Denied(diaryId, idempotencyKey, now, denial.StatusCode, denial.Code, denial.Detail);
             }
 
@@ -121,7 +130,7 @@ public sealed class BeaconEproIngestionService(
                     VersionIndex = 1,
                 };
                 db.EproQuarantinedSubmissions.Add(quarantined);
-                await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_QUARANTINED", nameof(BeaconEproQuarantinedSubmission),
+                await StageAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_QUARANTINED", nameof(BeaconEproQuarantinedSubmission),
                     quarantined.Id.ToString("D"), quarantined.ReasonForChange,
                     new
                     {
@@ -140,6 +149,7 @@ public sealed class BeaconEproIngestionService(
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
                     e => e.TenantId == tenantKey
+                        && e.StudyKey == studyKey
                         && e.ParticipantKey == request.ParticipantKey
                         && e.IdempotencyKey == idempotencyKey,
                     ct)
@@ -198,7 +208,7 @@ public sealed class BeaconEproIngestionService(
             };
             db.EproSubmissions.Add(submission);
 
-            await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_ACCEPTED", nameof(BeaconEproSubmission),
+            await StageAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_ACCEPTED", nameof(BeaconEproSubmission),
                 submission.Id.ToString("D"), submission.ReasonForChange,
                 new
                 {
@@ -212,21 +222,6 @@ public sealed class BeaconEproIngestionService(
             return new BeaconEproIngestionResult(true, false, "ACCEPTED", submission.Id,
                 diaryId, idempotencyKey, now, 201, null, null);
         }, cancellationToken).ConfigureAwait(false);
-
-        if (string.Equals(result.Outcome, "DENIED", StringComparison.Ordinal))
-        {
-            await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
-                $"ePRO submission denied: {result.DenialCode}",
-                new
-                {
-                    diary_id = diaryId,
-                    code = result.DenialCode,
-                    verified_sig_token_id = normalizedSigTokenId,
-                    signer_display_name = signerDisplayName,
-                }, now, cancellationToken).ConfigureAwait(false);
-        }
-
-        return result;
     }
 
     public async Task<IReadOnlyList<BeaconEproSubmissionSummary>> ListSubmissionsAsync(
@@ -333,7 +328,7 @@ public sealed class BeaconEproIngestionService(
         };
         db.EproDefeatedSubmissions.Add(defeated);
 
-        await RecordAuditAsync(tenantKey, actorId, "EPRO_SUBMISSION_DEFEATED", nameof(BeaconEproDefeatedSubmission),
+        await StageAuditAsync(tenantKey, actorId, "EPRO_SUBMISSION_DEFEATED", nameof(BeaconEproDefeatedSubmission),
             defeated.Id.ToString("D"), reason,
             new
             {
@@ -398,7 +393,8 @@ public sealed class BeaconEproIngestionService(
         string detail) =>
         new(false, false, "DENIED", null, diaryId, idempotencyKey, now, statusCode, code, detail);
 
-    private Task RecordAuditAsync(
+    /// <summary>Stages the audit entry in the submission's own transaction, so neither exists without the other.</summary>
+    private Task StageAuditAsync(
         ClinicalTenantId tenantKey,
         string actorId,
         string action,
@@ -408,7 +404,7 @@ public sealed class BeaconEproIngestionService(
         object payload,
         DateTimeOffset now,
         CancellationToken cancellationToken) =>
-        auditService.AppendAsync(new GxPAuditEntryInput(
+        auditService.StageAppendAsync(db, new GxPAuditEntryInput(
             tenantKey,
             actorId,
             action,

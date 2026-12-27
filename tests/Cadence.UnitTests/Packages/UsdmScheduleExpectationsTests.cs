@@ -25,7 +25,7 @@ namespace Cadence.UnitTests.Packages;
 /// expectations for the unmodified synthetic USDM 4.0.0 fixture <c>tests/fixtures/usdm/cdisc_usdm4_full_1.json</c>
 /// (<c>SCOPE1</c>). Compares the compiled schedule produced by <see cref="UsdmDesignImporter"/>,
 /// <see cref="ExpectedSchedule"/>, and <see cref="ScheduleOfActivities"/> against structured protocol expectations,
-/// and explicitly asserts both reported and silently uncarried schedule constructs.
+/// and asserts that every uncarried schedule construct is reported.
 /// </summary>
 public sealed class UsdmScheduleExpectationsTests
 {
@@ -121,6 +121,11 @@ public sealed class UsdmScheduleExpectationsTests
         new("ScheduledDecisionInstance_1", "decisions and other non-activity instances are not carried."),
         new("conditions", "conditions and conditional collection rules are not carried by the protocol design."),
         new("activities", "USDM does not say why data is collected; items have no purpose until an author adds one (K-PROT-3)."),
+        new("encounters", "transition rules (3: Encounter_1 start and end, Encounter_3 start) are not carried by the protocol design."),
+        new("elements", "transition rules (10: StudyElement_1 start and end, StudyElement_2 start and end, StudyElement_3 start and end, StudyElement_5 start and end, StudyElement_4 start and end) are not carried by the protocol design."),
+        new("Activity_2", "definedProcedures (2: Stress procedure, 6MWT) are not carried by the protocol design; only Biomedical Concepts become items."),
+        new("ScheduleTimeline_1", "entryCondition 'Potential subject identified' is not carried by the protocol design."),
+        new("ScheduleTimeline_1", "timeline exits (1) are not carried by the protocol design."),
     ];
 
     /// <summary>
@@ -251,24 +256,23 @@ public sealed class UsdmScheduleExpectationsTests
     }
 
     /// <summary>
-    /// Explicitly asserts every unsupported schedule/visit/assessment construct in <c>cdisc_usdm4_full_1.json</c>:
-    /// both those reported via <see cref="UsdmImportResult.Notes"/> (sub-day timing/window truncation on <c>Timing_2</c>,
-    /// <c>ScheduledDecisionInstance_1</c> branching, <c>conditions</c>, missing K-PROT-3 collection purpose) and the
-    /// currently unnoted gaps (encounter transition rules, activity <c>definedProcedures</c>, and timeline entry/exit
-    /// metadata) so no limitation is hidden or overclaimed.
+    /// Every unsupported schedule, visit and assessment construct in <c>cdisc_usdm4_full_1.json</c> is reported once via
+    /// <see cref="UsdmImportResult.Notes"/>: sub-day timing and window truncation on <c>Timing_2</c>,
+    /// <c>ScheduledDecisionInstance_1</c> branching, <c>conditions</c>, the missing K-PROT-3 collection purpose,
+    /// encounter and element transition rules, <c>definedProcedures</c>, and the timeline's entry condition and exits
+    /// (CAD-3357).
     /// </summary>
-    [Fact(DisplayName = "CompiledSchedule_ReportsUnsupportedConstructsAndFlagsKnownGaps")]
-    public async Task CompiledScheduleReportsUnsupportedConstructsAndFlagsKnownGaps()
+    [Fact(DisplayName = "CompiledSchedule_ReportsEveryUnsupportedConstruct")]
+    public async Task CompiledScheduleReportsEveryUnsupportedConstruct()
     {
         var rawJson = UsdmSamples.CdiscExampleJson();
         var result = await ImportFixtureAsync(rawJson);
         result.IsSuccess.Should().BeTrue(string.Join("; ", result.Problems));
         var design = result.Design!;
 
-        // 1. Unsupported schedule constructs explicitly reported via UsdmImportNote.
         foreach (var expectedNote in ExpectedReportedScheduleNotes)
         {
-            result.Notes.Should().Contain(expectedNote);
+            result.Notes.Should().ContainSingle(n => n == expectedNote);
         }
 
         // Sub-day timing/window truncation consequence: E2 (PT15M before E3, -4..0h window) collapses to Day 1, 0/0 window.
@@ -279,45 +283,28 @@ public sealed class UsdmScheduleExpectationsTests
         e2.WindowBefore.Should().Be(0, "sub-day PT4H windowLower is dropped");
         e2.WindowAfter.Should().Be(0, "sub-day PT0H windowUpper is 0 days");
 
-        // 2. Documented unnoted gaps verified directly against the unmodified USDM fixture JSON.
+        // The notes name exactly what the unmodified fixture holds.
         using var doc = JsonDocument.Parse(rawJson);
         var studyDesign = doc.RootElement
             .GetProperty("study")
             .GetProperty("versions")[0]
             .GetProperty("studyDesigns")[0];
-
-        // Gap A: Encounter transitionStartRule / transitionEndRule are present on Encounter_1 and Encounter_3 but uncarried and unnoted.
-        var encountersWithTransitionRules = studyDesign.GetProperty("encounters")
+        studyDesign.GetProperty("encounters")
             .EnumerateArray()
             .Where(e =>
                 (e.TryGetProperty("transitionStartRule", out var start) && start.ValueKind == JsonValueKind.Object)
                 || (e.TryGetProperty("transitionEndRule", out var end) && end.ValueKind == JsonValueKind.Object))
             .Select(e => e.GetProperty("id").GetString())
-            .ToList();
-        encountersWithTransitionRules.Should().Equal("Encounter_1", "Encounter_3");
-        result.Notes.Should().NotContain(
-            n => n.Source == "Encounter_1" || n.Source == "Encounter_3",
-            "known gap: encounter transitionStartRule/transitionEndRule are not carried and currently emit no import note");
-
-        // Gap B: Activity_2 definedProcedures (Procedure_1 PR1, Procedure_2 PR2) are not carried as CollectionItems and emit no note.
-        var activity2Procedures = studyDesign.GetProperty("activities")
+            .Should().Equal("Encounter_1", "Encounter_3");
+        studyDesign.GetProperty("activities")
             .EnumerateArray()
             .Single(a => a.GetProperty("id").GetString() == "Activity_2")
             .GetProperty("definedProcedures")
             .EnumerateArray()
             .Select(p => p.GetProperty("id").GetString())
-            .ToList();
-        activity2Procedures.Should().Equal("Procedure_1", "Procedure_2");
+            .Should().Equal("Procedure_1", "Procedure_2");
         design.CollectionSpecs.Single(s => s.Id == "Activity_2").Items.Should().BeEmpty(
-            "known gap: USDM definedProcedures without biomedicalConceptIds do not materialize CollectionItems");
-        result.Notes.Should().NotContain(
-            n => n.Source == "Activity_2",
-            "known gap: uncarried definedProcedures currently emit no import note");
-
-        // Gap C: ScheduleTimeline_1 entryCondition and exits are not carried in ProtocolDesign/ExpectedSchedule.
-        var mainTimeline = studyDesign.GetProperty("scheduleTimelines")[0];
-        mainTimeline.GetProperty("entryCondition").GetString().Should().Be("Potential subject identified");
-        mainTimeline.GetProperty("exits").GetArrayLength().Should().Be(1);
+            "USDM definedProcedures without biomedicalConceptIds do not become CollectionItems");
     }
 
     private static Task<UsdmImportResult> ImportFixtureAsync(string? rawJson = null) =>

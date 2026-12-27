@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
@@ -32,13 +33,20 @@ public sealed record BeaconConsentDisclosureEvaluation(
     Guid? EffectiveSiteKey,
     bool HasSiteConflict);
 
+/// <summary>An evaluated disclosure decision and its durable audit record.</summary>
+/// <param name="Evaluation">Outcome computed from consent state under the participant lock.</param>
+/// <param name="Record">Recorded decision; null when the caller may not act on the participant's site, so nothing was recorded.</param>
+public sealed record BeaconConsentDisclosureDecision(
+    BeaconConsentDisclosureEvaluation Evaluation,
+    ConsentDisclosureAuditRecord? Record);
+
 /// <summary>
 /// Evaluates participant consent disclosure eligibility strictly server-side against live
-/// <see cref="IBeaconConsentService"/> and <see cref="BeaconDbContext"/> records so callers
-/// cannot forge <see cref="ConsentDisclosureOutcome.Permitted"/> outcomes or bypass site scoping.
+/// <see cref="BeaconDbContext"/> records so callers cannot forge <see cref="ConsentDisclosureOutcome.Permitted"/>
+/// outcomes or bypass site scoping.
 /// </summary>
 public sealed class BeaconConsentDisclosureEvaluator(
-    IBeaconConsentService consentService,
+    IConsentDisclosureAuditService auditService,
     BeaconDbContext db)
 {
     /// <summary>Canonical denial code when participant consent has been withdrawn.</summary>
@@ -53,39 +61,85 @@ public sealed class BeaconConsentDisclosureEvaluator(
     /// <summary>Canonical denial code when no active signed consent record exists.</summary>
     public const string NoActiveConsentCode = "BEACON.NO_ACTIVE_CONSENT";
 
-    private readonly IBeaconConsentService _consentService = consentService ?? throw new ArgumentNullException(nameof(consentService));
+    private readonly IConsentDisclosureAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly BeaconDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly BeaconEligibilityGate _eligibilityGate = new(db ?? throw new ArgumentNullException(nameof(db)));
 
     /// <summary>
-    /// Computes the deterministic consent disclosure decision and resolves the participant's
-    /// authoritative site key from live durable Beacon state.
+    /// Evaluates a disclosure and records the decision in one transaction that holds the participant lock. A withdrawal,
+    /// revocation or re-consent requirement therefore commits either before the evaluation, which then denies, or after
+    /// the decision is recorded. It can't land between the two.
     /// </summary>
-    /// <param name="tenantId">Strongly-typed tenant scope identifier.</param>
-    /// <param name="studyKey">Study identifier.</param>
-    /// <param name="participantKey">Participant identifier.</param>
+    /// <param name="request">Disclosure inputs. Its site, outcome, directive and denial code are replaced by the evaluated ones.</param>
     /// <param name="requestedSiteKey">Optional caller-supplied site key to validate against authoritative state.</param>
+    /// <param name="mayRecord">Decides from the evaluated site whether the caller may record a decision for this participant.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
-    public async Task<BeaconConsentDisclosureEvaluation> EvaluateAsync(
+    public async Task<BeaconConsentDisclosureDecision> EvaluateAndRecordAsync(
+        ConsentDisclosureEvaluationRequest request,
+        Guid? requestedSiteKey,
+        Func<BeaconConsentDisclosureEvaluation, bool> mayRecord,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(mayRecord);
+
+        // Hosts without a relational database keep Core's in-memory service, which has no transaction to join.
+        var stagedAudit = _auditService as IStagedConsentDisclosureAuditService;
+        if (stagedAudit is null && _db.Database.IsRelational())
+        {
+            throw new InvalidOperationException(
+                $"'{_auditService.GetType().Name}' can't record a disclosure in the transaction that evaluated it. "
+                + $"Register an {nameof(IStagedConsentDisclosureAuditService)}.");
+        }
+
+        return await _db.ExecuteGxPProductWriteAsync(
+            async ct =>
+            {
+                BeaconConsentDisclosureEvaluation evaluation = await EvaluateUnderLockAsync(
+                    request.TenantId, request.StudyKey, request.ParticipantKey, requestedSiteKey, ct).ConfigureAwait(false);
+                if (!mayRecord(evaluation))
+                {
+                    return new BeaconConsentDisclosureDecision(evaluation, Record: null);
+                }
+
+                ConsentDisclosureEvaluationRequest evaluated = request with
+                {
+                    SiteKey = evaluation.EffectiveSiteKey,
+                    Outcome = evaluation.Outcome,
+                    PolicyContext = request.PolicyContext with
+                    {
+                        ConsentDirectiveId = evaluation.ConsentDirectiveId,
+                        DenialCode = evaluation.DenialCode,
+                    },
+                };
+
+                ConsentDisclosureAuditRecord record = stagedAudit is not null
+                    ? await stagedAudit.StageDecisionAsync(_db, evaluated, ct).ConfigureAwait(false)
+                    : await _auditService.RecordDecisionAsync(evaluated, ct).ConfigureAwait(false);
+                return new BeaconConsentDisclosureDecision(evaluation, record);
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<BeaconConsentDisclosureEvaluation> EvaluateUnderLockAsync(
         ClinicalTenantId tenantId,
         Guid studyKey,
         Guid participantKey,
         Guid? requestedSiteKey,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         var clinicalStudy = new ClinicalStudyId(studyKey);
         var clinicalParticipant = new ClinicalParticipantId(participantKey);
 
-        ParticipantEligibilityStatus eligibility = await _consentService
-            .GetEligibilityStatusAsync(tenantId, clinicalStudy, clinicalParticipant, cancellationToken)
+        ParticipantEligibilityStatus eligibility = await _eligibilityGate
+            .EvaluateEligibilityAsync(tenantId, clinicalStudy, clinicalParticipant, acquireLock: true, cancellationToken)
             .ConfigureAwait(false);
 
-        List<BeaconConsentRecord> records = await _db.ConsentRecords
-            .AsNoTracking()
-            .Where(r => r.TenantId == tenantId
-                && r.StudyKey == clinicalStudy
-                && r.ParticipantKey == clinicalParticipant)
-            .ToListAsync(cancellationToken)
+        BeaconParticipantIdentity identity = await _eligibilityGate
+            .ResolveIdentityAsync(tenantId, clinicalStudy, clinicalParticipant, cancellationToken)
+            .ConfigureAwait(false);
+        List<BeaconConsentRecord> records = await _eligibilityGate
+            .LoadConsentRecordsAsync(identity, cancellationToken)
             .ConfigureAwait(false);
 
         BeaconConsentRecord? latestActive = records

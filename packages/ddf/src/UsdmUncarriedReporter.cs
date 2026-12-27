@@ -34,7 +34,61 @@ internal static class UsdmUncarriedReporter
             notes.Add(new UsdmImportNote("medicalDevices", $"medicalDevices ({medicalDeviceCount}) are not carried by the protocol design."));
         }
 
+        NoteTransitionRules(design, "encounters", notes);
+        NoteTransitionRules(design, "elements", notes);
+        NoteDefinedProcedures(design, notes);
         NoteUnsupportedInterventions(version, design, notes);
+    }
+
+    /// <summary>
+    /// One note for the <paramref name="property"/> (encounters or elements) whose <c>transitionStartRule</c> or
+    /// <c>transitionEndRule</c> is dropped, naming each one by id.
+    /// </summary>
+    private static void NoteTransitionRules(JsonElement design, string property, List<UsdmImportNote> notes)
+    {
+        var count = 0;
+        var holders = new List<string>();
+        foreach (var holder in Usdm.Arr(design, property))
+        {
+            var rules = new List<string>(2);
+            if (Usdm.Obj(holder, "transitionStartRule") is not null)
+            {
+                rules.Add("start");
+            }
+
+            if (Usdm.Obj(holder, "transitionEndRule") is not null)
+            {
+                rules.Add("end");
+            }
+
+            if (rules.Count > 0)
+            {
+                count += rules.Count;
+                holders.Add($"{Usdm.Id(holder)} {string.Join(" and ", rules)}");
+            }
+        }
+
+        if (count > 0)
+        {
+            notes.Add(new UsdmImportNote(
+                property,
+                $"transition rules ({count}: {string.Join(", ", holders)}) are not carried by the protocol design."));
+        }
+    }
+
+    private static void NoteDefinedProcedures(JsonElement design, List<UsdmImportNote> notes)
+    {
+        foreach (var activity in Usdm.Arr(design, "activities"))
+        {
+            var procedures = Usdm.Arr(activity, "definedProcedures");
+            if (procedures.Count > 0)
+            {
+                var names = procedures.Select(static p => Usdm.Text(p, "label") ?? Usdm.Text(p, "name") ?? Usdm.Id(p));
+                notes.Add(new UsdmImportNote(
+                    Usdm.Id(activity),
+                    $"definedProcedures ({procedures.Count}: {string.Join(", ", names)}) are not carried by the protocol design; only Biomedical Concepts become items."));
+            }
+        }
     }
 
     private static void NoteUnsupportedInterventions(JsonElement version, JsonElement design, List<UsdmImportNote> notes)

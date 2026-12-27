@@ -568,6 +568,64 @@ public sealed class UsdmDesignImporterTests
     }
 
     /// <summary>
+    /// Transition rules on encounters and elements, an activity's <c>definedProcedures</c>, and the main timeline's
+    /// entry condition and exits each emit one note that names what was dropped (CAD-3357).
+    /// </summary>
+    [Fact(DisplayName = "Import_TransitionRulesProceduresAndTimelineEntryAndExits_EmitExplicitUncarriedNotes")]
+    public async Task ImportTransitionRulesProceduresAndTimelineEntryAndExitsEmitExplicitUncarriedNotes()
+    {
+        var json = Edit(Mini, design =>
+        {
+            design["encounters"]![0]!["transitionStartRule"] = new JsonObject { ["id"] = "TR_1", ["text"] = "Consented" };
+            design["elements"]![0]!["transitionEndRule"] = new JsonObject { ["id"] = "TR_2", ["text"] = "Dosed" };
+            design["activities"]![0]!["definedProcedures"] = new JsonArray(
+                new JsonObject { ["id"] = "PR_1", ["name"] = "PR1", ["label"] = "Biopsy" },
+                new JsonObject { ["id"] = "PR_2", ["name"] = "PR2", ["label"] = " " },
+                new JsonObject { ["id"] = "PR_3" });
+            var timeline = design["scheduleTimelines"]![0]!;
+            timeline["entryCondition"] = "Subject identified";
+            timeline["exits"] = new JsonArray(new JsonObject { ["id"] = "EXIT_1" }, new JsonObject { ["id"] = "EXIT_2" });
+        });
+        var design = JsonNode.Parse(json)!["study"]!["versions"]![0]!["studyDesigns"]![0]!;
+        var encounterId = design["encounters"]![0]!["id"]!.GetValue<string>();
+        var elementId = design["elements"]![0]!["id"]!.GetValue<string>();
+        var activityId = design["activities"]![0]!["id"]!.GetValue<string>();
+        var timelineId = design["scheduleTimelines"]![0]!["id"]!.GetValue<string>();
+
+        var result = await ImportAsync(json);
+
+        result.IsSuccess.Should().BeTrue(string.Join("; ", result.Problems));
+        result.Notes.Where(n => n.Source != "activities").Should().BeEquivalentTo(
+        [
+            new UsdmImportNote("encounters", $"transition rules (1: {encounterId} start) are not carried by the protocol design."),
+            new UsdmImportNote("elements", $"transition rules (1: {elementId} end) are not carried by the protocol design."),
+            new UsdmImportNote(activityId, "definedProcedures (3: Biopsy, PR2, PR_3) are not carried by the protocol design; only Biomedical Concepts become items."),
+            new UsdmImportNote(timelineId, "entryCondition 'Subject identified' is not carried by the protocol design."),
+            new UsdmImportNote(timelineId, "timeline exits (2) are not carried by the protocol design."),
+        ]);
+    }
+
+    /// <summary>Null, blank and empty transition rules, procedures, entry conditions and exits hold nothing to report.</summary>
+    [Fact(DisplayName = "Import_EmptyTransitionRulesProceduresAndTimelineEntryAndExits_EmitNoSpuriousNotes")]
+    public async Task ImportEmptyTransitionRulesProceduresAndTimelineEntryAndExitsEmitNoSpuriousNotes()
+    {
+        var json = Edit(Mini, design =>
+        {
+            design["encounters"]![0]!["transitionStartRule"] = null;
+            design["elements"]![0]!["transitionEndRule"] = null;
+            design["activities"]![0]!["definedProcedures"] = new JsonArray();
+            var timeline = design["scheduleTimelines"]![0]!;
+            timeline["entryCondition"] = " ";
+            timeline["exits"] = new JsonArray();
+        });
+
+        var result = await ImportAsync(json);
+
+        result.IsSuccess.Should().BeTrue(string.Join("; ", result.Problems));
+        result.Notes.Should().ContainSingle().Which.Source.Should().Be("activities");
+    }
+
+    /// <summary>
     /// A Biomedical Concept the tenant's Concept Registry does not have fails the import with every such concept named,
     /// and each concept code is resolved once however many activities use it.
     /// </summary>
