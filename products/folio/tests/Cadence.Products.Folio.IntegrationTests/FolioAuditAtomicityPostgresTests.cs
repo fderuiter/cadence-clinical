@@ -38,25 +38,14 @@ public sealed class FolioAuditAtomicityPostgresTests(FolioPostgresFixture fixtur
         "Severe headache,MEDDRA,27.0,10019211,Headache,PT\n");
 
     [Fact]
-    public Task AttestESource() => VerifyAsync(
-        "ATTEST_ESOURCE",
+    public Task AttestESource() => VerifyAsync("ATTEST_ESOURCE", static (_, _, _) => Task.FromResult(Guid.Empty), AttestSourceAsync);
+
+    [Fact]
+    public Task SignESourceAttestation() => VerifyAsync(
+        (arrange, ct) => ProductWriteAtomicity.VerifySignedWriteAsync(
+            fixture.AdminDatabaseConnectionString!, arrange, ct),
         static (_, _, _) => Task.FromResult(Guid.Empty),
-        static async (services, caller, _, ct) =>
-        {
-            FolioESourceSummary attested = await services.GetRequiredService<IFolioESourceService>().AttestSourceAsync(
-                caller,
-                new FolioESourceAttestationRequest(
-                    caller.TenantId,
-                    ClinicalStudyId.New(),
-                    Guid.CreateVersion7(),
-                    "EHR-FHIR-R4",
-                    "OBS-ATOMIC-001",
-                    "{\"code\":\"8480-6\",\"value\":124}",
-                    "Dr. Jane PI",
-                    "Attest eSource blood pressure"),
-                ct);
-            return attested.AuditBlockHash;
-        });
+        AttestSourceAsync);
 
     [Fact]
     public Task ImportSynonyms() => VerifyAsync(
@@ -80,18 +69,25 @@ public sealed class FolioAuditAtomicityPostgresTests(FolioPostgresFixture fixtur
             return null;
         });
 
-    private async Task VerifyAsync(
+    private Task VerifyAsync(
         string auditAction,
+        Func<IServiceProvider, GxPCallerContext, CancellationToken, Task<Guid>> arrangeAsync,
+        Func<IServiceProvider, GxPCallerContext, Guid, CancellationToken, Task<string?>> writeAsync) =>
+        VerifyAsync(
+            (arrange, ct) => ProductWriteAtomicity.VerifyAsync(
+                fixture.AdminDatabaseConnectionString!, FolioDbContext.FolioSchemaName, auditAction, arrange, ct),
+            arrangeAsync,
+            writeAsync);
+
+    private async Task VerifyAsync(
+        Func<Func<CancellationToken, Task<ArrangedProductWrite>>, CancellationToken, Task> verifyAsync,
         Func<IServiceProvider, GxPCallerContext, CancellationToken, Task<Guid>> arrangeAsync,
         Func<IServiceProvider, GxPCallerContext, Guid, CancellationToken, Task<string?>> writeAsync)
     {
         fixture.SkipIfUnavailable();
         await using ServiceProvider services = BuildServiceProvider(fixture.RlsConnectionString!);
 
-        await ProductWriteAtomicity.VerifyAsync(
-            fixture.AdminDatabaseConnectionString!,
-            FolioDbContext.FolioSchemaName,
-            auditAction,
+        await verifyAsync(
             async cancellationToken =>
             {
                 var caller = new GxPCallerContext(
@@ -109,6 +105,27 @@ public sealed class FolioAuditAtomicityPostgresTests(FolioPostgresFixture fixtur
                     ct => InTenantScopeAsync(services, caller, scoped => writeAsync(scoped, caller, arranged, ct)));
             },
             TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<string?> AttestSourceAsync(
+        IServiceProvider services,
+        GxPCallerContext caller,
+        Guid arranged,
+        CancellationToken ct)
+    {
+        FolioESourceSummary attested = await services.GetRequiredService<IFolioESourceService>().AttestSourceAsync(
+            caller,
+            new FolioESourceAttestationRequest(
+                caller.TenantId,
+                ClinicalStudyId.New(),
+                Guid.CreateVersion7(),
+                "EHR-FHIR-R4",
+                "OBS-ATOMIC-001",
+                "{\"code\":\"8480-6\",\"value\":124}",
+                "Dr. Jane PI",
+                "Attest eSource blood pressure"),
+            ct);
+        return attested.AuditBlockHash;
     }
 
     private static async Task<Guid> ImportSynonymAsync(IServiceProvider services, GxPCallerContext caller, CancellationToken ct)
@@ -140,6 +157,8 @@ public sealed class FolioAuditAtomicityPostgresTests(FolioPostgresFixture fixtur
         services.AddSingleton(configuration);
         services.AddSingleton<IGxPClinicalWriteLock, UnlockedClinicalScope>();
         services.AddCadenceCoreGxP();
+        services.AddCoreGxPDurableSignatureTokens(configuration);
+        services.AddCoreGxPDurableAudit(configuration);
         services.AddCadenceProductModule<FolioModule>(configuration);
         return services.BuildServiceProvider();
     }

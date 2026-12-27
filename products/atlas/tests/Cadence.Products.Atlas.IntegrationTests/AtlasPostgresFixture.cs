@@ -45,7 +45,14 @@ public sealed class AtlasPostgresFixture : ProductSchemaPostgresFixture<AtlasDbC
     protected override AtlasDbContext CreateMigrationDbContext(DbContextOptions<AtlasDbContext> options) =>
         new(options);
 
-    /// <summary>Builds a standalone Atlas service provider backed by <paramref name="connectionString"/>.</summary>
+    /// <inheritdoc />
+    protected override Task OnAfterMigrateAsync(
+        string adminConnectionString,
+        string rlsRoleName,
+        CancellationToken cancellationToken) =>
+        CoreGxPSchema.MigrateAsync(adminConnectionString, rlsRoleName, cancellationToken);
+
+    /// <summary>Builds a standalone Atlas service provider with durable Core signatures and audit, backed by <paramref name="connectionString"/>.</summary>
     public static ServiceProvider BuildServiceProvider(string connectionString)
     {
         var services = new ServiceCollection();
@@ -59,6 +66,8 @@ public sealed class AtlasPostgresFixture : ProductSchemaPostgresFixture<AtlasDbC
             })
             .Build();
         services.AddSingleton<IConfiguration>(configuration);
+        services.AddCoreGxPDurableSignatureTokens(configuration);
+        services.AddCoreGxPDurableAudit(configuration);
         services.AddCadenceProductModule<AtlasModule>(configuration);
         services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
         return services.BuildServiceProvider();

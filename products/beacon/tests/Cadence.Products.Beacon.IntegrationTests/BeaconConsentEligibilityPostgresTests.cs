@@ -111,7 +111,7 @@ public sealed class BeaconConsentEligibilityPostgresTests(BeaconPostgresFixture 
 
         await using var rlsConn = new NpgsqlConnection(roleConn);
         await rlsConn.OpenAsync(ct);
-        await using (var setTenant = new NpgsqlCommand("SELECT set_config('cadence.current_tenant_id', @tid, false);", rlsConn))
+        await using (var setTenant = new NpgsqlCommand("SELECT set_config('cadence.tenant_id', @tid, false);", rlsConn))
         {
             setTenant.Parameters.AddWithValue("tid", tenantA.Value.ToString("D"));
             await setTenant.ExecuteNonQueryAsync(ct);

@@ -109,15 +109,18 @@ public sealed class AllocateRandomizationService(
                 arm_count = normalizedArms.Count,
             });
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "REGISTER_SCHEME",
-                "AllocateRandomizationScheme",
-                schemeId.ToString("D"),
-                reasonForChange,
-                payloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "REGISTER_SCHEME",
+                    "AllocateRandomizationScheme",
+                    schemeId.ToString("D"),
+                    reasonForChange,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             var schemeEntity = new AllocateRandomizationScheme
             {
@@ -275,15 +278,18 @@ public sealed class AllocateRandomizationService(
                 sequence_number = sequenceNumber,
             });
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "RANDOMIZE_PARTICIPANT",
-                "AllocateRandomizationAllocation",
-                allocationId.ToString("D"),
-                reasonForChange,
-                blindedPayloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "RANDOMIZE_PARTICIPANT",
+                    "AllocateRandomizationAllocation",
+                    allocationId.ToString("D"),
+                    reasonForChange,
+                    blindedPayloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             _db.RandomizationAllocations.Add(new AllocateRandomizationAllocation
             {

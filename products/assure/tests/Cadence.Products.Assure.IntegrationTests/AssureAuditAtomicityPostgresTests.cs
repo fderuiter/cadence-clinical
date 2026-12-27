@@ -70,8 +70,7 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
         "ASSEMBLE_INSPECTION_BINDER", ArrangeBinderAsync, AssembleBinderAsync);
 
     [Fact]
-    public Task SignInspectionBinder() => VerifyAsync(
-        "ESIGN", ArrangeBinderAsync, AssembleBinderAsync, CoreAuditDbContext.CoreSchemaName);
+    public Task SignInspectionBinder() => VerifySignedAsync(ArrangeBinderAsync, AssembleBinderAsync);
 
     [Fact]
     public Task CreateKriPolicy() => VerifyAsync(
@@ -116,15 +115,13 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
         static async (services, study, _, ct) => (await RecordDispositionAsync(services, study, ct)).AuditBlockHash);
 
     [Fact]
-    public Task SignReleaseDisposition() => VerifyAsync(
-        "ESIGN",
+    public Task SignReleaseDisposition() => VerifySignedAsync(
         static (_, _, _) => Task.FromResult(Guid.Empty),
         static async (services, study, _, ct) =>
         {
             (await RecordDispositionAsync(services, study, ct)).ReleaseApproved.Should().BeTrue("only an approval is signed");
             return null;
-        },
-        CoreAuditDbContext.CoreSchemaName);
+        });
 
     [Fact]
     public Task DuplicateFactorCodeLeavesNoAuditEntry() => VerifyRefusalLeavesNoEntryAsync(
@@ -134,19 +131,34 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
     public Task DuplicatePolicyCodeLeavesNoAuditEntry() => VerifyRefusalLeavesNoEntryAsync(
         static (services, study, ct) => CreatePolicyAsync(services, study, ct));
 
-    private async Task VerifyAsync(
+    private Task VerifySignedAsync(
+        Func<IServiceProvider, StudyUnderTest, CancellationToken, Task<Guid>> arrangeAsync,
+        Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync) =>
+        VerifyAsync(
+            (arrange, ct) => ProductWriteAtomicity.VerifySignedWriteAsync(
+                fixture.AdminDatabaseConnectionString!, arrange, ct),
+            arrangeAsync,
+            writeAsync);
+
+    private Task VerifyAsync(
         string auditAction,
         Func<IServiceProvider, StudyUnderTest, CancellationToken, Task<Guid>> arrangeAsync,
-        Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync,
-        string schema = AssureDbContext.AssureSchemaName)
+        Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync) =>
+        VerifyAsync(
+            (arrange, ct) => ProductWriteAtomicity.VerifyAsync(
+                fixture.AdminDatabaseConnectionString!, AssureDbContext.AssureSchemaName, auditAction, arrange, ct),
+            arrangeAsync,
+            writeAsync);
+
+    private async Task VerifyAsync(
+        Func<Func<CancellationToken, Task<ArrangedProductWrite>>, CancellationToken, Task> verifyAsync,
+        Func<IServiceProvider, StudyUnderTest, CancellationToken, Task<Guid>> arrangeAsync,
+        Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync)
     {
         fixture.SkipIfUnavailable();
         await using ServiceProvider services = BuildServiceProvider(fixture.RlsConnectionString!);
 
-        await ProductWriteAtomicity.VerifyAsync(
-            fixture.AdminDatabaseConnectionString!,
-            schema,
-            auditAction,
+        await verifyAsync(
             async cancellationToken =>
             {
                 var study = new StudyUnderTest();

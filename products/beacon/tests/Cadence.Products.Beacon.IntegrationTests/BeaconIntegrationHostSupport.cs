@@ -365,7 +365,7 @@ internal static class BeaconIntegrationHostSupport
         public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
         {
             using DbCommand cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT set_config('cadence.current_tenant_id', '{tenantId.Value:D}', false);";
+            cmd.CommandText = $"SELECT set_config('cadence.tenant_id', '{tenantId.Value:D}', false);";
             cmd.ExecuteNonQuery();
         }
 
@@ -375,7 +375,7 @@ internal static class BeaconIntegrationHostSupport
             CancellationToken cancellationToken = default)
         {
             await using DbCommand cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT set_config('cadence.current_tenant_id', '{tenantId.Value:D}', false);";
+            cmd.CommandText = $"SELECT set_config('cadence.tenant_id', '{tenantId.Value:D}', false);";
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
