@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -19,7 +20,11 @@ using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
+using Cadence.Kernel.Validation;
 using Cadence.Products.Blueprint.Contracts;
+using Cadence.Rules.Evaluation;
+using Cadence.Rules.Expressions;
+using Cadence.Rules.Packs;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Security;
@@ -125,6 +130,67 @@ public sealed partial class BlueprintTerminologyLifecyclePostgresTests
             tenantId, observation, enrollmentId, new QuantityValue(82.5m, "1"), 1, $"corr-{Guid.NewGuid():N}", "Attempt to correct to a fraction"));
         corrected.IsSuccess.Should().BeFalse();
         corrected.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
+    }
+
+    /// <summary>
+    /// ARC-01's edit checks name items as <c>form.field</c> (CAD-3265). Every name resolves in the approved design that
+    /// Blueprint compiled, and the checks fire on values read back from the forms captured against it.
+    /// </summary>
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task Scenario21_Arc01EditChecks_ResolveTheirItemsInTheCompiledDesign_AndFireOnCapturedValues()
+    {
+        database.SkipIfUnavailable();
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(database.AdminDatabaseConnectionString!, appConnection, Ct);
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s21");
+        var (_, design, enrollmentId, collectedAt) = await CompileApproveAndEnrollAsync(host, tenantId, studyId, "s21", Path.Combine("arc01", "ARC-01-v2.json"));
+
+        using var json = JsonDocument.Parse(await ReadFixtureAsync(Path.Combine("arc01", "arc01-edit-checks.rulepack.json")));
+        var (pack, problems) = RulePackJson.Read(json.RootElement);
+        problems.Should().BeEmpty();
+        Dictionary<string, string> formOfItem = design.CollectionSpecs.SelectMany(s => s.Items.Select(i => (i.Id, Form: s.Id))).ToDictionary(x => x.Id, x => x.Form);
+        pack!.Rules.Should().HaveCount(7);
+        foreach (var rule in pack.Rules)
+        {
+            design.CollectionSpecs.Should().Contain(s => s.Id == rule.Applicability.Dataset, rule.Id);
+            foreach (string name in RuleExpressionJson.Variables(rule.Condition).Append(rule.Applicability.Variable!))
+            {
+                formOfItem.Should().ContainKey(name, rule.Id).WhoseValue.Should().Be(name.Split('.')[0], rule.Id);
+            }
+        }
+
+        CollectionInstanceId formId = await OpenFormAsync(host, tenantId, enrollmentId, "OBS", collectedAt, "s21");
+        async Task RecordAsync(string itemId, ObservationValue value)
+        {
+            CommandResult<CollectedValuesState> saved = await RecordValueAsync(host, tenantId, enrollmentId, formId, itemId, value, collectedAt, "s21");
+            saved.IsSuccess.Should().BeTrue(saved.Error?.Message);
+        }
+
+        async Task<string[]> FiredAsync()
+        {
+            using IServiceScope scope = host.Services.CreateScope();
+            CollectionInstanceRecord form = (await scope.ServiceProvider.GetRequiredService<ICollectionInstanceRecords>().FindAsync(tenantId, formId, Ct))!;
+            return [.. new DotNetRuleEvaluator()
+                .Evaluate(
+                    pack,
+                    new RuleEvaluationContext(ValidationStage.Collection, new DateOnly(2027, 1, 30)),
+                    [CollectionValidationService.BuildRuleRecord(form, [form], draftOverlay: null)])
+                .Select(v => v.RuleId)];
+        }
+
+        CodedValue Choice(string itemId, string code) =>
+            new(design.CollectionSpecs.SelectMany(s => s.Items).Single(i => i.Id == itemId).Terminology!.CodeSystemVersionId, code);
+
+        (await FiredAsync()).Should().Equal(["EC01"], "the signal score is empty");
+        await RecordAsync("OBS.BC_SIGNAL", new QuantityValue(101m, "1"));
+        (await FiredAsync()).Should().Equal(["EC01"], "101 is above 100");
+        await RecordAsync("OBS.BC_MODE", Choice("OBS.BC_MODE", "MANUAL"));
+        await RecordAsync("OBS.BC_QUALITY", Choice("OBS.BC_QUALITY", "REPEAT"));
+        (await FiredAsync()).Should().Equal("EC01", "EC02", "EC05");
+        await RecordAsync("OBS.BC_REASON", new TextValue("Automatic reading failed"));
+        (await FiredAsync()).Should().Equal("EC01", "EC05");
     }
 
     /// <summary>
