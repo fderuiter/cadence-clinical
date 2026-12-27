@@ -12,7 +12,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Platform | 16 | 16 | 9 | 0 | 5 | 1 | 1 | 0 | 0 | 56.3% | 6 |
 | Core | 102 | 102 | 35 | 0 | 34 | 33 | 0 | 0 | 0 | 34.3% | 0 |
-| Workspace | 94 | 94 | 37 | 0 | 44 | 13 | 0 | 0 | 0 | 39.4% | 0 |
+| Workspace | 94 | 94 | 37 | 0 | 43 | 13 | 1 | 0 | 0 | 39.4% | 0 |
 | Blueprint | 111 | 19 | 19 | 0 | 0 | 0 | 0 | 0 | 92 | 17.1% | 0 |
 | Folio | 88 | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 76 | 13.6% | 0 |
 | Atlas | 92 | 9 | 9 | 0 | 0 | 0 | 0 | 0 | 83 | 9.8% | 0 |
@@ -21,7 +21,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 294 | 160 | 0 | 86 | 47 | 1 | 0 | 520 | 19.7% | 6 |
+| Total | 814 | 294 | 160 | 0 | 85 | 47 | 2 | 0 | 520 | 19.7% | 6 |
 
 ## Top P0 and P1 candidates
 
@@ -33,10 +33,10 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | WORK-FEAT-735 | P0 | 27 | Partial | Governed forks exist. Prove exact form revision and atomic visibility after conflict or interruption. | Unassessed |
 | WORK-FEAT-736 | P0 | 27 | Partial | Signed approval publishes a governed snapshot. Prove form selection uses only the current revision and stale approvals preserve it. | Unassessed |
 | WORK-FEAT-753 | P0 | 27 | Partial | Direct, corrected and form capture reject a value of another type than the governing protocol declares for the concept. A concept the protocol does not collect has no declared datatype, because the Concept Registry holds none. | Unassessed |
-| WORK-FEAT-754 | P0 | 27 | Partial | No absolute bounds are modelled on concepts or collection items. Refusing a numeric value on a bound conflicts with kernel specification section 10.2 and ADR-2624, which record it and raise a finding, so the disposition needs a decision. | Unassessed |
 | WORK-FEAT-755 | P0 | 27 | Partial | Atomic saves group observations under a collection. Recursive observation groups and cycle rejection are absent. | Unassessed |
 | WORK-FEAT-756 | P0 | 27 | Partial | Observations bind authorized enrollment. Prove encounter subject derivation and conflicting subject handling. | Unassessed |
 | WORK-FEAT-758 | P0 | 27 | Partial | Authorized reads include revisions. Exact intermediate predecessor-only projection and retained historical payloads need evidence. | Unassessed |
+| WORK-FEAT-767 | P0 | 27 | Partial | Route and capability guards exist. Prove operation-specific denial for every admitted adapter. | Unassessed |
 
 ## Next-Up Build Queue by Stitch Track
 
@@ -50,7 +50,6 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | WORK-FEAT-735 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Governed forks exist. Prove exact form revision and atomic visibility after conflict or interruption. |
 | WORK-FEAT-736 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-06-form-lifecycle.md` | Signed approval publishes a governed snapshot. Prove form selection uses only the current revision and stale approvals preserve it. |
 | WORK-FEAT-753 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | Direct, corrected and form capture reject a value of another type than the governing protocol declares for the concept. A concept the proto… |
-| WORK-FEAT-754 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | No absolute bounds are modelled on concepts or collection items. Refusing a numeric value on a bound conflicts with kernel specification se… |
 | WORK-FEAT-755 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | Atomic saves group observations under a collection. Recursive observation groups and cycle rejection are absent. |
 | WORK-FEAT-756 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | Observations bind authorized enrollment. Prove encounter subject derivation and conflicting subject handling. |
 | WORK-FEAT-758 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-09-observations-and-corrections.md` | Authorized reads include revisions. Exact intermediate predecessor-only projection and retained historical payloads need evidence. |
@@ -61,6 +60,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | WORK-NFR-706 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Capture saves commit atomically. Restore a design-basis failure and reconcile all acknowledged operation IDs, revisions and audit transitio… |
 | WORK-NFR-715 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Route restrictions and CSP exist. Qualify admitted origin, exact integrity, rendering and denial of unapproved contributions. |
 | WORK-NFR-716 | workspace | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/05-nfr-and-compliance.md` | Qualification CI exists. Document applicability, supplier and migration assessment, continuity, periodic review and exceptions for every hi… |
+| WORK-FEAT-725 | workspace | P1 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-workspace/features/bc-04-form-design.md` | Account and tenant isolate capture drafts. Form-design recovery and explicit decisions preserving editor state need proof. |
 
 ### Loop 2 (`BwjThACQ-1M`) — Tier 1 Golden Path: Blueprint, Folio & Atlas Workflows
 
