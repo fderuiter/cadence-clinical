@@ -149,7 +149,7 @@ public sealed class KernelDecouplingEquivalenceTests
             .ThenBy(s => s.GetType().FullName, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(14, slices.Length);
+        Assert.Equal(15, slices.Length);
 
         var expectedDocuments = new[]
         {
