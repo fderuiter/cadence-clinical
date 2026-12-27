@@ -61,7 +61,7 @@ namespace Cadence.Products.Blueprint.IntegrationTests;
 /// fail-closed conflict detection, authorization enforcement, and cross-tenant RLS isolation.
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgresDatabase database)
+public sealed partial class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgresDatabase database)
     : IClassFixture<ThrowawayPostgresDatabase>
 {
     private static readonly JsonSerializerOptions SnakeCaseJson = BlueprintPostgresFixture.SnakeCaseJson;

@@ -557,7 +557,11 @@ public sealed class BlueprintCompilerTests
 
     private sealed class ThrowingAccessibilityFormCompiler : IProtocolFormCompiler
     {
-        public CompiledProtocolForm? Compile(ProtocolDesign design, string studyIdentifier, string versionTag) =>
+        public CompiledProtocolForm? Compile(
+            ProtocolDesign design,
+            string studyIdentifier,
+            string versionTag,
+            IReadOnlyList<ProtocolFormCodelist>? codelists = null) =>
             throw new AccessibilityValidationException(new AccessibilityReport(
                 Status: AccessibilityStatus.Fail,
                 LayoutErrors: ["Missing accessible label on item.hr"]));

@@ -40,6 +40,18 @@ public sealed class UsdmFormFieldMappingExpectationsTests
     private static readonly CodeSystemVersionId SeededSdtmVersionId =
         CodeSystemVersionId.FromGuid(Guid.Parse("01960000-0000-7000-8000-000000003264"));
 
+    private static readonly ProtocolFormCodelist SexCodelist = new(
+        SeededSdtmVersionId,
+        "C66731",
+        KnownCodeSystems.SdtmCt,
+        "2024-09-27",
+        [
+            new ProtocolFormCodelistOption("C16576", "Female", "F"),
+            new ProtocolFormCodelistOption("C17998", "Unknown", "U"),
+            new ProtocolFormCodelistOption("C20197", "Male", "M"),
+            new ProtocolFormCodelistOption("C45908", "Intersex", "INTERSEX"),
+        ]);
+
     private static readonly ExpectedE1FormSpec[] ExpectedE1Forms =
     [
         new("Activity_1", "Demographics", 4),
@@ -233,25 +245,24 @@ public sealed class UsdmFormFieldMappingExpectationsTests
     /// <summary>
     /// Compiles the imported <c>SCOPE1</c> <see cref="ProtocolDesign"/> through <see cref="ProtocolFormCompiler"/> and
     /// verifies every <c>E1</c> field's generated <see cref="DDFStudyIR"/>, OpenRosa XForms XML, and CDISC ODM XML
-    /// identifiers, data types, labels, and explicit compiler projection gaps (dropped <c>Required</c>, dropped
-    /// <c>Terminology</c>, dropped multi-unit hints, and single flattened study-level form).
+    /// identifiers, data types and labels, and that the compiled forms keep each form, every required flag and the
+    /// Sex choices (CAD-3358). The multi-unit hint is still dropped.
     /// </summary>
-    [Fact(DisplayName = "E1_Screening_ProtocolFormCompiler_MatchesExpectedIdsTypesAndDocumentsProjectionGaps")]
-    public async Task E1ScreeningProtocolFormCompilerMatchesExpectedIdsTypesAndDocumentsProjectionGaps()
+    [Fact(DisplayName = "E1_Screening_ProtocolFormCompiler_MatchesExpectedIdsTypesAndKeepsFormsRequiredFlagsAndChoices")]
+    public async Task E1ScreeningProtocolFormCompilerMatchesExpectedIdsTypesAndKeepsFormsRequiredFlagsAndChoices()
     {
         var imported = await ImportFixtureAsync(resolveTerminology: ResolveSexCodelistAsync);
         imported.IsSuccess.Should().BeTrue(string.Join("; ", imported.Problems));
 
         IProtocolFormCompiler compiler = new ProtocolFormCompiler();
-        var compiled = compiler.Compile(imported.Design!, "SCOPE1", "1");
+        var compiled = compiler.Compile(imported.Design!, "SCOPE1", "1", [SexCodelist]);
         compiled.Should().NotBeNull();
         compiled!.FormId.Should().Be("SCOPE1");
 
         using var irDoc = JsonDocument.Parse(compiled.DdfIrJson);
         var irItems = irDoc.RootElement.GetProperty("items").EnumerateArray().ToList();
 
-        // Finding: ProtocolFormCompiler flattens all CollectionSpecs (E1's 5 items + E5's Activity_4 2 items = 7) into one form.
-        irItems.Should().HaveCount(7, "ProtocolFormCompiler flattens all study CollectionSpecs into a single study-level form");
+        irItems.Should().HaveCount(7, "E1 has 5 items and E5's Activity_4 has 2");
         irItems.Select(i => i.GetProperty("id").GetString()).Should().ContainInOrder(
             "IT.Activity_1.BiomedicalConcept_1",
             "IT.Activity_1.BiomedicalConcept_2",
@@ -261,11 +272,15 @@ public sealed class UsdmFormFieldMappingExpectationsTests
             "IT.Activity_4.BiomedicalConcept_6",
             "IT.Activity_4.BiomedicalConcept_7");
 
+        irDoc.RootElement.GetProperty("forms").EnumerateArray()
+            .Select(f => (f.GetProperty("id").GetString(), f.GetProperty("title").GetString(), f.GetProperty("itemIds").GetArrayLength()))
+            .Should().Equal(("FORM.Activity_1", "Demographics", 4), ("FORM.Activity_3", "Optional Weight", 1), ("FORM.Activity_4", "Optional", 2));
+
         var xformsDoc = XDocument.Parse(compiled.OpenRosaXml);
         XNamespace xf = "http://www.w3.org/2002/xforms";
         var bindsByNodeset = xformsDoc.Descendants(xf + "bind")
             .ToDictionary(b => b.Attribute("nodeset")!.Value, StringComparer.Ordinal);
-        var inputsByRef = xformsDoc.Descendants(xf + "input")
+        var controlsByRef = xformsDoc.Descendants(xf + "input").Concat(xformsDoc.Descendants(xf + "select1"))
             .ToDictionary(i => i.Attribute("ref")!.Value, StringComparer.Ordinal);
 
         var odmDoc = XDocument.Parse(compiled.OdmXml);
@@ -282,27 +297,39 @@ public sealed class UsdmFormFieldMappingExpectationsTests
             loc.GetProperty("label").GetString().Should().Be(expected.DirectCompilerLabel);
             loc.TryGetProperty("hint", out _).Should().BeFalse("E1 items have Unit == null so no unit hint is emitted");
 
-            var nodeset = $"/data/{expected.ElementName}";
+            var nodeset = $"/data/{expected.FormId}/{expected.ElementName}";
             bindsByNodeset.Should().ContainKey(nodeset);
             bindsByNodeset[nodeset].Attribute("type")!.Value.Should().Be(expected.CompiledXFormType);
-            // Finding: CollectionItem.Required == true is not projected to OpenRosa <bind required="true()"/>.
-            bindsByNodeset[nodeset].Attribute("required").Should().BeNull(
-                "known gap: ProtocolFormCompiler does not project CollectionItem.Required to OpenRosa bind/@required");
+            bindsByNodeset[nodeset].Attribute("required")!.Value.Should().Be("true()", "every E1 item is required");
 
-            inputsByRef.Should().ContainKey(nodeset);
-            inputsByRef[nodeset].Element(xf + "label")!.Value.Should().Be(expected.DirectCompilerLabel);
-            inputsByRef[nodeset].Element(xf + "hint").Should().BeNull();
+            controlsByRef.Should().ContainKey(nodeset);
+            controlsByRef[nodeset].Element(xf + "label")!.Value.Should().Be(expected.DirectCompilerLabel);
+            controlsByRef[nodeset].Element(xf + "hint").Should().BeNull();
+            odmDoc.Descendants(odm + "ItemGroupDef").Single(g => g.Attribute("OID")!.Value == $"IG.{expected.FormId}")
+                .Elements(odm + "ItemRef").Single(r => r.Attribute("ItemOID")!.Value == expected.OdmOid)
+                .Attribute("Mandatory")!.Value.Should().Be("Yes");
 
             itemDefsByOid.Should().ContainKey(expected.OdmOid);
             itemDefsByOid[expected.OdmOid].Attribute("Name")!.Value.Should().Be(expected.ElementName);
             itemDefsByOid[expected.OdmOid].Attribute("DataType")!.Value.Should().Be(expected.CompiledXFormType);
         }
 
-        // Finding: Coded TerminologyBinding on Sex (C66731) is not projected to OpenRosa <select1> or ODM <CodeList>.
-        xformsDoc.Descendants(xf + "select1").Should().BeEmpty(
-            "known gap: ProtocolFormCompiler renders coded items as string <input> without <select1> choices");
-        odmDoc.Descendants(odm + "CodeList").Should().BeEmpty(
-            "known gap: ProtocolFormCompiler does not emit ODM <CodeList> definitions for bound TerminologyBinding");
+        // Sex offers the two codes the protocol allows, with their labels, bound to C66731 at the pinned release.
+        var sex = xformsDoc.Descendants(xf + "select1").Should().ContainSingle().Which;
+        sex.Attribute("ref")!.Value.Should().Be("/data/Activity_1/Activity_1_2eBiomedicalConcept_2");
+        sex.Elements(xf + "item").Select(i => (i.Element(xf + "value")!.Value, i.Element(xf + "label")!.Value))
+            .Should().Equal(("C16576", "Female"), ("C20197", "Male"));
+        var sexList = odmDoc.Descendants(odm + "CodeList").Should().ContainSingle().Which;
+        sexList.Elements(odm + "CodeListItem").Select(i => i.Attribute("CodedValue")!.Value).Should().Equal("C16576", "C20197");
+        sexList.Elements(odm + "Alias").Select(a => (a.Attribute("Context")!.Value, a.Attribute("Name")!.Value)).Should().Equal(
+            ("Cadence.Codelist", "C66731"),
+            ("Cadence.CodeSystem", KnownCodeSystems.SdtmCt),
+            ("Cadence.CodeSystemVersion", "2024-09-27"));
+        itemDefsByOid["IT.Activity_1.BiomedicalConcept_2"].Element(odm + "CodeListRef")!.Attribute("CodeListOID")!.Value
+            .Should().Be(sexList.Attribute("OID")!.Value);
+
+        // The one form with nothing to collect is reported.
+        compiled.Notes.Should().Equal(new ProtocolImportNote("Activity_2", "form 'Procedures' has no items, so it is not in the compiled forms."));
     }
 
     /// <summary>

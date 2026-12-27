@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.Protocol.Import;
 
@@ -108,6 +109,28 @@ internal sealed class BlueprintTerminologyResolutionSession(
     /// <summary>Deterministically ordered list of staged code-system versions requiring Core Kernel registration on promotion.</summary>
     public IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> GetOrderedStagedVersions() =>
         [.. _stagedVersions.Values.OrderBy(static v => v.CodeSystemVersionId)];
+
+    /// <summary>
+    /// The content of the codelists <paramref name="design"/> binds, for its compiled forms: registered versions from
+    /// the Concept Registry, and versions this compilation staged, which the registry does not have yet.
+    /// </summary>
+    public async Task<IReadOnlyList<ProtocolFormCodelist>> GetFormCodelistsAsync(
+        ProtocolDesign design,
+        CancellationToken cancellationToken)
+    {
+        IEnumerable<ProtocolFormCodelist> staged = GetOrderedStagedVersions().SelectMany(static version => version.Entries
+            .GroupBy(static e => e.GroupCode, StringComparer.Ordinal)
+            .Select(group => new ProtocolFormCodelist(
+                CodeSystemVersionId.FromGuid(version.CodeSystemVersionId),
+                group.Key,
+                version.SystemUri,
+                version.VersionLabel,
+                [.. group.Select(static e => new ProtocolFormCodelistOption(e.Code, e.Display, e.SubmissionValue))])));
+        IReadOnlyList<ProtocolFormCodelist> registered = _conceptRegistry is null
+            ? []
+            : await ProtocolFormCodelists.LoadAsync(_conceptRegistry, _tenant, design, cancellationToken).ConfigureAwait(false);
+        return [.. staged, .. registered];
+    }
 
     /// <summary>Resolves an existing tenant code-system version or stages a new content-addressed sponsor-local codelist version.</summary>
     public async ValueTask<ProtocolTerminologyResolution> ResolveAsync(

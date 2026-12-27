@@ -19,10 +19,23 @@ namespace Cadence.Ddf;
 /// Compiles a kernel <see cref="ProtocolDesign"/>'s <see cref="CollectionSpec"/> definitions into immutable
 /// OpenRosa XForms XML, serialized <see cref="DDFStudyIR"/> JSON, and CDISC ODM v1.3.2 XML snapshots.
 /// </summary>
+/// <remarks>
+/// One package holds the whole design. Each specification with items is a form of its own in it: a labelled group in
+/// the XForm and a <c>FormDef</c> with its <c>ItemGroupDef</c> in the ODM. Required flags, choices, repeats, dates and
+/// whole numbers are carried. What cannot be carried is reported in <see cref="CompiledProtocolForm.Notes"/>.
+/// </remarks>
 public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
 {
     private const string OdmTemplateKey = "odm";
     private const string OpenRosaTemplateKey = "openrosa";
+
+    private static readonly TemplateCatalog Templates = new(
+        typeof(ProtocolFormCompiler).Assembly,
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [OdmTemplateKey] = "protocol_odm_template.xml.liquid",
+            [OpenRosaTemplateKey] = "protocol_openrosa_template.xml.liquid",
+        });
 
     private static readonly JsonSerializerOptions IrJsonOptions = new()
     {
@@ -43,7 +56,11 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
     }
 
     /// <inheritdoc />
-    public CompiledProtocolForm? Compile(ProtocolDesign design, string studyIdentifier, string versionTag)
+    public CompiledProtocolForm? Compile(
+        ProtocolDesign design,
+        string studyIdentifier,
+        string versionTag,
+        IReadOnlyList<ProtocolFormCodelist>? codelists = null)
     {
         ArgumentNullException.ThrowIfNull(design);
 
@@ -58,10 +75,15 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
 
         var seenItemIds = new HashSet<string>(StringComparer.Ordinal);
         var usedElementNames = new HashSet<string>(StringComparer.Ordinal);
+        var usedFormNames = new HashSet<string>(StringComparer.Ordinal);
         var items = new List<DDFItemIR>();
+        var forms = new List<DDFFormIR>();
+        var notes = new List<ProtocolImportNote>();
+        var choices = new FormCodelistBuilder(codelists ?? [], notes);
 
         foreach (var spec in design.CollectionSpecs)
         {
+            var formItems = new List<DDFItemIR>();
             foreach (var item in spec.Items)
             {
                 if (!seenItemIds.Add(item.Id))
@@ -71,18 +93,18 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
 
                 var oid = $"IT.{SanitizeOid(item.Id)}";
                 var baseElement = DdfIdentifier.Sanitize(item.Id) ?? $"item_{items.Count + 1}";
-                var elementName = AllocateUniqueElementName(baseElement, usedElementNames);
-                var xformType = MapItemType(item.ExpectedKind);
+                var elementName = AllocateUniqueName(baseElement, usedElementNames);
+                var codelist = item.Terminology is { } binding ? choices.For(item.Id, binding) : null;
                 var label = FirstNonBlank(
                     item.Prompt,
                     !string.IsNullOrWhiteSpace(spec.Name) ? $"{spec.Name} - {item.Id}" : null,
                     item.Id)!;
                 var hint = item.Unit is not null ? $"Unit: {item.Unit}" : null;
 
-                items.Add(new DDFItemIR(
+                var itemIr = new DDFItemIR(
                     Id: oid,
                     Name: elementName,
-                    Type: xformType,
+                    Type: MapItemType(item),
                     Localizations:
                     [
                         new ItemLocalization(
@@ -90,8 +112,30 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
                             Label: label,
                             Description: FirstNonBlank(spec.Name),
                             Hint: hint),
-                    ]));
+                    ],
+                    Required: item.Required,
+                    CodelistId: codelist?.Id,
+                    Codelist: codelist);
+                items.Add(itemIr);
+                formItems.Add(itemIr);
             }
+
+            var formTitle = FirstNonBlank(spec.Name, spec.Id)!;
+            if (formItems.Count == 0)
+            {
+                notes.Add(new ProtocolImportNote(spec.Id, $"form '{formTitle}' has no items, so it is not in the compiled forms."));
+                continue;
+            }
+
+            var formOid = SanitizeOid(spec.Id);
+            forms.Add(new DDFFormIR(
+                Id: $"FORM.{formOid}",
+                GroupId: $"IG.{formOid}",
+                Name: AllocateUniqueName(DdfIdentifier.Sanitize(spec.Id) ?? $"form_{forms.Count + 1}", usedFormNames),
+                Title: formTitle,
+                Repeating: spec.Repeating,
+                ItemIds: [.. formItems.Select(static i => i.Id)],
+                Items: formItems));
         }
 
         if (items.Count == 0)
@@ -107,12 +151,15 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
             Metadata: new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["schema_version"] = design.SchemaVersion,
-                ["form_count"] = design.CollectionSpecs.Count,
+                ["form_count"] = forms.Count,
                 ["item_count"] = items.Count,
-            });
+            },
+            Forms: forms,
+            Codelists: choices.Codelists.Count > 0 ? choices.Codelists : null,
+            Notes: notes.Count > 0 ? [.. notes.Select(static n => new DDFNoteIR(n.Source, n.Message))] : null);
 
-        var odmXml = _templateRenderer.Render(UsdmCompiler.Templates, OdmTemplateKey, studyIr);
-        var openRosaXml = _templateRenderer.Render(UsdmCompiler.Templates, OpenRosaTemplateKey, studyIr);
+        var odmXml = _templateRenderer.Render(Templates, OdmTemplateKey, studyIr);
+        var openRosaXml = _templateRenderer.Render(Templates, OpenRosaTemplateKey, studyIr);
         var formHash = ComputeSha256Hash(openRosaXml);
 
         var report = _accessibilityValidator.Validate(openRosaXml) with { FormHash = formHash };
@@ -127,28 +174,29 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
             FormHash: formHash,
             OpenRosaXml: openRosaXml,
             DdfIrJson: ddfIrJson,
-            OdmXml: odmXml);
+            OdmXml: odmXml,
+            Notes: notes);
     }
 
-    private static string MapItemType(ObservationValueKind? kind) => kind switch
+    private static string MapItemType(CollectionItem item) => item.ExpectedKind switch
     {
-        ObservationValueKind.Quantity => "decimal",
+        ObservationValueKind.Quantity => item.Format is ItemValueFormat.WholeNumber ? "integer" : "decimal",
         ObservationValueKind.Boolean => "boolean",
-        ObservationValueKind.DateTime => "dateTime",
+        ObservationValueKind.DateTime => item.Format is ItemValueFormat.Date ? "date" : "dateTime",
         _ => "string",
     };
 
-    private static string AllocateUniqueElementName(string baseElement, HashSet<string> usedNames)
+    internal static string AllocateUniqueName(string baseName, HashSet<string> usedNames)
     {
-        if (usedNames.Add(baseElement))
+        if (usedNames.Add(baseName))
         {
-            return baseElement;
+            return baseName;
         }
 
         int suffix = 2;
         while (true)
         {
-            var candidate = $"{baseElement}_{suffix}";
+            var candidate = $"{baseName}_{suffix}";
             if (usedNames.Add(candidate))
             {
                 return candidate;
@@ -158,7 +206,7 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
         }
     }
 
-    private static string SanitizeOid(string raw)
+    internal static string SanitizeOid(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {

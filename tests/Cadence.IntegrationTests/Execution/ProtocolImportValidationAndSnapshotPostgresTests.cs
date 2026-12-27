@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 
 using Cadence.Ddf;
 using Cadence.IntegrationTests.Folio.Ecrf;
@@ -281,6 +282,17 @@ public sealed class ProtocolImportValidationAndSnapshotPostgresTests(ExecutionFo
             snapshot.DdfIr.Should().NotBeNullOrWhiteSpace().And.Contain("ACT_VS.BC_SBP");
             snapshot.OdmXml.Should().NotBeNullOrWhiteSpace().And.Contain("<ODM");
             ContentHash.IsWellFormed(snapshot.FormHash).Should().BeTrue();
+
+            // The approved snapshot keeps both forms, the required flags and the position choices with their registered labels.
+            XNamespace xf = "http://www.w3.org/2002/xforms";
+            var form = XDocument.Parse(snapshot.OpenRosaXml);
+            form.Descendants(xf + "group").Select(g => g.Attribute("ref")!.Value).Should().Equal("/data/ACT_VS", "/data/ACT_NOTES");
+            form.Descendants(xf + "bind").Where(b => b.Attribute("required") is not null).Select(b => b.Attribute("nodeset")!.Value)
+                .Should().Equal("/data/ACT_VS/ACT_VS_2eBC_SBP", "/data/ACT_VS/ACT_VS_2eBC_POS");
+            form.Descendants(xf + "select1").Should().ContainSingle().Which.Elements(xf + "item")
+                .Select(i => (i.Element(xf + "value")!.Value, i.Element(xf + "label")!.Value))
+                .Should().Equal(("SITTING", "Sitting"), ("SUPINE", "Supine"));
+            snapshot.DdfIr.Should().NotContain(positionCodeSystemVersionId.ToString(), "the compiled form names the code system and release");
             snapshot.RecordedAt.Should().Be(expectedApprovalRecordedAt);
 
             var eventTypes = await db.DomainEvents.AsNoTracking()

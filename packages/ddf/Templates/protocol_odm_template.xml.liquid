@@ -1,0 +1,59 @@
+<?xml version="1.0" ?>
+<ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" FileOID="ODM.{{ study_id }}">
+  <Study OID="{{ study_id }}">
+    <GlobalVariables>Cadence Generated Study</GlobalVariables>
+    <MetaDataVersion OID="MDV.1" Name="Version 1.0">
+      {%- for form in forms %}
+      <FormDef OID="{{ form.id }}" Name="{{ form.title }}" Repeating="{% if form.repeating %}Yes{% else %}No{% endif %}">
+        <ItemGroupRef ItemGroupOID="{{ form.group_id }}" Mandatory="Yes" />
+      </FormDef>
+      {%- endfor %}
+      {%- for form in forms %}
+      <ItemGroupDef OID="{{ form.group_id }}" Name="{{ form.title }}" Repeating="No">
+        {%- for item in form.items %}
+        <ItemRef ItemOID="{{ item.id }}" Mandatory="{% if item.required %}Yes{% else %}No{% endif %}" />
+        {%- endfor %}
+      </ItemGroupDef>
+      {%- endfor %}
+      {%- for item in items %}
+      <ItemDef OID="{{ item.id }}" Name="{{ item.name }}" DataType="{{ item.type }}">
+        {%- for loc in item.localizations %}
+        {%- if loc.description != null and loc.description != "" %}
+        <Description><TranslatedText xml:lang="{{ loc.language }}">{{ loc.description }}</TranslatedText></Description>
+        {%- endif %}
+        {%- endfor %}
+        <Question>
+          {%- for loc in item.localizations %}
+          <TranslatedText xml:lang="{{ loc.language }}">{{ loc.label }}</TranslatedText>
+          {%- endfor %}
+        </Question>
+        {%- if item.codelist_id != null %}
+        <CodeListRef CodeListOID="{{ item.codelist_id }}" />
+        {%- endif %}
+      </ItemDef>
+      {%- endfor %}
+      {%- for codelist in codelists %}
+      <CodeList OID="{{ codelist.id }}" Name="{{ codelist.name }}" DataType="text">
+        {%- for choice in codelist.codes %}
+        <CodeListItem CodedValue="{{ choice.code }}">
+          <Decode><TranslatedText xml:lang="en">{{ choice.label }}</TranslatedText></Decode>
+          {%- if choice.submission_value != null and choice.submission_value != "" %}
+          <Alias Context="Cadence.SubmissionValue" Name="{{ choice.submission_value }}" />
+          {%- endif %}
+        </CodeListItem>
+        {%- endfor %}
+        {%- if codelist.codes.size == 0 %}
+        <ExternalCodeList Dictionary="{{ codelist.system_uri }}" Version="{{ codelist.version }}" />
+        {%- endif %}
+        {%- if codelist.codelist != null %}
+        <Alias Context="Cadence.Codelist" Name="{{ codelist.codelist }}" />
+        {%- endif %}
+        {%- if codelist.system_uri != null %}
+        <Alias Context="Cadence.CodeSystem" Name="{{ codelist.system_uri }}" />
+        <Alias Context="Cadence.CodeSystemVersion" Name="{{ codelist.version }}" />
+        {%- endif %}
+      </CodeList>
+      {%- endfor %}
+    </MetaDataVersion>
+  </Study>
+</ODM>

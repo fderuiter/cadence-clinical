@@ -101,6 +101,9 @@ public sealed class Arc01PackageTests
         }
 
         items.Single(static i => i.Id == "OBS.BC_SIGNAL").ValueKind.Should().Be(ObservationValueKind.Quantity);
+        items.Where(static i => i.Format is ItemValueFormat.WholeNumber).Select(static i => i.Id).Should().Equal("OBS.BC_SIGNAL");
+        items.Where(static i => i.Format is ItemValueFormat.Date).Select(static i => i.Id).Should().Equal(
+            "SCR.BC_SCR_DT", "USE.BC_USE_DT", "OBS.BC_OBS_DT", "AE.BC_AE_DATE", "END.BC_END_DT");
         result.Notes.Should().Contain(static n => n.Source == "medicalDevices");
         result.Notes.Where(static n => n.Source == "TL").Select(static n => n.Message).Should().Equal(
             "entryCondition 'Synthetic screening begins' is not carried by the protocol design.",

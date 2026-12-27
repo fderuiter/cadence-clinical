@@ -118,10 +118,7 @@ internal static class BlueprintDesignCompilationPipeline
             resolveTerminology: terminologySession.ResolveAsync)
             .ConfigureAwait(false);
 
-        string[] formattedNotes = [.. importResult.Notes
-            .Select(static n => $"{n.Source}: {n.Message}")
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(static n => n, StringComparer.Ordinal)];
+        string[] formattedNotes = FormatNotes(importResult.Notes);
 
         if (importResult.PayloadTooLarge)
         {
@@ -177,12 +174,16 @@ internal static class BlueprintDesignCompilationPipeline
         CompiledProtocolForm? compiledForm = null;
         if (formCompiler is not null)
         {
+            IReadOnlyList<ProtocolFormCodelist> codelists = await terminologySession
+                .GetFormCodelistsAsync(importResult.Design, cancellationToken)
+                .ConfigureAwait(false);
             try
             {
                 compiledForm = formCompiler.Compile(
                     importResult.Design,
                     request.StudyKey.Value.ToString("D"),
-                    version);
+                    version,
+                    codelists);
             }
             catch (Exception ex) when (string.Equals(ex.GetType().Name, "AccessibilityValidationException", StringComparison.Ordinal))
             {
@@ -226,11 +227,17 @@ internal static class BlueprintDesignCompilationPipeline
             mergedRules,
             buildFingerprint,
             compiledForm,
-            formattedNotes,
+            FormatNotes([.. importResult.Notes, .. compiledForm?.Notes ?? []]),
             checksums,
             orderedStaged,
             orderedTerminology);
     }
+
+    private static string[] FormatNotes(IReadOnlyList<ProtocolImportNote> notes) =>
+        [.. notes
+            .Select(static n => $"{n.Source}: {n.Message}")
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(static n => n, StringComparer.Ordinal)];
 
     private static ProtocolImportFormat ResolveFormat(string? payloadFormat, string? fileName, string trimmedPayload)
     {

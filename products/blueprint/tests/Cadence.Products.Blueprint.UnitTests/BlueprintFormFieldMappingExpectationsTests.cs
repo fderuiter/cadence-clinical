@@ -193,13 +193,15 @@ public sealed class BlueprintFormFieldMappingExpectationsTests
         var irItemsByOid = irDoc.RootElement.GetProperty("items")
             .EnumerateArray()
             .ToDictionary(i => i.GetProperty("id").GetString()!, StringComparer.Ordinal);
-        irItemsByOid.Should().HaveCount(7, "ProtocolFormCompiler flattens E1 (5 items) and E5 Activity_4 (2 items) into one study form");
+        irItemsByOid.Should().HaveCount(7, "E1 has 5 items and E5's Activity_4 has 2");
+        irDoc.RootElement.GetProperty("forms").EnumerateArray().Select(f => f.GetProperty("id").GetString())
+            .Should().Equal("FORM.Activity_1", "FORM.Activity_3", "FORM.Activity_4");
 
         var xformsDoc = XDocument.Parse(record.OpenRosaXml!);
         XNamespace xf = "http://www.w3.org/2002/xforms";
         var bindsByNodeset = xformsDoc.Descendants(xf + "bind")
             .ToDictionary(b => b.Attribute("nodeset")!.Value, StringComparer.Ordinal);
-        var inputsByRef = xformsDoc.Descendants(xf + "input")
+        var controlsByRef = xformsDoc.Descendants(xf + "input").Concat(xformsDoc.Descendants(xf + "select1"))
             .ToDictionary(i => i.Attribute("ref")!.Value, StringComparer.Ordinal);
 
         var odmDoc = XDocument.Parse(record.OdmXml!);
@@ -235,11 +237,10 @@ public sealed class BlueprintFormFieldMappingExpectationsTests
             irItem.GetProperty("localizations")[0].GetProperty("label").GetString().Should().Be(expected.EnrichedPrompt);
             irItem.GetProperty("localizations")[0].TryGetProperty("hint", out _).Should().BeFalse();
 
-            var nodeset = $"/data/{expected.ElementName}";
+            var nodeset = $"/data/{expected.SpecId}/{expected.ElementName}";
             bindsByNodeset[nodeset].Attribute("type")!.Value.Should().Be(expected.CompiledType);
-            bindsByNodeset[nodeset].Attribute("required").Should().BeNull(
-                "known gap: ProtocolFormCompiler does not emit bind/@required for CollectionItem.Required");
-            inputsByRef[nodeset].Element(xf + "label")!.Value.Should().Be(expected.EnrichedPrompt);
+            bindsByNodeset[nodeset].Attribute("required")!.Value.Should().Be("true()");
+            controlsByRef[nodeset].Element(xf + "label")!.Value.Should().Be(expected.EnrichedPrompt);
 
             itemDefsByOid[expected.OdmOid].Attribute("Name")!.Value.Should().Be(expected.ElementName);
             itemDefsByOid[expected.OdmOid].Attribute("DataType")!.Value.Should().Be(expected.CompiledType);
@@ -259,10 +260,74 @@ public sealed class BlueprintFormFieldMappingExpectationsTests
             "conditions: conditions and conditional collection rules are not carried by the protocol design.",
         ]);
 
-        compiled.ImportNotes!.Should().ContainSingle(n => n.StartsWith("Activity_2:", StringComparison.Ordinal))
-            .Which.Should().Be("Activity_2: definedProcedures (2: Stress procedure, 6MWT) are not carried by the protocol design; only Biomedical Concepts become items.");
-        xformsDoc.Descendants(xf + "select1").Should().BeEmpty();
-        odmDoc.Descendants(odm + "CodeList").Should().BeEmpty();
+        compiled.ImportNotes!.Where(n => n.StartsWith("Activity_2:", StringComparison.Ordinal)).Should().Equal(
+            "Activity_2: definedProcedures (2: Stress procedure, 6MWT) are not carried by the protocol design; only Biomedical Concepts become items.",
+            "Activity_2: form 'Procedures' has no items, so it is not in the compiled forms.");
+
+        // 4. Sex is a choice of the two allowed codes, bound to C66731 at the pinned release (CAD-3358).
+        var sex = xformsDoc.Descendants(xf + "select1").Should().ContainSingle().Which;
+        sex.Attribute("ref")!.Value.Should().Be("/data/Activity_1/Activity_1_2eBiomedicalConcept_2");
+        sex.Elements(xf + "item").Select(i => (i.Element(xf + "value")!.Value, i.Element(xf + "label")!.Value))
+            .Should().Equal(("C16576", "Female"), ("C20197", "Male"));
+        var codelist = irDoc.RootElement.GetProperty("codelists").EnumerateArray().Should().ContainSingle().Which;
+        codelist.GetProperty("codelist").GetString().Should().Be("C66731");
+        codelist.GetProperty("systemUri").GetString().Should().Be(KnownCodeSystems.SdtmCt);
+        codelist.GetProperty("version").GetString().Should().Be("2024-09-27");
+        odmDoc.Descendants(odm + "CodeList").Should().ContainSingle()
+            .Which.Elements(odm + "CodeListItem").Select(i => i.Attribute("CodedValue")!.Value).Should().Equal("C16576", "C20197");
+    }
+
+    /// <summary>
+    /// Compiles the ARC-01 device study through the same entry point: its six forms, required flags, choices, dates and
+    /// one whole number reach every compiled output, from terminology that this compile staged (CAD-3358).
+    /// </summary>
+    [Fact]
+    [KernelRule("K-PROT-3")]
+    [KernelRule("K-TRUTH-1")]
+    public async Task CompileProtocol_Arc01V2_KeepsFormsRequiredFlagsChoicesDatesAndWholeNumber()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, db) = CreateSut(new SeededSdtmConceptRegistry());
+        await using var dbScope = db;
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        string fixturePath = Path.GetFullPath(
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "..", "tests", "fixtures", "usdm", "arc01", "ARC-01-v2.json"));
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(
+                tenant, ClinicalStudyId.New(), "v2", await File.ReadAllTextAsync(fixturePath, ct), [], [], "CAD-3358 ARC-01 compile", "usdm_json", "ARC-01-v2.json"),
+            ct);
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        XNamespace xf = "http://www.w3.org/2002/xforms";
+        XNamespace odm = "http://www.cdisc.org/ns/odm/v1.3";
+        var xforms = XDocument.Parse(record.OpenRosaXml!);
+        var odmDoc = XDocument.Parse(record.OdmXml!);
+        string[] forms = ["SCR", "USE", "OBS", "DEF", "AE", "END"];
+
+        xforms.Descendants(xf + "group").Select(g => g.Attribute("ref")!.Value).Should().Equal(forms.Select(f => $"/data/{f}"));
+        odmDoc.Descendants(odm + "FormDef").Select(f => f.Attribute("OID")!.Value).Should().Equal(forms.Select(f => $"FORM.{f}"));
+
+        var binds = xforms.Descendants(xf + "bind").ToList();
+        binds.Should().HaveCount(25);
+        binds.Count(b => b.Attribute("required")?.Value == "true()").Should().Be(18);
+        odmDoc.Descendants(odm + "ItemRef").Count(r => r.Attribute("Mandatory")!.Value == "Yes").Should().Be(18);
+        binds.Count(b => b.Attribute("type")!.Value == "date").Should().Be(5);
+        binds.Should().NotContain(b => b.Attribute("type")!.Value == "dateTime");
+        binds.Should().ContainSingle(b => b.Attribute("type")!.Value == "integer")
+            .Which.Attribute("nodeset")!.Value.Should().Be("/data/OBS/OBS_2eBC_SIGNAL");
+        odmDoc.Descendants(odm + "ItemDef").Single(i => i.Attribute("OID")!.Value == "IT.OBS.BC_SIGNAL")
+            .Attribute("DataType")!.Value.Should().Be("integer");
+
+        xforms.Descendants(xf + "select1").Should().HaveCount(14);
+        odmDoc.Descendants(odm + "CodeList").Should().HaveCount(14);
+        xforms.Descendants(xf + "select1").Single(s => s.Attribute("ref")!.Value == "/data/OBS/OBS_2eBC_MODE")
+            .Elements(xf + "item").Select(i => i.Element(xf + "value")!.Value).Should().Equal("AUTO", "MANUAL");
+        compiled.ImportNotes.Should().NotContain(n => n.Contains("compiled form", StringComparison.Ordinal), "nothing of ARC-01's forms is left out");
+
+        ProtocolDesign design = ProtocolDesignDocument.Read(record.CanonicalUsdmJson).Design!;
+        design.CollectionSpecs.SelectMany(s => s.Items).Single(i => i.Id == "OBS.BC_SIGNAL").Format.Should().Be(ItemValueFormat.WholeNumber);
     }
 
     private static (BlueprintCompilerService Compiler, BlueprintDbContext Db) CreateSut(IConceptRegistry conceptRegistry)
