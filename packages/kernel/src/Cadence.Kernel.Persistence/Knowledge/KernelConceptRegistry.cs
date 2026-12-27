@@ -181,6 +181,21 @@ internal sealed class KernelConceptRegistry(KernelTenantDbContextFactory context
         return header is null ? null : await CurrentViewAsync(db, header, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<CodeSystemView?> GetCodeSystemAsync(TenantId tenant, CodeSystemId codeSystemId, CancellationToken cancellationToken = default)
+    {
+        if (codeSystemId.IsEmpty)
+        {
+            return null;
+        }
+
+        await using var db = contexts.Create(tenant);
+        return await db.CodeSystems.AsNoTracking()
+            .Where(s => s.TenantId == tenant && s.Id == codeSystemId)
+            .Select(s => new CodeSystemView(s.Id, s.Uri, s.Name, s.Publisher, s.License))
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(codeSystemUri);
