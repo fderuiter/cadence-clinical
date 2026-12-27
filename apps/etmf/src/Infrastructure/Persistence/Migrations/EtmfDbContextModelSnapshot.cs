@@ -16,13 +16,13 @@ partial class EtmfDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209215330_AddDurableSignatureTokensAndRevisionSignatures"; // pragma: allowlist secret
+    public override string LastMigrationId => "20261227044634_LeaseCompletenessOutbox";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -847,6 +847,12 @@ partial class EtmfDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)");
 
+                b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("NextAttemptAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Payload")
                     .IsRequired()
                     .HasColumnType("text");
@@ -868,6 +874,10 @@ partial class EtmfDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId");
 
                 b.HasIndex("CreatedAt", "DispatchedAt");
+
+                b.HasIndex("TenantId", "CreatedAt")
+                    .HasDatabaseName("IX_transactional_outbox_pending_tenant_created")
+                    .HasFilter("\"DispatchedAt\" IS NULL");
 
                 b.ToTable("transactional_outbox");
             });
