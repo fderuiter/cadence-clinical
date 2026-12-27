@@ -64,6 +64,8 @@ public static class KernelTerminologyEndpoints
         group.MapPost("/cdisc-ct/packages", ImportCdiscCtPackageAsync)
             .WithName("KernelImportCdiscCtPackage")
             .WithSummary("Loads a CDISC Controlled Terminology package into the caller's tenant through TerminologyPackageLoader in one audited transaction (code_system.import_version).")
+            .WithDescription("Accepts multipart/form-data containing the CDISC CT TSV file in the required 'file' part (no fallback to other part names), 'package', 'version', and required 'expected_sha256' digest, plus optional 'released_on', 'format', 'file_name', 'source_uri', and 'source_workbook_sha256' fields.")
+            .Accepts<KernelImportCdiscCtPackageRequest>("multipart/form-data")
             .WithMetadata(new TerminologyImportRequestSizeLimitMetadata(MaxTerminologyPayloadBytes))
             .Produces<KernelCdiscCtPackageImportResponse>(StatusCodes.Status200OK)
             .Produces<KernelCdiscCtPackageImportResponse>(StatusCodes.Status201Created)
@@ -158,7 +160,7 @@ public static class KernelTerminologyEndpoints
         {
             return KernelProblems.BadRequest(
                 "Unsupported content type",
-                "CDISC CT package uploads require multipart/form-data with 'file', 'package', and 'version' fields.");
+                "CDISC CT package uploads require multipart/form-data with 'file', 'package', 'version', and 'expected_sha256' fields.");
         }
 
         IFormCollection form;
@@ -205,7 +207,7 @@ public static class KernelTerminologyEndpoints
                 $"Format '{format}' is not admitted for CDISC CT imports. Admitted format(s): {admitted}."));
         }
 
-        var uploadedFile = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+        var uploadedFile = form.Files.GetFile("file");
         if (uploadedFile is null || uploadedFile.Length == 0)
         {
             return KernelProblems.BadRequest("Terminology file required", "Attach a non-empty CDISC CT TSV file in the 'file' form field.");
@@ -214,6 +216,14 @@ public static class KernelTerminologyEndpoints
         if (uploadedFile.Length > MaxTerminologyPayloadBytes)
         {
             return PayloadTooLargeProblem();
+        }
+
+        var expectedSha256 = form["expected_sha256"].ToString().Trim();
+        if (string.IsNullOrEmpty(expectedSha256))
+        {
+            return KernelProblems.BadRequest(
+                "Expected SHA-256 required",
+                "Provide the expected 64-character hexadecimal SHA-256 digest of the uploaded file in the 'expected_sha256' form field.");
         }
 
         var tenant = KernelRequestTenant.Get(context);
@@ -237,8 +247,6 @@ public static class KernelTerminologyEndpoints
         }
 
         var actualSha256 = Convert.ToHexStringLower(SHA256.HashData(content));
-        var rawExpectedSha = form["expected_sha256"].ToString().Trim();
-        var expectedSha256 = string.IsNullOrEmpty(rawExpectedSha) ? actualSha256 : rawExpectedSha;
 
         var rawFileName = form["file_name"].ToString().Trim();
         string fileName;
@@ -407,6 +415,27 @@ public static class KernelTerminologyEndpoints
         public long? MaxRequestBodySize => maxRequestBodySize;
     }
 }
+
+/// <summary>Multipart form fields accepted by <c>POST /api/v1/kernel/terminology/cdisc-ct/packages</c>.</summary>
+/// <param name="File">Non-empty CDISC CT TSV file; must be uploaded in the multipart form part strictly named <c>file</c>.</param>
+/// <param name="Package">CDISC CT package identifier (lowercase ending in <c>ct</c>, such as <c>sdtmct</c>).</param>
+/// <param name="Version">Code-system version label (1-64 characters, such as <c>2024-09-27</c>).</param>
+/// <param name="ExpectedSha256">Required 64-character hexadecimal SHA-256 digest of the uploaded file.</param>
+/// <param name="ReleasedOn">Optional ISO release date (<c>yyyy-MM-dd</c>); defaults to <paramref name="Version"/> when it is an ISO date.</param>
+/// <param name="Format">Optional admitted format identifier; defaults to <c>nci-evs-tsv</c>.</param>
+/// <param name="FileName">Optional override for the recorded source file name.</param>
+/// <param name="SourceUri">Optional provenance source URI.</param>
+/// <param name="SourceWorkbookSha256">Optional 64-character hexadecimal SHA-256 digest of the source workbook.</param>
+public sealed record KernelImportCdiscCtPackageRequest(
+    IFormFile File,
+    string Package,
+    string Version,
+    string ExpectedSha256,
+    string? ReleasedOn = null,
+    string? Format = null,
+    string? FileName = null,
+    string? SourceUri = null,
+    string? SourceWorkbookSha256 = null);
 
 /// <summary>Response DTO describing an admitted terminology package format (<c>CORE-FEAT-719</c>).</summary>
 public sealed record KernelAdmittedTerminologyFormatResponse(

@@ -131,6 +131,10 @@ public interface IConceptRegistry
     /// <summary>The CDISC Biomedical Concept with this CDISC concept code, at its current version.</summary>
     Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default);
 
+    /// <summary>The code system registered for <paramref name="codeSystemId"/> in the tenant, or null if absent.</summary>
+    Task<CodeSystemView?> GetCodeSystemAsync(TenantId tenant, CodeSystemId codeSystemId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<CodeSystemView?>(null);
+
     /// <summary>The code system registered for <paramref name="codeSystemUri"/> in the tenant, or null if absent.</summary>
     Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default) =>
         Task.FromResult<CodeSystemView?>(null);

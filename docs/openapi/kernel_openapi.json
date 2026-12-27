@@ -5537,7 +5537,18 @@
           "Kernel"
         ],
         "summary": "Loads a CDISC Controlled Terminology package into the caller\u0027s tenant through TerminologyPackageLoader in one audited transaction (code_system.import_version).",
+        "description": "Accepts multipart/form-data containing the CDISC CT TSV file in the required \u0027file\u0027 part (no fallback to other part names), \u0027package\u0027, \u0027version\u0027, and required \u0027expected_sha256\u0027 digest, plus optional \u0027released_on\u0027, \u0027format\u0027, \u0027file_name\u0027, \u0027source_uri\u0027, and \u0027source_workbook_sha256\u0027 fields.",
         "operationId": "KernelImportCdiscCtPackage",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelImportCdiscCtPackageRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -6603,6 +6614,10 @@
           }
         },
         "description": "Signals whether additional restricted objects exist outside the reader\u0027s visible scope, and why (ADR-2590)."
+      },
+      "Kernel_IFormFile": {
+        "type": "string",
+        "format": "binary"
       },
       "Kernel_KernelActivateSubscriptionRequest": {
         "required": [
@@ -9163,6 +9178,59 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "Kernel_KernelImportCdiscCtPackageRequest": {
+        "required": [
+          "file",
+          "package",
+          "version",
+          "expected_sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/Kernel_IFormFile"
+          },
+          "package": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "expected_sha256": {
+            "type": "string"
+          },
+          "released_on": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "file_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_uri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_workbook_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
