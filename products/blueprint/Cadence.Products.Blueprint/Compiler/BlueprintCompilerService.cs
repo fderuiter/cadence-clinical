@@ -35,7 +35,9 @@ public sealed partial class BlueprintCompilerService(
     IConceptRegistry? conceptRegistry = null,
     ISimulationEngine? simulationEngine = null,
     IAmendmentImpact? amendmentImpact = null,
-    IKernelCommandSender? kernelCommands = null) : IBlueprintCompilerService
+    IKernelCommandSender? kernelCommands = null,
+    IProtocolVersionReader? protocolVersions = null,
+    IGxPClinicalWriteLock? writeLock = null) : IBlueprintCompilerService
 {
     private readonly BlueprintDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -46,6 +48,8 @@ public sealed partial class BlueprintCompilerService(
     private readonly ISimulationEngine? _simulationEngine = simulationEngine;
     private readonly IAmendmentImpact? _amendmentImpact = amendmentImpact;
     private readonly IKernelCommandSender? _kernelCommands = kernelCommands;
+    private readonly IProtocolVersionReader? _protocolVersions = protocolVersions;
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     /// <inheritdoc />
     public async Task<BlueprintCompilationArtifact> CompileProtocolAsync(
@@ -91,7 +95,7 @@ public sealed partial class BlueprintCompilerService(
             staged_terminology_count = compiled.StagedTerminology.Count,
         });
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
+        var auditInput = new GxPAuditEntryInput(
             request.TenantKey,
             actorId,
             "COMPILE",
@@ -99,15 +103,16 @@ public sealed partial class BlueprintCompilerService(
             $"{request.StudyKey.Value:D}:{version}",
             reason,
             payloadJson,
-            nowUtc), cancellationToken).ConfigureAwait(false);
+            nowUtc);
 
         string importNotesJson = JsonSerializer.Serialize(compiled.ImportNotes);
         string stagedConceptsJson = JsonSerializer.Serialize(compiled.StagedConcepts);
         string stagedTerminologyJson = JsonSerializer.Serialize(compiled.StagedTerminology);
         string stagedTerminologySha256 = BlueprintDesignCompilationPipeline.ComputeSha256Hex(stagedTerminologyJson);
 
-        await _db.ExecuteGxPProductWriteAsync(
-            _ =>
+        string auditBlockHash = await WriteWithAuditAsync(
+            auditInput,
+            blockHash =>
             {
                 _db.ProtocolBuilds.Add(new BlueprintProtocolBuild
                 {
@@ -118,7 +123,7 @@ public sealed partial class BlueprintCompilerService(
                     BuildFingerprint = compiled.Fingerprint,
                     ScheduleOfActivitiesCount = compiled.ScheduleOfActivities.Length,
                     EditCheckCount = compiled.EditCheckRuleIds.Length,
-                    AuditBlockHash = auditEntry.BlockHash,
+                    AuditBlockHash = blockHash,
                     CompiledFormId = compiled.CompiledForm?.FormId,
                     CompiledFormHash = compiled.CompiledForm?.FormHash,
                     CanonicalUsdmSha256 = compiled.Checksums.CanonicalUsdmSha256,
@@ -149,8 +154,8 @@ public sealed partial class BlueprintCompilerService(
                     ReasonForChange = reason,
                     VersionIndex = 1,
                 });
-                return Task.FromResult(buildId);
             },
+            beforeWrite: null,
             cancellationToken).ConfigureAwait(false);
 
         return new BlueprintCompilationArtifact(
@@ -161,7 +166,7 @@ public sealed partial class BlueprintCompilerService(
             compiled.Fingerprint,
             compiled.ScheduleOfActivities.Length,
             compiled.EditCheckRuleIds.Length,
-            auditEntry.BlockHash,
+            auditBlockHash,
             nowUtc,
             CompiledFormId: compiled.CompiledForm?.FormId,
             CompiledFormHash: compiled.CompiledForm?.FormHash,
@@ -228,32 +233,28 @@ public sealed partial class BlueprintCompilerService(
         string actorId = caller.ActorId.Trim();
         string reason = request.ReasonForChange.Trim();
 
-        AmendmentImpactRequest effectiveRequest = request;
-        if (request.KernelProtocolVersionId is null || request.KernelProtocolVersionId == Guid.Empty)
-        {
-            Guid? resolvedKernelVersionId = await ResolvePromotedKernelVersionIdAsync(
-                request.TenantKey,
-                request.StudyKey,
-                request.TargetBuildId,
-                targetVersion,
-                cancellationToken).ConfigureAwait(false);
-            if (resolvedKernelVersionId is { } kernelId && kernelId != Guid.Empty)
-            {
-                effectiveRequest = request with { KernelProtocolVersionId = kernelId };
-            }
-        }
+        await EnsureStudyWritableAsync(request.StudyKey, cancellationToken).ConfigureAwait(false);
+
+        DateTimeOffset nowUtc = _clock.UtcNow;
+        BlueprintAmendmentScope scope = await ResolveAmendmentScopeAsync(
+            request,
+            baselineVersion,
+            targetVersion,
+            cancellationToken).ConfigureAwait(false);
 
         BlueprintAmendmentEvaluation evaluation = await BlueprintAmendmentSimulationPipeline.EvaluateAsync(
             caller,
-            effectiveRequest,
+            request,
             baselineVersion,
             targetVersion,
+            scope,
+            nowUtc,
             _simulationEngine,
             _amendmentImpact,
+            _protocolVersions,
             _kernelCommands,
             cancellationToken).ConfigureAwait(false);
 
-        DateTimeOffset nowUtc = _clock.UtcNow;
         Guid assessmentId = Guid.CreateVersion7();
 
         string affectedVisitsJson = JsonSerializer.Serialize(evaluation.AffectedVisits);
@@ -272,11 +273,12 @@ public sealed partial class BlueprintCompilerService(
             affected_edit_checks = evaluation.AffectedEditChecks,
             regressed_rule_ids = evaluation.RegressedRuleIds,
             preserves_prior_evidence = evaluation.PreservesPriorEvidence,
+            evidence_risk_reasons = evaluation.EvidenceRiskReasons,
             simulation_report_artifact_version_id = evaluation.SimulationReportArtifactVersionId,
             simulation_result_hash = evaluation.SimulationResultHash,
         });
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
+        var auditInput = new GxPAuditEntryInput(
             request.TenantKey,
             actorId,
             "ANALYZE_AMENDMENT",
@@ -284,10 +286,11 @@ public sealed partial class BlueprintCompilerService(
             $"{request.StudyKey.Value:D}:{baselineVersion}->{targetVersion}",
             reason,
             payloadJson,
-            nowUtc), cancellationToken).ConfigureAwait(false);
+            nowUtc);
 
-        await _db.ExecuteGxPProductWriteAsync(
-            _ =>
+        string auditBlockHash = await WriteWithAuditAsync(
+            auditInput,
+            blockHash =>
             {
                 _db.AmendmentImpacts.Add(new BlueprintAmendmentImpact
                 {
@@ -301,7 +304,7 @@ public sealed partial class BlueprintCompilerService(
                     AffectedEditChecksJson = affectedChecksJson,
                     RegressedRuleIdsJson = regressedRulesJson,
                     PreservesPriorEvidence = evaluation.PreservesPriorEvidence,
-                    AuditBlockHash = auditEntry.BlockHash,
+                    AuditBlockHash = blockHash,
                     SimulationReportArtifactId = evaluation.SimulationReportArtifactId,
                     SimulationReportArtifactVersionId = evaluation.SimulationReportArtifactVersionId,
                     SimulationResultHash = evaluation.SimulationResultHash,
@@ -315,8 +318,8 @@ public sealed partial class BlueprintCompilerService(
                     ReasonForChange = reason,
                     VersionIndex = 1,
                 });
-                return Task.FromResult(assessmentId);
             },
+            beforeWrite: ct => EnsureStudyWritableAsync(request.StudyKey, ct),
             cancellationToken).ConfigureAwait(false);
 
         return new AmendmentBlastRadiusReport(
@@ -330,7 +333,7 @@ public sealed partial class BlueprintCompilerService(
             evaluation.AffectedEditChecks,
             evaluation.RegressedRuleIds,
             evaluation.PreservesPriorEvidence,
-            auditEntry.BlockHash,
+            auditBlockHash,
             nowUtc,
             SimulationReportArtifactId: evaluation.SimulationReportArtifactId,
             SimulationReportArtifactVersionId: evaluation.SimulationReportArtifactVersionId,
@@ -371,7 +374,8 @@ public sealed partial class BlueprintCompilerService(
             DeserializeStringList(row.AffectedFormsJson),
             DeserializeStringList(row.AffectedEditChecksJson),
             DeserializeStringList(row.RegressedRuleIdsJson),
-            row.PreservesPriorEvidence,
+            // Rows saved before a comparison was required claimed preservation with nothing examined; never repeat that.
+            row.PreservesPriorEvidence && row.SimulationResultHash is not null,
             row.AuditBlockHash,
             row.EvaluatedAtUtc,
             SimulationReportArtifactId: row.SimulationReportArtifactId,
@@ -381,37 +385,6 @@ public sealed partial class BlueprintCompilerService(
             StructuralDiffCount: row.StructuralDiffCount,
             AffectedParticipantCount: row.AffectedParticipantCount,
             ReconsentParticipantCount: row.ReconsentParticipantCount))];
-    }
-
-    private async Task<Guid?> ResolvePromotedKernelVersionIdAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        Guid? targetBuildId,
-        string targetVersion,
-        CancellationToken cancellationToken)
-    {
-        if (targetBuildId is { } buildId && buildId != Guid.Empty)
-        {
-            return await _db.ProtocolBuilds
-                .AsNoTracking()
-                .Where(b => b.TenantId == tenantKey && b.StudyKey == studyKey && b.Id == buildId && b.KernelProtocolVersionId != null)
-                .Select(b => b.KernelProtocolVersionId)
-                .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
-        }
-
-        return await _db.ProtocolBuilds
-            .AsNoTracking()
-            .Where(b => b.TenantId == tenantKey
-                && b.StudyKey == studyKey
-                && b.ProtocolVersion == targetVersion
-                && b.KernelProtocolVersionId != null)
-            .OrderByDescending(b => b.PromotedAtUtc)
-            .ThenByDescending(b => b.CompiledAtUtc)
-            .ThenByDescending(b => b.Id)
-            .Select(b => b.KernelProtocolVersionId)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
     }
 
     private static IReadOnlyList<string> DeserializeStringList(string json) =>

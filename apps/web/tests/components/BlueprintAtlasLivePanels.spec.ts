@@ -97,6 +97,7 @@ describe("Blueprint & Atlas Live Governance Panels", () => {
         affected_forms: ["ECG"],
         affected_participant_count: 12,
         preserves_prior_evidence: true,
+        simulation_result_hash: "sha256:compared",
         evaluated_at_utc: "2026-12-01T12:00:00Z",
       },
     ] as never);
@@ -136,6 +137,48 @@ describe("Blueprint & Atlas Live Governance Panels", () => {
         reasonForChange: "Evaluate v2.1 safety visit",
       })
     );
+  });
+
+  it("never shows an amendment as safe when nothing was compared, and reads the newest assessment", async () => {
+    // Oldest first, as the service lists them.
+    vi.spyOn(blueprintApi, "listAmendmentImpacts").mockResolvedValue([
+      {
+        assessment_id: "imp-1",
+        baseline_version: "1.0",
+        target_version: "2.0",
+        affected_visits: [],
+        affected_forms: ["ECG"],
+        affected_participant_count: 3,
+        preserves_prior_evidence: true,
+        simulation_result_hash: "sha256:compared",
+        evaluated_at_utc: "2026-12-01T12:00:00Z",
+      },
+      {
+        assessment_id: "imp-2",
+        baseline_version: "2.0",
+        target_version: "3.0",
+        affected_visits: [],
+        affected_forms: [],
+        affected_participant_count: null,
+        preserves_prior_evidence: true,
+        simulation_result_hash: null,
+        evaluated_at_utc: "2026-12-02T12:00:00Z",
+      },
+    ] as never);
+
+    const wrapper = mount(BlueprintAmendmentImpactPanel, {
+      props: { studyKey: STUDY_ID },
+    });
+    await flushPromises();
+
+    const banner = wrapper.find("#blueprint-amendment-impact-banner").text();
+    expect(banner).toContain("Evidence Not Assessed");
+    expect(banner).toContain("v2.0 → v3.0");
+    expect(banner).not.toContain("0 participant(s)");
+    const rows = wrapper.findAll("#blueprint-amendment-impacts-table tbody tr");
+    const unassessed = rows.find((row) => row.text().includes("v2.0 → v3.0"));
+    expect(unassessed?.text()).toContain("Not assessed");
+    expect(unassessed?.text()).not.toContain("Preserved");
   });
 
   it("renders Atlas essential documents, completeness banner, and Part 11 signature evidence", async () => {

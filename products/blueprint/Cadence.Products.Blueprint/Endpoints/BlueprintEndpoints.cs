@@ -36,7 +36,7 @@ public static class BlueprintEndpoints
 
         group.MapPost("/compilations", CompileProtocolAsync)
             .WithName("BlueprintCompileProtocol")
-            .RequireGxPCapability("blueprint.compilations.write")
+            .RequireGxPCapability("blueprint.compilations.write", static context => BodyStudy<BlueprintCompilationRequest>(context, static r => r.StudyKey))
             .Produces<BlueprintCompilationArtifact>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -45,7 +45,7 @@ public static class BlueprintEndpoints
 
         group.MapGet("/compilations", ListCompilationsAsync)
             .WithName("BlueprintListCompilations")
-            .RequireGxPCapability("blueprint.compilations.read")
+            .RequireGxPCapability("blueprint.compilations.read", QueryStudy)
             .Produces<IReadOnlyList<BlueprintCompilationArtifact>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
@@ -53,6 +53,7 @@ public static class BlueprintEndpoints
         group.MapGet("/compilations/{buildId:guid}", GetCompilationAsync)
             .WithName("BlueprintGetCompilation")
             .RequireGxPCapability("blueprint.compilations.read")
+            .AddEndpointFilter(new BlueprintBuildScopeFilter("blueprint.compilations.read"))
             .Produces<BlueprintCompilationDetail>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -61,6 +62,7 @@ public static class BlueprintEndpoints
         group.MapGet("/compilations/{buildId:guid}/artifacts/{artifactType}", DownloadCompilationArtifactAsync)
             .WithName("BlueprintDownloadCompilationArtifact")
             .RequireGxPCapability("blueprint.compilations.read")
+            .AddEndpointFilter(new BlueprintBuildScopeFilter("blueprint.compilations.read"))
             .Produces(StatusCodes.Status200OK, contentType: "application/json")
             .Produces(StatusCodes.Status200OK, contentType: "application/xml")
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -71,6 +73,7 @@ public static class BlueprintEndpoints
         group.MapPost("/compilations/{buildId:guid}/promote", PromoteCompilationAsync)
             .WithName("BlueprintPromoteCompilation")
             .RequireGxPCapability("blueprint.compilations.promote")
+            .AddEndpointFilter(new BlueprintBuildScopeFilter("blueprint.compilations.promote"))
             .RequireGxPProductSignature(
                 "blueprint.compilations.promote",
                 static http => http.Request.Path.Value ?? "/api/v1/blueprint/compilations/promote")
@@ -81,20 +84,23 @@ public static class BlueprintEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status423Locked)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapPost("/amendments/impact", AnalyzeAmendmentImpactAsync)
             .WithName("BlueprintAnalyzeAmendmentImpact")
-            .RequireGxPCapability("blueprint.amendments.analyze")
+            .RequireGxPCapability("blueprint.amendments.analyze", static context => BodyStudy<AmendmentImpactRequest>(context, static r => r.StudyKey))
             .Produces<AmendmentBlastRadiusReport>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         group.MapGet("/amendments/impact", ListAmendmentImpactsAsync)
             .WithName("BlueprintListAmendmentImpacts")
-            .RequireGxPCapability("blueprint.amendments.read")
+            .RequireGxPCapability("blueprint.amendments.read", QueryStudy)
             .Produces<IReadOnlyList<AmendmentBlastRadiusReport>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
@@ -103,6 +109,18 @@ public static class BlueprintEndpoints
 
         return endpoints;
     }
+
+    /// <summary>The study the request body acts on, so a study named elsewhere in the request cannot authorize it.</summary>
+    private static string? BodyStudy<TRequest>(EndpointFilterInvocationContext context, Func<TRequest, ClinicalStudyId> study) =>
+        context.Arguments.OfType<TRequest>().FirstOrDefault() is { } request && !study(request).IsEmpty
+            ? study(request).ToString()
+            : null;
+
+    /// <summary>The study the list is read for, so a study named elsewhere in the request cannot authorize it.</summary>
+    private static string? QueryStudy(EndpointFilterInvocationContext context) =>
+        context.Arguments.OfType<Guid>().FirstOrDefault() is var studyKey && studyKey != Guid.Empty
+            ? new ClinicalStudyId(studyKey).ToString()
+            : null;
 
     private static async Task<IResult> CompileProtocolAsync(
         [FromBody] BlueprintCompilationRequest request,
