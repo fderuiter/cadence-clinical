@@ -2,7 +2,7 @@
 
 - **ID:** ADR-2360
 - **Date:** 2026-08-11
-- **Last-Revised:** 2026-12-01
+- **Last-Revised:** 2026-12-27
 - **Status:** Amended
 - **Category:** legacy
 - **Scope:** Folio
@@ -14,7 +14,7 @@
 - **Enforced-By:** Scheduled: Phase 5
 
 > [!NOTE]
-> **Amended (2026-12-01).** The [dated amendment](#amendment-2026-12-01) defines how to apply this decision.
+> **Amended (2026-12-01, 2026-12-27).** The dated amendments of [2026-12-01](#amendment-2026-12-01) and [2026-12-27](#amendment-2026-12-27) define how to apply this decision.
 
 - **Authors:** @jules
 - **Deciders:** @jules, @fderuiter
@@ -81,3 +81,12 @@ Leverage a 4-digit user PIN to wrap the cryptographic master key, storing only t
 Retain durable encryption for local clinical staging only inside approved workflows. Revalidate scope and revision through Core whenever Folio data is replayed.
 
 See the [Product Taxonomy and Branding ADR](platform/2026-12-01-product-taxonomy-and-branding.md) for product ownership and migration gates. References to the earlier implementation document the original decision.
+
+## Amendment (2026-12-27)
+
+These rules apply to the participant portal's offline store (BEAC-NFR-702, BEAC-NFR-714).
+
+- Everything in a queued submission that the participant wrote or that identifies them is stored only encrypted. That includes the signing reason and the answers the server returns after resolving a conflict. When no key is in memory, resolved answers are left out.
+- Unlocking and offline signing share one count of wrong PINs, stored in the participant's own database. The fifth wrong PIN pauses both.
+- A pending PIN reset names the participant who asked for it. Any other marker is discarded and erases nothing.
+- When a session with no PIN goes idle, the portal empties its stores and shows a lock that only a fresh sign-in opens, including after a reload. The encrypted database stays on the device.

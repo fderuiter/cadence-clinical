@@ -1716,18 +1716,23 @@
       "apps/subject-portal/src/stores/state.js",
       "apps/subject-portal/src/sync-queue.js",
       "apps/subject-portal/src/bootstrap/initialize.js",
-      "apps/subject-portal/src/components/PinSetupModal.vue"
+      "apps/subject-portal/src/components/PinSetupModal.vue",
+      "apps/subject-portal/src/features/pin-vault.js",
+      "apps/subject-portal/src/bootstrap/idle-lock.js",
+      "apps/subject-portal/src/components/IdleLockModal.vue"
     ],
     "test_evidence": [
       "apps/subject-portal/tests/session-security-vault.test.js",
       "apps/subject-portal/tests/prod_bundle_stripping.test.js",
       "apps/subject-portal/tests/pin-wrapper.test.js",
-      "apps/subject-portal/tests/e2e/production-screen-gating.spec.js"
+      "apps/subject-portal/tests/e2e/production-screen-gating.spec.js",
+      "apps/subject-portal/tests/offline-vault-and-lock.test.js",
+      "apps/subject-portal/tests/e2e/offline-vault-and-lock.spec.js"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Participant portal session boundary verified: production builds strip storage mock_token/mock_user_id auth bypass at compile time, enforce 6-digit PIN with IndexedDB-persisted lockout, trigger 15-minute wall-clock idle lock with atomic draft flush before key zeroization, reset all 9 Pinia stores, and destroy participant IndexedDB on logout. Remaining gap: privileged staff MFA/step-up backend verification.",
+    "gap_summary": "Participant portal session boundary verified: production builds strip storage mock_token/mock_user_id auth bypass at compile time, enforce 6-digit PIN with IndexedDB-persisted lockout, trigger 15-minute wall-clock idle lock with atomic draft flush before key zeroization, hold a sign-in lock screen across reloads when no PIN is set, count wrong PINs from unlocking and offline signing against one five-attempt cap, reset all 9 Pinia stores, and destroy participant IndexedDB on logout. Remaining gap: privileged staff MFA/step-up backend verification.",
     "pr_ref": null,
     "last_verified_sha": null
   },
@@ -2147,16 +2152,20 @@
       "apps/subject-portal/src/features/epro-online-signing.js",
       "apps/subject-portal/src/features/epro-offline-queue.js",
       "apps/subject-portal/src/features/consent-online-signing.js",
-      "apps/subject-portal/src/stores/state.js"
+      "apps/subject-portal/src/stores/state.js",
+      "apps/subject-portal/src/infrastructure/offline-vault.js",
+      "apps/subject-portal/src/sync-queue.js"
     ],
     "test_evidence": [
       "apps/subject-portal/tests/prod_bundle_stripping.test.js",
-      "apps/subject-portal/tests/session-security-vault.test.js"
+      "apps/subject-portal/tests/session-security-vault.test.js",
+      "apps/subject-portal/tests/offline-vault-and-lock.test.js",
+      "apps/subject-portal/tests/e2e/offline-vault-and-lock.spec.js"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Participant portal production bundle verified to contain zero mock_token/mock_user_id credential markers, EPRO_SUBMIT audit records emit SHA-256 digests and answer counts without raw answers, SIGN_CONSENT masks participant identifiers, and logout revokes blob URLs. Remaining gap: backend export content scanning.",
+    "gap_summary": "Participant portal production bundle verified to contain zero mock_token/mock_user_id credential markers, EPRO_SUBMIT audit records emit SHA-256 digests and answer counts without raw answers, SIGN_CONSENT masks participant identifiers, logout revokes blob URLs, and queued submissions keep answers, server-resolved answers and signing reasons only as AES-256-GCM ciphertext in IndexedDB. Remaining gap: backend export content scanning.",
     "pr_ref": null,
     "last_verified_sha": null
   },

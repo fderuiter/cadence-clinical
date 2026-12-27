@@ -69,6 +69,7 @@
     <ReconsentModal />
     <PinSetupModal />
     <PinUnlockModal />
+    <IdleLockModal />
 
     <!-- Activity log at the bottom for patient transparency & 21 CFR compliance review -->
     <LedgerFooter />
@@ -112,10 +113,15 @@ import ReconsentModal from "./components/ReconsentModal.vue";
 import SyncDrawer from "./components/SyncDrawer.vue";
 import SyncSuspendedBanner from "./components/SyncSuspendedBanner.vue";
 
+// Fetched right after start-up, long before the first idle lock can fire.
+const loadIdleLockModal = () => import("./components/IdleLockModal.vue");
+const IdleLockModal = defineAsyncComponent(loadIdleLockModal);
+
 const loadSignatureModal = () => import("./components/SignatureModal.vue");
 const SignatureModal = defineAsyncComponent(loadSignatureModal);
 
 onMounted(() => {
+  void loadIdleLockModal().catch(() => {});
   if (typeof navigator === "undefined" || navigator.onLine !== false) {
     void loadSignatureModal().catch(() => {});
     void import("./features/signature-submit.js").catch(() => {});

@@ -193,6 +193,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
   });
 
   it("triggers server-rule diary stipend endpoint without client-supplied amount upon ePRO sync and updates wallet balance", async () => {
+    state.consentContent = { consent_revision: "v2.0" };
     await queueSubmission({
       subject_id: mockUserId,
       diary_id: "inst_daily_diary",
@@ -312,6 +313,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
   });
 
   it("forwards syncVerificationToken from confirmed epro/sync and isolated epro/submit responses to diary-stipend", async () => {
+    state.consentContent = { consent_revision: "v2.0" };
     await queueSubmission({
       subject_id: mockUserId,
       diary_id: "inst_daily_diary",

@@ -48,6 +48,10 @@ export const useSessionStore = defineStore("session", {
         isLockedOut: false,
         requiresReauth: false,
       },
+      idleLock: {
+        isOpen: false,
+        lostUnsavedAnswers: false,
+      },
     };
   },
 });

@@ -40,8 +40,9 @@ function hasActiveModalOrDrawer() {
     state.isSyncDrawerOpen ||
     state.disburseModalOpen ||
     state.questionnaireCancelConfirmOpen ||
-    state.session?.pinSetup?.isOpen ||
-    state.session?.pinUnlock?.isOpen
+    state.pinSetup?.isOpen ||
+    state.pinUnlock?.isOpen ||
+    state.idleLock?.isOpen
   );
 }
 

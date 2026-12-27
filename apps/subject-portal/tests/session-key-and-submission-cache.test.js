@@ -490,6 +490,7 @@ describe("Session CryptoKey, IndexedDB handle, and submission projection caching
     const importKeySpy = vi.spyOn(globalThis.crypto.subtle, "importKey");
     const openSpy = vi.spyOn(indexedDB, "open");
 
+    state.consentContent = { consent_revision: "v2.0" };
     state.pinUnlock.pin = "135790";
     await handlePINUnlockSubmit();
 
