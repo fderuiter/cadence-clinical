@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.Trust;
 using Cadence.Kernel.Commands;
@@ -152,6 +153,11 @@ internal sealed class ReviseProtocolDraftHandler(IProtocolConformanceGate? confo
             return KernelErrors.NotFound;
         }
 
+        if (ProtocolDecisions.RevisionConflict(version, command.ExpectedRevision) is { } moved)
+        {
+            return moved;
+        }
+
         if (command.ExpectedCurrentVersionId is { IsEmpty: false } expectedId)
         {
             await context.Work.LockAsync<Study>(version.StudyId, cancellationToken).ConfigureAwait(false);
@@ -198,6 +204,11 @@ internal sealed class SubmitProtocolVersionForReviewHandler(
         if (await context.Work.FindAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false) is not { } version)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (ProtocolDecisions.RevisionConflict(version, command.ExpectedRevision) is { } moved)
+        {
+            return moved;
         }
 
         if (version.Status == ProtocolVersionStatus.Draft
@@ -307,7 +318,7 @@ internal sealed class ReturnProtocolVersionToDraftHandler : ICommandHandler<Retu
         ReturnProtocolVersionToDraft command, ICommandContext context, CancellationToken cancellationToken) =>
         ProtocolVersionStates.ChangeAsync(context, command.ProtocolVersionId, cancellationToken, version =>
         {
-            if (version.ReturnToDraft() is { } error)
+            if ((ProtocolDecisions.RevisionConflict(version, command.ExpectedRevision) ?? version.ReturnToDraft()) is { } error)
             {
                 return error;
             }
@@ -345,26 +356,6 @@ public sealed record ProtocolApprovalReadinessEvaluation(
 /// <summary>Read-only precheck for the forked protocol amendment simulation review gate (K-PROT-2, K-SIM-5).</summary>
 public static class ProtocolApprovalSimulationGate
 {
-    /// <summary>Verifies whether a forked protocol version satisfies the simulation review gate prior to approval.</summary>
-    public static Task<KernelError?> CheckAsync(
-        TenantId tenantId,
-        IKernelUnitOfWorkFactory unitOfWorkFactory,
-        IAttestationVerifier verifier,
-        Actor actor,
-        DateTimeOffset recordedAt,
-        ProtocolVersionId versionId,
-        AttestationId? explicitReviewAttestationId,
-        CancellationToken cancellationToken) =>
-        ApproveProtocolVersionHandler.CheckSimulationReviewGateAsync(
-            tenantId,
-            unitOfWorkFactory,
-            verifier,
-            actor,
-            recordedAt,
-            versionId,
-            explicitReviewAttestationId,
-            cancellationToken);
-
     /// <summary>Evaluates full approval readiness, matching simulation report evidence, and verified review attestation for a protocol version.</summary>
     public static Task<ProtocolApprovalReadinessEvaluation?> EvaluateAsync(
         TenantId tenantId,
@@ -391,19 +382,28 @@ public static class ProtocolApprovalSimulationGate
 /// version's content hash (spec §6.2, 21 CFR 11.70). For a forked amendment (K-PROT-2, K-SIM-5), approval also requires
 /// a verified <see cref="AttestationMeaning.Reviewed"/> attestation over a saved <see cref="ArtifactKind.SimulationReport"/>
 /// artifact bound to both the parent and amended protocol versions. The approval writes the design's elements as lineage
-/// parts of the approved version (ADR-2474).
+/// parts of the approved version (ADR-2474). The signature, when the command carries it, the published form snapshot and
+/// the capture requirements commit with the approval in one transaction, or none of them does.
 /// </summary>
 internal sealed class ApproveProtocolVersionHandler(
     IAttestationVerifier verifier,
     IProtocolFormCompiler? formCompiler = null,
-    IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<ApproveProtocolVersion, ProtocolVersionState>
+    IProtocolConformanceGate? conformanceGate = null,
+    IAuthorizationProbe? probe = null) : ICommandHandler<ApproveProtocolVersion, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         ApproveProtocolVersion command, ICommandContext context, CancellationToken cancellationToken)
     {
+        // Two people can approve at once: the second waits here, then reads what the first decided.
+        await context.Work.LockAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false) is not { } version)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (ProtocolDecisions.RevisionConflict(version, command.ExpectedRevision) is { } moved)
+        {
+            return moved;
         }
 
         if (version.Status != ProtocolVersionStatus.InReview)
@@ -417,8 +417,9 @@ internal sealed class ApproveProtocolVersionHandler(
             return conformanceError;
         }
 
-        if (await ProtocolVersionStates.VerifyAsync(verifier, context, command.AttestationId, AttestationMeaning.Approved, version, cancellationToken)
-                .ConfigureAwait(false) is { } rejected)
+        if (await ProtocolDecisions.SignOrVerifyAsync(
+                verifier, probe, context, command.AttestationId, AttestationMeaning.Approved, version, command.Signature,
+                command.ExpectedContentHash, command.ReasonForChange, cancellationToken).ConfigureAwait(false) is { } rejected)
         {
             return rejected;
         }
@@ -445,6 +446,10 @@ internal sealed class ApproveProtocolVersionHandler(
 
         context.Work.Raise(new ProtocolVersionApproved(
             version.TenantId, version.StudyId, version.Id, version.Number, version.ContentHash!, command.AttestationId));
+        if (await ProtocolDecisions.DefineCaptureRequirementsAsync(probe, context, command, version, cancellationToken).ConfigureAwait(false) is { } invalidRequirement)
+        {
+            return invalidRequirement;
+        }
 
         if (formCompiler is not null && version.Design() is { } design)
         {
@@ -490,17 +495,6 @@ internal sealed class ApproveProtocolVersionHandler(
         return ProtocolVersionStates.Of(version);
     }
 
-    public static Task<KernelError?> CheckSimulationReviewGateAsync(
-        TenantId tenantId,
-        IKernelUnitOfWorkFactory unitOfWorkFactory,
-        IAttestationVerifier verifier,
-        Actor actor,
-        DateTimeOffset recordedAt,
-        ProtocolVersionId versionId,
-        AttestationId? explicitReviewAttestationId,
-        CancellationToken cancellationToken) =>
-        VerifyGateCoreAsync(tenantId, unitOfWorkFactory, verifier, actor, recordedAt, versionId, explicitReviewAttestationId, cancellationToken);
-
     public static async Task<ProtocolApprovalReadinessEvaluation?> EvaluateApprovalReadinessAsync(
         TenantId tenantId,
         IKernelUnitOfWorkFactory unitOfWorkFactory,
@@ -535,46 +529,6 @@ internal sealed class ApproveProtocolVersionHandler(
             tenantId,
             tx.Work,
             version,
-            explicitReviewAttestationId,
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task<KernelError?> VerifyGateCoreAsync(
-        TenantId tenantId,
-        IKernelUnitOfWorkFactory unitOfWorkFactory,
-        IAttestationVerifier verifier,
-        Actor actor,
-        DateTimeOffset recordedAt,
-        ProtocolVersionId versionId,
-        AttestationId? explicitReviewAttestationId,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(unitOfWorkFactory);
-        ArgumentNullException.ThrowIfNull(verifier);
-        ArgumentNullException.ThrowIfNull(actor);
-
-        var probeCommand = new ApproveProtocolVersion(tenantId, versionId, AttestationId.New(), "precheck", "Simulation review gate precheck", explicitReviewAttestationId);
-        var execution = new CommandExecution(
-            probeCommand,
-            probeCommand.GetType().Name,
-            actor,
-            recordedAt,
-            Guid.CreateVersion7(),
-            new CommandMetadata(Guid.CreateVersion7()),
-            "precheck");
-        await using var tx = unitOfWorkFactory.Begin(execution);
-        var amended = await tx.Work.ReadAsync<ProtocolVersion>(versionId, cancellationToken).ConfigureAwait(false);
-        if (amended?.ParentVersionId is not { } parentId)
-        {
-            return null;
-        }
-
-        return await VerifySimulationReviewGateAsync(
-            verifier,
-            tenantId,
-            tx.Work,
-            amended,
-            parentId,
             explicitReviewAttestationId,
             cancellationToken).ConfigureAwait(false);
     }
@@ -941,16 +895,23 @@ internal sealed class ApproveProtocolVersionHandler(
 
 /// <summary>
 /// Handles <see cref="WithdrawProtocolVersion"/>: the named attestation must mean <c>Withdrawn</c> and sign this
-/// version's content hash; the reason for change is the withdrawal reason.
+/// version's content hash; the reason for change is the withdrawal reason. The version's effectivities end in the same
+/// transaction, under the version's lock, so no effectivity can be declared for it in between.
 /// </summary>
-internal sealed class WithdrawProtocolVersionHandler(IAttestationVerifier verifier) : ICommandHandler<WithdrawProtocolVersion, ProtocolVersionState>
+internal sealed class WithdrawProtocolVersionHandler(IAttestationVerifier verifier, IAuthorizationProbe? probe = null) : ICommandHandler<WithdrawProtocolVersion, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         WithdrawProtocolVersion command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false) is not { } version)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (ProtocolDecisions.RevisionConflict(version, command.ExpectedRevision) is { } moved)
+        {
+            return moved;
         }
 
         if (version.Status is not (ProtocolVersionStatus.InReview or ProtocolVersionStatus.Approved))
@@ -958,8 +919,9 @@ internal sealed class WithdrawProtocolVersionHandler(IAttestationVerifier verifi
             return version.Withdraw(command.AttestationId, command.ReasonForChange)!;
         }
 
-        if (await ProtocolVersionStates.VerifyAsync(verifier, context, command.AttestationId, AttestationMeaning.Withdrawn, version, cancellationToken)
-                .ConfigureAwait(false) is { } rejected)
+        if (await ProtocolDecisions.SignOrVerifyAsync(
+                verifier, probe, context, command.AttestationId, AttestationMeaning.Withdrawn, version, command.Signature,
+                command.ExpectedContentHash, command.ReasonForChange, cancellationToken).ConfigureAwait(false) is { } rejected)
         {
             return rejected;
         }
@@ -971,7 +933,9 @@ internal sealed class WithdrawProtocolVersionHandler(IAttestationVerifier verifi
 
         context.Work.Raise(new ProtocolVersionWithdrawn(
             version.TenantId, version.StudyId, version.Id, command.AttestationId, command.ReasonForChange));
-        return ProtocolVersionStates.Of(version);
+        return await ProtocolDecisions.EndEffectivitiesAsync(context, version, cancellationToken).ConfigureAwait(false) is { } conflict
+            ? conflict
+            : ProtocolVersionStates.Of(version);
     }
 }
 
@@ -1163,6 +1127,11 @@ internal sealed class ImportProtocolDraftHandler(IProtocolConformanceGate? confo
                     }
 
                     var existing = await context.Work.ReadAllAsync<ProtocolVersion>(v => v.StudyId == studyId, cancellationToken).ConfigureAwait(false);
+                    if (ProtocolDecisions.BasisConflict(existing.MaxBy(v => v.Number), command.ExpectedVersion) is { } outdated)
+                    {
+                        return outdated;
+                    }
+
                     CommandResult<ProtocolVersion> created;
                     if (existing.Count == 0)
                     {
@@ -1201,6 +1170,11 @@ internal sealed class ImportProtocolDraftHandler(IProtocolConformanceGate? confo
                         || existing.StudyId != studyId)
                     {
                         return KernelErrors.NotFound;
+                    }
+
+                    if (ProtocolDecisions.BasisConflict(existing, command.ExpectedVersion) is { } moved)
+                    {
+                        return moved;
                     }
 
                     if (command.Mode == ProtocolDraftImportMode.ReopenInReview && existing.Status != ProtocolVersionStatus.InReview)
@@ -1246,6 +1220,11 @@ internal sealed class ImportProtocolDraftHandler(IProtocolConformanceGate? confo
                         || parent.StudyId != studyId)
                     {
                         return KernelErrors.NotFound.WithMessage("The parent protocol version does not exist.");
+                    }
+
+                    if (ProtocolDecisions.BasisConflict(parent, command.ExpectedVersion) is { } changedParent)
+                    {
+                        return changedParent;
                     }
 
                     var siblings = await context.Work.ReadAllAsync<ProtocolVersion>(v => v.StudyId == studyId, cancellationToken).ConfigureAwait(false);

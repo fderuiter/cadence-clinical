@@ -9329,6 +9329,12 @@
               "null",
               "string"
             ]
+          },
+          "expected_version_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -10789,6 +10795,15 @@
               "null",
               "string"
             ]
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },

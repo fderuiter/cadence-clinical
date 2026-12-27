@@ -324,6 +324,8 @@ export interface components {
       approval_attestation: null | string;
       withdrawal_reason: null | string;
       mask: null | string;
+      /** Format: int64 */
+      revision?: null | number | string;
     };
     Kernel_KernelRegisterArtifactRequest: {
       kind: null | string;

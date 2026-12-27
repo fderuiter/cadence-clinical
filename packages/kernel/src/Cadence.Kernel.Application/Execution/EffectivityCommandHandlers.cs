@@ -37,6 +37,8 @@ internal sealed class DeclareEffectivityHandler : ICommandHandler<DeclareEffecti
             return KernelErrors.AlreadyExists;
         }
 
+        // Taken first and shared with the version's withdrawal, which ends every effectivity it finds.
+        await context.Work.LockAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.ReadAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false) is not { } version)
         {
             return EffectivityErrors.ProtocolVersionUnknown;

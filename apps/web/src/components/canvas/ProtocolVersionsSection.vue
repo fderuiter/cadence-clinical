@@ -954,8 +954,10 @@
       :study-ref="studyNodeRef"
       :study-code="studyCode"
       :selected-version-ref="activeSummaryVersionRef"
+      :expected-version-ref="importBasisRef"
       :can-govern="canImportDraft"
       @imported="onDraftImported"
+      @failed="reloadIfOutdated"
     />
 
     <BlueprintAmendmentImpactPanel
@@ -1040,6 +1042,11 @@ import {
 import { parseNodeRef } from "../../canvas/nodeRef";
 import { maskReasonWords, seedNodeSummary } from "../../canvas/nodeResolver";
 import { pickDefaultProtocolVersionRef } from "../../canvas/protocolVersionDefaults";
+import {
+  importBasisOf,
+  isRevisionConflict,
+  pinnedTo,
+} from "../../composables/canvas/protocolRevisions";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { useAuthStore } from "../../stores/auth";
@@ -1677,6 +1684,18 @@ async function refreshVersions() {
   seedVersions(listed);
 }
 
+const importBasisRef = computed(() => importBasisOf(versions.value));
+
+/** Someone else changed the version first: show what it is now, next to the message that says so. */
+async function reloadIfOutdated(err: unknown) {
+  if (!isRevisionConflict(err)) return;
+  try {
+    await refreshVersions();
+  } catch {
+    // The refusal is already on screen; a failed reload adds nothing to it.
+  }
+}
+
 async function submitForReview() {
   const target = activeVersion.value;
   const reason = lifecycleReason.value.trim();
@@ -1687,7 +1706,7 @@ async function submitForReview() {
   let didSubmit = false;
   try {
     const updated = await kernelGovernanceApi.submitProtocolVersionForReview({
-      versionRef: target.ref,
+      versionRef: pinnedTo(target.ref, target.revision),
       reason,
       idempotencyKey: nextIdempotencyKey(),
     });
@@ -1699,6 +1718,7 @@ async function submitForReview() {
     didSubmit = true;
   } catch (err) {
     governanceErrorMessage.value = describeKernelError(err);
+    await reloadIfOutdated(err);
   } finally {
     governanceBusy.value = false;
   }
@@ -1729,7 +1749,7 @@ async function returnToDraft() {
   let didReturn = false;
   try {
     const updated = await kernelGovernanceApi.returnProtocolVersionToDraft({
-      versionRef: target.ref,
+      versionRef: pinnedTo(target.ref, target.revision),
       reason,
       idempotencyKey: nextIdempotencyKey(),
     });
@@ -1740,6 +1760,7 @@ async function returnToDraft() {
     didReturn = true;
   } catch (err) {
     governanceErrorMessage.value = describeKernelError(err);
+    await reloadIfOutdated(err);
   } finally {
     governanceBusy.value = false;
   }
@@ -1878,7 +1899,7 @@ async function approveProtocolWithToken(sigToken: string, reason: string) {
   governanceActionMessage.value = "";
   try {
     const approved = await kernelGovernanceApi.approveProtocolVersion({
-      versionRef: target.ref,
+      versionRef: pinnedTo(target.ref, target.revision),
       meaning: "Approved",
       expectedContentHash: target.content_hash,
       ...(approvalReadiness.value?.review_attestation_ref
@@ -1895,6 +1916,9 @@ async function approveProtocolWithToken(sigToken: string, reason: string) {
     emit("select", approved);
     governanceActionMessage.value = `Signed and approved Version ${approved.number} under 21 CFR Part 11.`;
     return approved;
+  } catch (err) {
+    await reloadIfOutdated(err);
+    throw err;
   } finally {
     governanceBusy.value = false;
   }
@@ -1920,7 +1944,7 @@ async function withdrawProtocolWithToken(sigToken: string, reason: string) {
   governanceActionMessage.value = "";
   try {
     const withdrawn = await kernelGovernanceApi.withdrawProtocolVersion({
-      versionRef: target.ref,
+      versionRef: pinnedTo(target.ref, target.revision),
       meaning: "Withdrawn",
       expectedContentHash: target.content_hash,
       sigToken,
@@ -1928,9 +1952,13 @@ async function withdrawProtocolWithToken(sigToken: string, reason: string) {
       idempotencyKey: nextIdempotencyKey(),
     });
     await refreshVersions();
+    if (studyNodeRef.value) void refreshGovernanceLists(studyNodeRef.value);
     emit("select", withdrawn);
     governanceActionMessage.value = `Signed and withdrew Version ${withdrawn.number} under 21 CFR Part 11.`;
     return withdrawn;
+  } catch (err) {
+    await reloadIfOutdated(err);
+    throw err;
   } finally {
     governanceBusy.value = false;
   }

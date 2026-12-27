@@ -209,6 +209,7 @@ public sealed record KernelAuthorizedSearchResponse(
 /// <param name="ApprovalAttestation">The NodeRef of the attestation that approved it, once approved.</param>
 /// <param name="WithdrawalReason">Why it was withdrawn, once withdrawn.</param>
 /// <param name="Mask">Why the version is masked, or null when visible.</param>
+/// <param name="Revision">Its revision, or null when masked. Pin it on the version's NodeRef (<c>protocol_version:&lt;uuid&gt;@&lt;revision&gt;</c>) when changing the version, and a change made from an older revision is refused with 409.</param>
 public sealed record KernelProtocolVersionResponse(
     string? Ref,
     string? Study,
@@ -219,7 +220,8 @@ public sealed record KernelProtocolVersionResponse(
     string? AmendmentIntent,
     string? ApprovalAttestation,
     string? WithdrawalReason,
-    string? Mask)
+    string? Mask,
+    long? Revision = null)
 {
     internal static KernelProtocolVersionResponse From(ProtocolVersionSummary version, MaskReason? mask) =>
         mask is { } reason
@@ -234,7 +236,8 @@ public sealed record KernelProtocolVersionResponse(
                 version.AmendmentIntent,
                 RefOf(version.ApprovalAttestationId),
                 version.WithdrawalReason,
-                null);
+                null,
+                version.Revision);
 
     private static string? RefOf<TId>(TId? id)
         where TId : struct, IEntityId<TId> => id is { } value ? NodeRef.For(value).ToString() : null;

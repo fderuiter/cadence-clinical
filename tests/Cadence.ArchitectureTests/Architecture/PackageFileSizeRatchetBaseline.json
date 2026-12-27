@@ -13,7 +13,6 @@
   "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs": 934,
   "packages/kernel/src/Cadence.Kernel.Api/KernelSimulationEndpoints.cs": 530,
   "packages/kernel/src/Cadence.Kernel.Api/KernelSimulationResponses.cs": 702,
-  "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportResponses.cs": 505,
   "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs": 1156,
   "packages/kernel/src/Cadence.Kernel.Api/KernelValidationEndpoints.cs": 1641,
   "packages/kernel/src/Cadence.Kernel.Application/Authorization/AuthorityEvaluator.cs": 1199,

@@ -107,6 +107,11 @@ public static partial class KernelStudyImportEndpoints
                     "Supported transition_policy values are 'NewParticipantsOnly', 'RequiresReconsent', 'Automatic', and 'ByCohort'."));
             }
 
+            if (!TryParseExpectedVersion(form["expected_version_ref"].ToString(), out var formExpected))
+            {
+                return ParsedImportInput.Fail(InvalidExpectedVersionProblem());
+            }
+
             return new ParsedImportInput(
                 rawBytes,
                 fileName,
@@ -116,6 +121,7 @@ public static partial class KernelStudyImportEndpoints
                 templateAssignments,
                 formClassification,
                 formPolicy,
+                formExpected,
                 null);
         }
 
@@ -172,6 +178,11 @@ public static partial class KernelStudyImportEndpoints
                 "Supported transition_policy values are 'NewParticipantsOnly', 'RequiresReconsent', 'Automatic', and 'ByCohort'."));
         }
 
+        if (!TryParseExpectedVersion(jsonRequest.ExpectedVersionRef, out var jsonExpected))
+        {
+            return ParsedImportInput.Fail(InvalidExpectedVersionProblem());
+        }
+
         byte[]? contentBytes = null;
         if (!string.IsNullOrEmpty(jsonRequest.Content))
         {
@@ -196,8 +207,32 @@ public static partial class KernelStudyImportEndpoints
             mappedAssignments,
             jsonClassification,
             jsonPolicy,
+            jsonExpected,
             null);
     }
+
+    /// <summary>Reads the pinned protocol version a caller planned its import on; blank means it named none.</summary>
+    private static bool TryParseExpectedVersion(string? raw, out NodeRef? expected)
+    {
+        expected = null;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        if (!NodeRef.TryParse(raw.Trim(), out var parsed) || parsed.Kind != NodeKinds.ProtocolVersion || parsed.Version is null)
+        {
+            return false;
+        }
+
+        expected = parsed;
+        return true;
+    }
+
+    private static ProblemHttpResult InvalidExpectedVersionProblem() =>
+        KernelProblems.BadRequest(
+            "Invalid expected version",
+            "expected_version_ref must be a protocol_version NodeRef pinned to a revision (protocol_version:<uuid>@<revision>).");
 
 
     private static async Task<(byte[] Bytes, bool ExceededLimit)> ReadBoundedBytesAsync(

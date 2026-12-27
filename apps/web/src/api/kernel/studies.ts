@@ -121,6 +121,8 @@ export interface KernelProtocolImportRequest {
   replaceForms?: boolean;
   amendmentClassification?: string | null;
   transitionPolicy?: string | null;
+  /** The protocol version on screen, pinned to its revision; the import is refused when the study has moved on since. */
+  expectedVersionRef?: string | null;
   reason: string;
   idempotencyKey: string;
 }

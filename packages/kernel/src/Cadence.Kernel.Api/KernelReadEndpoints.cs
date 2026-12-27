@@ -758,7 +758,7 @@ public static class KernelReadEndpoints
 
         if (effectiveVersions.Count == 0)
         {
-            var guidance = BuildNoEffectiveVersionGuidance(latestVisibleVersion?.Status);
+            var guidance = KernelScheduleGuidance.NoEffectiveVersion(latestVisibleVersion?.Status);
             return TypedResults.Ok(new KernelEnrollmentScheduleResponse(
                 enrollmentNode.ToString(),
                 studyNode.ToString(),
@@ -850,17 +850,6 @@ public static class KernelReadEndpoints
         effectiveTimeZone is not null
             ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, effectiveTimeZone).DateTime)
             : DateOnly.FromDateTime(utcNow.ToOffset(siteOffset).DateTime);
-
-    private static string BuildNoEffectiveVersionGuidance(ProtocolVersionStatus? latestStatus) =>
-        latestStatus switch
-        {
-            ProtocolVersionStatus.Draft or ProtocolVersionStatus.InReview =>
-                "No protocol version is effective at this study site yet. Submit and approve the protocol draft, then declare and activate site effectivity before capturing scheduled forms.",
-            ProtocolVersionStatus.Approved =>
-                "An approved protocol version exists for this study, but no effectivity is active at this study site yet. Declare and activate site effectivity in Governance to unlock casebook schedule columns.",
-            _ =>
-                "No protocol version is effective at this study site yet. Import and approve a protocol version, then activate site effectivity before capturing scheduled forms.",
-        };
 
     internal static async Task<Results<Ok<IReadOnlyList<KernelProtocolVersionResponse>>, ProblemHttpResult>> ListProtocolVersionsAsync(
         string studyRef,

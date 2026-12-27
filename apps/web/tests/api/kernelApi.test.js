@@ -26,6 +26,8 @@ import { kernelProposalsApi as directProposalsSlice } from "../../src/api/kernel
 import { kernelStudiesApi as directStudiesSlice } from "../../src/api/kernel/studies";
 import { kernelValidationApi as directValidationSlice } from "../../src/api/kernel/validation";
 import { kernelWorkQueuesApi as directWorkQueuesSlice } from "../../src/api/kernel/workQueues";
+import { kernelGovernanceApi } from "../../src/api/kernelGovernanceApi";
+import { pinnedTo } from "../../src/composables/canvas/protocolRevisions";
 import { ApiError } from "../../src/api/client";
 
 const STUDY = "study:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d6e@3";
@@ -91,6 +93,34 @@ describe("kernelApi (ADR-2540)", () => {
     expect(lastRequest().url.pathname).toBe(
       `/api/v1/kernel/protocol-versions/${encodeURIComponent(VERSION)}`
     );
+  });
+
+  it("pins a version to the revision on screen, so a change made from an older one is refused", async () => {
+    const base = VERSION.split("@")[0];
+    expect(pinnedTo(VERSION, 7)).toBe(`${base}@7`);
+    expect(pinnedTo(VERSION, null)).toBe(VERSION);
+
+    fetchSpy.mockResolvedValueOnce(jsonResponse(200, { ref: base }));
+    await kernelGovernanceApi.submitProtocolVersionForReview({
+      versionRef: pinnedTo(VERSION, 7),
+      reason: "Ready for review",
+      idempotencyKey: "submit-7",
+    });
+    expect(lastRequest().url.pathname).toBe(
+      `/api/v1/kernel/protocol-versions/${encodeURIComponent(`${base}@7`)}/submit-for-review`
+    );
+
+    fetchSpy.mockResolvedValueOnce(jsonResponse(200, { version: {} }));
+    await kernelApi.importProtocolDraft({
+      studyRef: STUDY,
+      templateIds: ["dm"],
+      expectedVersionRef: `${base}@7`,
+      reason: "Add demographics",
+      idempotencyKey: "import-7",
+    });
+    await expect(lastRequest().request.clone().json()).resolves.toMatchObject({
+      expected_version_ref: `${base}@7`,
+    });
   });
 
   it("asks CanI with the capability token and the resource only", async () => {

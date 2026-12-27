@@ -62,6 +62,7 @@ internal sealed partial class KernelCommandTransaction(
     private bool _connectionHeld;
     private AuthorizationDecision? _permit;
     private NodeRef? _proposal;
+    private IKernelMultiAggregateRule? _appliedRule;
 
     public IKernelUnitOfWork Work => this;
 
@@ -234,7 +235,7 @@ internal sealed partial class KernelCommandTransaction(
                 KernelAuditAndEventStager.AddEvent(
                     db, execution, attribute.Type, attribute.SchemaVersion,
                     JsonSerializer.SerializeToElement(domainEvent, domainEvent.GetType(), KernelCommandPipelineJson.Options),
-                    occurredValid, aggregate?.Subject);
+                    occurredValid, (_appliedRule?.SubjectOf(domainEvent, changed) ?? aggregate)?.Subject);
             }
 
             Fault(CommitStage.EventsStaged);
@@ -490,18 +491,17 @@ internal sealed partial class KernelCommandTransaction(
             .ToList();
 
         var multiContext = new KernelMultiAggregateContext(execution, _claimed, _collection, _scopeLocked, _lockedScope);
-        var handled = false;
         foreach (var rule in _multiAggregateRules)
         {
             if (rule.TryOrder(multiContext, changed, out var ordered))
             {
                 changed = ordered;
-                handled = true;
+                _appliedRule = rule;
                 break;
             }
         }
 
-        if (!handled && changed.Count > 1)
+        if (_appliedRule is null && changed.Count > 1)
         {
             throw new InvalidOperationException($"K-TX-1: changed {changed.Count} aggregates.");
         }

@@ -112,6 +112,10 @@ public interface IProtocolVersionReader
 /// <param name="AmendmentIntent">What the amendment sets out to change, or null for the first version.</param>
 /// <param name="ApprovalAttestationId">The attestation that approved it, once approved.</param>
 /// <param name="WithdrawalReason">Why it was withdrawn, once withdrawn.</param>
+/// <param name="Revision">
+/// Its revision, which every change to the version raises: a change names the revision it was made from, so one made from an
+/// older revision is refused. Null when the source does not track it.
+/// </param>
 public sealed record ProtocolVersionSummary(
     ProtocolVersionId Id,
     StudyId StudyId,
@@ -121,4 +125,5 @@ public sealed record ProtocolVersionSummary(
     string? ContentHash,
     string? AmendmentIntent,
     AttestationId? ApprovalAttestationId,
-    string? WithdrawalReason);
+    string? WithdrawalReason,
+    long? Revision = null);

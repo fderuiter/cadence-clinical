@@ -24,6 +24,7 @@ export async function executeProtocolDraftImport({
   replaceForms = false,
   amendmentClassification,
   transitionPolicy,
+  expectedVersionRef,
   reason,
   idempotencyKey,
 }: KernelProtocolImportRequest): Promise<KernelProtocolDraftSummary> {
@@ -57,6 +58,9 @@ export async function executeProtocolDraftImport({
     }
     if (transitionPolicy) {
       formData.append("transition_policy", transitionPolicy);
+    }
+    if (expectedVersionRef) {
+      formData.append("expected_version_ref", expectedVersionRef);
     }
 
     try {
@@ -94,6 +98,7 @@ export async function executeProtocolDraftImport({
         template_assignments: serializedAssignments,
         amendment_classification: amendmentClassification ?? null,
         transition_policy: transitionPolicy ?? null,
+        expected_version_ref: expectedVersionRef ?? null,
       },
       headers: mutationHeaders(reason, idempotencyKey),
     })

@@ -1,8 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Protocol;
+using Cadence.Kernel.References;
 using Cadence.Kernel.Tenancy;
 
 namespace Cadence.Kernel.Commands;
@@ -28,6 +31,8 @@ public sealed record CreateProtocolDraft(
 /// <summary>Replaces a draft's content, and for a forked draft optionally its amendment.</summary>
 /// <remarks>
 /// <para><c>Amendment</c>: The replacement amendment of a forked draft; null keeps the current one.</para>
+/// <para><c>ExpectedRevision</c>: The version's revision the new content was edited from; a draft that has moved since is
+/// refused with <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips the check.</para>
 /// </remarks>
 [KernelCapability("protocol.revise_draft", VerbClass.Propose, Resource = nameof(ReviseProtocolDraft.ProtocolVersionId))]
 [KernelProductFamily(ProductFamily.Blueprint)]
@@ -39,9 +44,14 @@ public sealed record ReviseProtocolDraft(
     ProtocolAmendment? Amendment,
     string IdempotencyKey,
     string ReasonForChange,
-    ProtocolVersionId? ExpectedCurrentVersionId = null) : ICommand<ProtocolVersionState>;
+    ProtocolVersionId? ExpectedCurrentVersionId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpectedRevision = null) : ICommand<ProtocolVersionState>;
 
 /// <summary>Freezes a draft for review and computes its content hash, which approval attestations bind to.</summary>
+/// <remarks>
+/// <para><c>ExpectedRevision</c>: The version's revision the caller read; a version that has moved since is refused with
+/// <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips the check.</para>
+/// </remarks>
 [KernelCapability("protocol.submit_for_review", VerbClass.Propose, Resource = nameof(SubmitProtocolVersionForReview.ProtocolVersionId))]
 [KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
@@ -49,9 +59,14 @@ public sealed record SubmitProtocolVersionForReview(
     TenantId TenantId,
     ProtocolVersionId ProtocolVersionId,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<ProtocolVersionState>;
+    string ReasonForChange,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpectedRevision = null) : ICommand<ProtocolVersionState>;
 
 /// <summary>Returns a version in review to draft so it can be revised; its content hash is cleared.</summary>
+/// <remarks>
+/// <para><c>ExpectedRevision</c>: The version's revision the caller read; a version that has moved since is refused with
+/// <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips the check.</para>
+/// </remarks>
 [KernelCapability("protocol.return_to_draft", VerbClass.Approve, Resource = nameof(ReturnProtocolVersionToDraft.ProtocolVersionId))]
 [KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
@@ -59,7 +74,8 @@ public sealed record ReturnProtocolVersionToDraft(
     TenantId TenantId,
     ProtocolVersionId ProtocolVersionId,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<ProtocolVersionState>;
+    string ReasonForChange,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpectedRevision = null) : ICommand<ProtocolVersionState>;
 
 /// <summary>
 /// Approves a version in review. <c>AttestationId</c> must name an attestation with meaning
@@ -67,6 +83,18 @@ public sealed record ReturnProtocolVersionToDraft(
 /// verified <c>Reviewed</c> attestation over a saved <c>SimulationReport</c> artifact matching both parent and amended
 /// protocol versions (either named by <c>ReviewAttestationId</c> or recorded in the tenant).
 /// </summary>
+/// <remarks>
+/// <para><c>Signature</c>: How the signer re-authenticated. When set, the command records the <c>Approved</c> attestation under
+/// <c>AttestationId</c> in its own transaction, so the decision and its signature commit together or not at all; the signer
+/// also needs <c>attestation.sign</c>. Null means the attestation was recorded before. It takes no part in idempotency: a
+/// retry signs in again.</para>
+/// <para><c>ExpectedRevision</c>: The version's revision the signer read; a version that has moved since is refused with
+/// <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips the check.</para>
+/// <para><c>ExpectedContentHash</c>: The frozen content hash the signer read (21 CFR 11.70). Null skips the check.</para>
+/// <para><c>CaptureRequirements</c>: The qualifications people need before they capture data under the version, defined in
+/// the same transaction when the approver holds <c>qualification_requirement.define</c>. One that already exists is
+/// kept.</para>
+/// </remarks>
 [KernelCapability("protocol.approve", VerbClass.Approve, Resource = nameof(ApproveProtocolVersion.ProtocolVersionId))]
 [KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
@@ -76,13 +104,39 @@ public sealed record ApproveProtocolVersion(
     AttestationId AttestationId,
     string IdempotencyKey,
     string ReasonForChange,
-    AttestationId? ReviewAttestationId = null) : ICommand<ProtocolVersionState>;
+    AttestationId? ReviewAttestationId = null,
+    [property: JsonIgnore] ProtocolDecisionSignature? Signature = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpectedRevision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedContentHash = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProtocolCaptureRequirement>? CaptureRequirements = null)
+    : ICommand<ProtocolVersionState>;
+
+/// <summary>How the person signing a protocol decision re-authenticated (21 CFR 11.200).</summary>
+/// <param name="AuthenticatedAt">When the signer last authenticated.</param>
+/// <param name="Method">How the signer authenticated, for example <c>pwd+otp</c>.</param>
+public sealed record ProtocolDecisionSignature(DateTimeOffset AuthenticatedAt, string Method);
+
+/// <summary>A qualification a person needs before they use <paramref name="Capability"/> under the approved version (K-AUTH-5).</summary>
+/// <param name="RequirementId">The requirement to define.</param>
+/// <param name="Capability">The gated capability token.</param>
+/// <param name="QualificationCode">The qualification it needs.</param>
+public sealed record ProtocolCaptureRequirement(QualificationRequirementId RequirementId, string Capability, string QualificationCode);
 
 /// <summary>
 /// Withdraws a version in review or approved; terminal. The reason for change is the withdrawal reason, and
 /// <c>AttestationId</c> must name an attestation with meaning <c>Withdrawn</c> bound to the version's
-/// content hash.
+/// content hash. Every effectivity of the version that is not withdrawn yet ends with it, at the same instant, so the
+/// version is selected for no new form, site or participant from then on (spec §7.1).
 /// </summary>
+/// <remarks>
+/// <para><c>Signature</c>: How the signer re-authenticated. When set, the command records the <c>Withdrawn</c> attestation under
+/// <c>AttestationId</c> in its own transaction, so the decision and its signature commit together or not at all; the signer
+/// also needs <c>attestation.sign</c>. Null means the attestation was recorded before. It takes no part in idempotency: a
+/// retry signs in again.</para>
+/// <para><c>ExpectedRevision</c>: The version's revision the signer read; a version that has moved since is refused with
+/// <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips the check.</para>
+/// <para><c>ExpectedContentHash</c>: The frozen content hash the signer read (21 CFR 11.70). Null skips the check.</para>
+/// </remarks>
 [KernelCapability("protocol.withdraw", VerbClass.Approve, Resource = nameof(WithdrawProtocolVersion.ProtocolVersionId))]
 [KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
@@ -91,7 +145,10 @@ public sealed record WithdrawProtocolVersion(
     ProtocolVersionId ProtocolVersionId,
     AttestationId AttestationId,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<ProtocolVersionState>;
+    string ReasonForChange,
+    [property: JsonIgnore] ProtocolDecisionSignature? Signature = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpectedRevision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedContentHash = null) : ICommand<ProtocolVersionState>;
 
 /// <summary>
 /// Starts an amended draft from an approved version. The draft copies the parent's content, takes the study's next
@@ -141,6 +198,12 @@ public sealed record StagedProtocolConcept(
 /// Atomically commits newly staged <see cref="StagedProtocolConcept"/> records and creates, forks, or revises a
 /// study's draft <c>ProtocolVersion</c> under the study's scope lock after structural import validation completes.
 /// </summary>
+/// <remarks>
+/// <para><c>ExpectedVersion</c>: The protocol version, pinned to the revision read, that the content was merged onto: the
+/// draft or in-review version it revises, or the approved version it forks. When the study's current version is another one
+/// or has moved since, the import is refused with <see cref="KernelErrors.ConcurrencyConflict"/>, so neither edit is lost.
+/// Null skips the check.</para>
+/// </remarks>
 [KernelCapability("protocol.import_draft", VerbClass.Propose, Resource = nameof(ImportProtocolDraft.StudyId), InCatalogue = false)]
 [KernelProductFamily(ProductFamily.Blueprint)]
 [RaisesKernelErrors(
@@ -172,7 +235,8 @@ public sealed record ImportProtocolDraft(
     string IdempotencyKey,
     string ReasonForChange,
     string? RequestFingerprint = null,
-    ProtocolVersionId? ExpectedCurrentVersionId = null) : ICommand<ProtocolVersionState>;
+    ProtocolVersionId? ExpectedCurrentVersionId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeRef? ExpectedVersion = null) : ICommand<ProtocolVersionState>;
 
 /// <summary>A protocol version's identity and lifecycle position after a command.</summary>
 /// <remarks>
