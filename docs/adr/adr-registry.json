@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 667,
-    "active": 445,
+    "total": 671,
+    "active": 448,
     "byStatus": {
-      "Accepted": 187,
+      "Accepted": 190,
       "Amended": 258,
-      "Proposed": 0,
+      "Proposed": 1,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 315,
+    "activeWithConcreteEnforcement": 318,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.79
+    "enforcementCoveragePercent": 70.98
   },
   "adrs": [
     {
@@ -7107,7 +7107,7 @@
       "category": "legacy",
       "path": "docs/adr/2026-08-11-persistent-local-pin-wrapper-and-indexeddb-security.md",
       "date": "2026-08-11",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-27",
       "status": "Amended",
       "scope": [
         "Folio"
@@ -12281,7 +12281,7 @@
       "category": "legacy",
       "path": "docs/adr/2026-10-19-observation-values-are-typed.md",
       "date": "2026-10-19",
-      "lastRevised": "2026-12-01",
+      "lastRevised": "2026-12-27",
       "status": "Accepted",
       "scope": [
         "Folio"
@@ -12297,7 +12297,8 @@
       ],
       "relatedAdrs": [],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs"
+        "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelObservationDatatypePostgresTests.cs"
       ]
     },
     {
@@ -15406,6 +15407,103 @@
       ]
     },
     {
+      "id": "ADR-KERNEL-20261227-compiled-forms-keep-structure-and-item-value-format",
+      "title": "Compiled Forms Keep Their Structure, and Collection Items State a Value Format",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-27-compiled-forms-keep-structure-and-item-value-format.md",
+      "date": "2026-12-27",
+      "lastRevised": "2026-12-27",
+      "status": "Proposed",
+      "scope": [
+        "Core",
+        "Blueprint"
+      ],
+      "gxpImpact": [
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2623",
+        "ADR-KERNEL-20261221-terminology-binding-codelist-subsets-and-cdisc-mapping"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Packages/ProtocolFormCompilerTests.cs",
+        "tests/Cadence.UnitTests/Kernel/Protocol/ProtocolDesignTests.cs",
+        "tests/Cadence.UnitTests/Kernel/ObservationValueTests.cs",
+        "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintFormFieldMappingExpectationsTests.cs",
+        "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintTerminologyLifecyclePostgresTests.CompiledForms.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261227-protocol-decisions-commit-as-one",
+      "title": "Protocol Decisions Commit as One and Name the Revision They Were Made On",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-27-protocol-decisions-commit-as-one.md",
+      "date": "2026-12-27",
+      "lastRevised": "2026-12-27",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Blueprint",
+        "Folio"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-2452",
+        "ADR-2456",
+        "ADR-2622"
+      ],
+      "relatedAdrs": [
+        "ADR-2621",
+        "ADR-2809"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.IntegrationTests/Kernel/KernelFormLifecycleGuardPostgresTests.cs",
+        "tests/Cadence.UnitTests/Kernel/ProtocolDecisionMultiAggregateRuleTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261227-query-assertions-join-the-module-command",
+      "title": "Query Assertions Join the Module Command That States Them",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-27-query-assertions-join-the-module-command.md",
+      "date": "2026-12-27",
+      "lastRevised": "2026-12-27",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Folio"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-2622",
+        "ADR-KERNEL-20261128-synchronous-query-projection-milestone-lock-readiness-and-asymmetric-database-lock-certificates"
+      ],
+      "relatedAdrs": [
+        "ADR-2600",
+        "ADR-2621",
+        "ADR-2625",
+        "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary"
+      ],
+      "enforcedBy": [
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/FormQueryKernelAtomicityPostgresTests.cs",
+        "tests/Cadence.UnitTests/Kernel/Evidence/ModuleQueryAssertionTests.cs"
+      ]
+    },
+    {
       "id": "ADR-OPERATIONS-20261209-atlas-deferred-work-revocation-and-notification-contract",
       "title": "Atlas Deferred Work Durability, Immediate Revocation, and Scoped Notification Contract",
       "category": "operations",
@@ -16156,6 +16254,32 @@
         "tests/Cadence.IntegrationTests/Kernel/AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/PlatFeat703PostgresQualificationTests.cs",
         "tests/architecture/Cadence.Architecture.Tests.csproj"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261227-lease-etmf-completeness-outbox-messages",
+      "title": "Find Pending eTMF Completeness Messages Under Row-Level Security and Lease Them to One Worker",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-27-lease-etmf-completeness-outbox-messages.md",
+      "date": "2026-12-27",
+      "lastRevised": "2026-12-27",
+      "status": "Accepted",
+      "scope": [
+        "Atlas"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2668",
+        "ADR-2548"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.IntegrationTests/Etmf/EtmfCompletenessOutboxPostgresTests.cs"
       ]
     },
     {
