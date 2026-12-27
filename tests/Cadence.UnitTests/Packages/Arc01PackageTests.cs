@@ -69,8 +69,8 @@ public sealed class Arc01PackageTests
 
     /// <summary>
     /// Both wrappers import with no problems: one design with the six forms and five visits of <c>cases.json</c>, the
-    /// items, required flags and versions of <c>fields.csv</c>, and an explicit note for the uncarried medical device
-    /// (CAD-3268).
+    /// items, required flags and versions of <c>fields.csv</c>, and explicit notes for the uncarried medical device
+    /// (CAD-3268) and the timeline's entry condition and exits (CAD-3357).
     /// </summary>
     /// <param name="version">The protocol version of the wrapper.</param>
     [Theory(DisplayName = "Arc01Package_WrapperImportsAsFieldsCsvDescribes")]
@@ -102,6 +102,10 @@ public sealed class Arc01PackageTests
 
         items.Single(static i => i.Id == "OBS.BC_SIGNAL").ValueKind.Should().Be(ObservationValueKind.Quantity);
         result.Notes.Should().Contain(static n => n.Source == "medicalDevices");
+        result.Notes.Where(static n => n.Source == "TL").Select(static n => n.Message).Should().Equal(
+            "entryCondition 'Synthetic screening begins' is not carried by the protocol design.",
+            "timeline exits (1) are not carried by the protocol design.");
+        result.Notes.Should().NotContain(static n => n.Source == "encounters" || n.Source == "elements", because: "ARC-01 has no transition rules");
     }
 
     /// <summary>

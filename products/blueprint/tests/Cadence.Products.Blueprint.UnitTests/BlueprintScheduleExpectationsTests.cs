@@ -105,13 +105,18 @@ public sealed class BlueprintScheduleExpectationsTests
 
         compiled.ScheduleOfActivitiesCount.Should().Be(6);
         compiled.ImportNotes.Should().NotBeNull();
-        compiled.ImportNotes!.Should().Contain(
+        compiled.ImportNotes!.Should().OnlyHaveUniqueItems().And.Contain(
         [
             "Timing_2: the part of PT15M shorter than a day is not carried.",
             "Timing_2: the part of PT4H shorter than a day is not carried.",
             "ScheduledDecisionInstance_1: decisions and other non-activity instances are not carried.",
             "conditions: conditions and conditional collection rules are not carried by the protocol design.",
             "activities: USDM does not say why data is collected; items have no purpose until an author adds one (K-PROT-3).",
+            "encounters: transition rules (3: Encounter_1 start and end, Encounter_3 start) are not carried by the protocol design.",
+            "elements: transition rules (10: StudyElement_1 start and end, StudyElement_2 start and end, StudyElement_3 start and end, StudyElement_5 start and end, StudyElement_4 start and end) are not carried by the protocol design.",
+            "Activity_2: definedProcedures (2: Stress procedure, 6MWT) are not carried by the protocol design; only Biomedical Concepts become items.",
+            "ScheduleTimeline_1: entryCondition 'Potential subject identified' is not carried by the protocol design.",
+            "ScheduleTimeline_1: timeline exits (1) are not carried by the protocol design.",
         ]);
 
         BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
@@ -132,11 +137,6 @@ public sealed class BlueprintScheduleExpectationsTests
                 ("Activity_2", "Procedures", "0,1,2,3,5", 0),
                 ("Activity_3", "Optional Weight", "0,3", 1),
                 ("Activity_4", "Optional", "4", 2));
-
-        // Documented unnoted gaps remain honestly visible in the Blueprint pipeline as well.
-        compiled.ImportNotes!.Should().NotContain(n => n.StartsWith("Encounter_1:", StringComparison.Ordinal));
-        compiled.ImportNotes!.Should().NotContain(n => n.StartsWith("Encounter_3:", StringComparison.Ordinal));
-        compiled.ImportNotes!.Should().NotContain(n => n.StartsWith("Activity_2:", StringComparison.Ordinal));
     }
 
     private static (BlueprintCompilerService Compiler, BlueprintDbContext Db) CreateSut(IConceptRegistry conceptRegistry)
