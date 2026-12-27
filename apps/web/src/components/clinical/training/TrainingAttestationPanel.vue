@@ -9,7 +9,11 @@
         <span class="attestation-icon" aria-hidden="true">
           <ClinicalIcon name="shield-check" :size="18" />
         </span>
-        <h3 id="training-attestation-heading" class="attestation-title">
+        <h3
+          id="training-attestation-heading"
+          class="attestation-title"
+          tabindex="-1"
+        >
           21 CFR Part 11 Qualification Attestation
         </h3>
       </div>
@@ -89,7 +93,7 @@
       v-else
       id="training-attestation-form"
       class="attestation-form"
-      @submit.prevent="emit('submit')"
+      @submit.prevent="signing = true"
     >
       <div class="form-group">
         <label for="training-attestation-meaning">Signing Meaning</label>
@@ -97,7 +101,6 @@
           id="training-attestation-meaning"
           :value="meaning"
           class="select-input control-touch"
-          :disabled="submittingCompletion"
           @change="emit('update:meaning', $event.target.value)"
         >
           <option
@@ -121,25 +124,8 @@
           :value="reasonForChange"
           type="text"
           class="text-input control-touch"
-          :disabled="submittingCompletion"
           placeholder="Initial v2.0 amendment qualification"
           @input="emit('update:reasonForChange', $event.target.value)"
-        />
-      </div>
-
-      <div class="form-group">
-        <label for="training-attestation-credential">
-          Step-Up Credential / OIDC Re-authentication
-        </label>
-        <input
-          id="training-attestation-credential"
-          :value="signerCredential"
-          type="password"
-          autocomplete="current-password"
-          class="text-input control-touch"
-          :disabled="submittingCompletion"
-          placeholder="Re-enter account credential"
-          @input="emit('update:signerCredential', $event.target.value)"
         />
       </div>
 
@@ -152,35 +138,14 @@
         {{ totalQuestions === 1 ? "question" : "questions" }} before signing.
       </p>
 
-      <p
-        v-if="completionError"
-        data-testid="training-completion-error"
-        class="badge badge-error"
-        role="alert"
-      >
-        {{ completionError }}
-      </p>
-
       <button
         id="btn-complete-training-assignment"
         type="submit"
         class="btn btn-primary btn-attest-submit"
-        :disabled="
-          submittingCompletion ||
-          !quizReady ||
-          !meaning.trim() ||
-          !reasonForChange.trim() ||
-          !signerCredential
-        "
+        :disabled="!quizReady || !meaning.trim() || !reasonForChange.trim()"
       >
         <ClinicalIcon name="shield-check" :size="16" />
-        <span>
-          {{
-            submittingCompletion
-              ? "Signing & Filing TMF 05.02.04..."
-              : "Sign & File TMF 05.02.04 Certificate"
-          }}
-        </span>
+        <span>Sign &amp; File TMF 05.02.04 Certificate</span>
       </button>
 
       <p class="attestation-legal-note">
@@ -188,13 +153,35 @@
         handwritten signature.
       </p>
     </form>
+
+    <SignatureCaptureModal
+      v-if="signing && activeAssignment"
+      is-open
+      :attestation="signingAttestation"
+      :action-url="trainingAssignmentCompleteAction(activeAssignment.id)"
+      :semantic-action="TRAINING_ASSIGNMENT_COMPLETE_SEMANTIC_ACTION"
+      fallback-focus="#training-attestation-heading"
+      :on-sign="signAttestation"
+      @cancel="signing = false"
+      @success="signing = false"
+    />
   </aside>
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { ClinicalIcon } from "ui/components";
 import { normalizeLookupNodeRef } from "../../../canvas/nodeResolver";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../../features/signatures/attestation";
+import { LazySignatureCaptureModal as SignatureCaptureModal } from "../../../composables/atlas/lazyLoaders";
+import { useAuthStore } from "../../../stores/auth";
+import {
+  TRAINING_ASSIGNMENT_COMPLETE_SEMANTIC_ACTION,
+  trainingAssignmentCompleteAction,
+} from "../../../utils/signatureBinding";
 import NodeRefChip from "../../canvas/NodeRefChip.vue";
 import SupportDetails from "../../canvas/SupportDetails.vue";
 
@@ -206,14 +193,6 @@ const props = defineProps({
   completionResult: {
     type: Object,
     default: null,
-  },
-  completionError: {
-    type: String,
-    default: "",
-  },
-  submittingCompletion: {
-    type: Boolean,
-    default: false,
   },
   quizReady: {
     type: Boolean,
@@ -231,18 +210,35 @@ const props = defineProps({
     type: String,
     default: "",
   },
-  signerCredential: {
-    type: String,
-    default: "",
+  signAttestation: {
+    type: Function,
+    required: true,
+  },
+  curriculum: {
+    type: Object,
+    default: null,
   },
 });
 
-const emit = defineEmits([
-  "update:meaning",
-  "update:reasonForChange",
-  "update:signerCredential",
-  "submit",
-]);
+const emit = defineEmits(["update:meaning", "update:reasonForChange"]);
+
+const authStore = useAuthStore();
+const signing = ref(false);
+const signingAttestation = computed(() =>
+  buildWorkspaceAttestation({
+    authStore,
+    username:
+      authStore.identity?.username ||
+      authStore.user?.username ||
+      authStore.userId ||
+      props.activeAssignment?.user_id,
+    recordTitle: props.curriculum?.title || "Protocol training",
+    recordType: "Training qualification",
+    recordVersion: formatShortRevisionLabel(props.curriculum?.protocol_version),
+    recordScope: props.activeAssignment?.site_id,
+    reasons: [props.meaning],
+  })
+);
 
 const isCompleted = computed(
   () =>

@@ -1,13 +1,8 @@
 import { computed, onMounted, ref, watch } from "vue";
-import { requestStepUpSignature } from "../../../api/signatureVerification";
 import { trainingApi } from "../../../api/training";
 import { canAssignTrainingCurriculum } from "../../../canvas/authority/etmfTraining";
 import { useActiveStudyScope } from "../../../composables/useActiveStudyScope";
 import { useAuthStore } from "../../../stores/auth";
-import {
-  TRAINING_ASSIGNMENT_COMPLETE_SEMANTIC_ACTION,
-  trainingAssignmentCompleteAction,
-} from "../../../utils/signatureBinding";
 
 const distinctSorted = (values) =>
   [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -47,11 +42,8 @@ export function useProtocolTrainingConsole(props, emit) {
   const attestationForm = ref({
     meaning: "I have read, understood, and completed protocol training",
     reasonForChange: "Initial protocol qualification attestation",
-    signerCredential: "",
   });
-  const submittingCompletion = ref(false);
   const completionResult = ref(null);
-  const completionError = ref("");
 
   const showAuthorModal = ref(false);
   const submittingCurriculum = ref(false);
@@ -128,7 +120,6 @@ export function useProtocolTrainingConsole(props, emit) {
 
   function resetAttestationState(curriculum) {
     quizAnswers.value = {};
-    completionError.value = "";
     completionResult.value = null;
     const version = curriculum?.protocol_version || props.protocolVersion || "";
     attestationForm.value.reasonForChange = version
@@ -389,63 +380,37 @@ export function useProtocolTrainingConsole(props, emit) {
     }
   }
 
-  async function handleCompleteAssignment() {
+  /** Files the signed attestation. A failure is thrown so the signing dialog shows it and stays open. */
+  async function handleCompleteAssignment(sigToken) {
     const asn = activeAssignment.value;
-    const credential = attestationForm.value.signerCredential;
     const meaning = attestationForm.value.meaning.trim();
     const reason = attestationForm.value.reasonForChange.trim();
-    if (!asn || !credential || !meaning || !reason) return;
+    if (!asn || !meaning || !reason) return false;
 
-    submittingCompletion.value = true;
-    completionError.value = "";
-    try {
-      const signerUsername =
-        authStore.identity?.username ||
-        authStore.user?.username ||
-        authStore.userId ||
-        asn.user_id;
-      const verification = await requestStepUpSignature({
-        username: signerUsername,
-        password: credential,
-        totp: null,
-        action: trainingAssignmentCompleteAction(asn.id),
-        semanticAction: TRAINING_ASSIGNMENT_COMPLETE_SEMANTIC_ACTION,
-      });
-      attestationForm.value.signerCredential = "";
-
-      const answersPayload = Object.entries(quizAnswers.value).map(
-        ([questionId, selectedOptionId]) => ({
-          question_id: questionId,
-          selected_option_id: String(selectedOptionId),
-        })
-      );
-      const estimatedSeconds =
-        (activeCurriculum.value?.modules?.length || 1) * 120;
-
-      const result = await trainingApi.completeAssignment(
-        asn.id,
-        {
-          quiz_answers: answersPayload,
-          time_spent_seconds: estimatedSeconds,
-          signature_payload: {
-            meaning,
-            reason_for_change: reason,
-          },
+    const result = await trainingApi.completeAssignment(
+      asn.id,
+      {
+        quiz_answers: Object.entries(quizAnswers.value).map(
+          ([questionId, selectedOptionId]) => ({
+            question_id: questionId,
+            selected_option_id: String(selectedOptionId),
+          })
+        ),
+        time_spent_seconds:
+          (activeCurriculum.value?.modules?.length || 1) * 120,
+        signature_payload: {
+          meaning,
+          reason_for_change: reason,
         },
-        verification.sig_token
-      );
-      completionResult.value = result;
-      activeAssignment.value = result.assignment;
-      isGated.value = false;
-      await refreshData();
-      completionResult.value = result;
-      emit?.("training-updated");
-    } catch (err) {
-      completionError.value =
-        err?.message || "Qualification attestation could not be completed.";
-    } finally {
-      submittingCompletion.value = false;
-    }
+      },
+      sigToken
+    );
+    completionResult.value = result;
+    activeAssignment.value = result.assignment;
+    isGated.value = false;
+    await refreshData();
+    completionResult.value = result;
+    emit?.("training-updated");
   }
 
   watch(
@@ -490,9 +455,7 @@ export function useProtocolTrainingConsole(props, emit) {
     quizReady,
     liveQuizPercent,
     attestationForm,
-    submittingCompletion,
     completionResult,
-    completionError,
     showAuthorModal,
     submittingCurriculum,
     authorError,

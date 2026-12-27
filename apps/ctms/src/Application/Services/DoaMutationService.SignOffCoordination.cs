@@ -34,24 +34,22 @@ public sealed partial class DoaMutationService
         string lockKey = $"ctms-doa-signoff-lock:{tenantId.Value:D}:{endorsementId}";
         if (db.Database.IsNpgsql())
         {
-            string? connectionString = db.Database.GetConnectionString();
-            if (!string.IsNullOrWhiteSpace(connectionString))
+            // Clone the context's connection instead of building one from GetConnectionString(), which omits the
+            // password when the context runs on a shared NpgsqlDataSource.
+            var conn = (NpgsqlConnection)((ICloneable)db.Database.GetDbConnection()).Clone();
+            try
             {
-                var conn = new NpgsqlConnection(connectionString);
-                try
-                {
-                    await conn.OpenAsync(ct);
-                    await using var lockCmd = conn.CreateCommand();
-                    lockCmd.CommandText = "SELECT pg_advisory_lock(hashtextextended(@lockKey, 0));";
-                    lockCmd.Parameters.AddWithValue("lockKey", lockKey);
-                    await lockCmd.ExecuteNonQueryAsync(ct);
-                    return new PostgresAdvisoryLockLease(conn, lockKey);
-                }
-                catch
-                {
-                    await conn.DisposeAsync();
-                    throw;
-                }
+                await conn.OpenAsync(ct);
+                await using var lockCmd = conn.CreateCommand();
+                lockCmd.CommandText = "SELECT pg_advisory_lock(hashtextextended(@lockKey, 0));";
+                lockCmd.Parameters.AddWithValue("lockKey", lockKey);
+                await lockCmd.ExecuteNonQueryAsync(ct);
+                return new PostgresAdvisoryLockLease(conn, lockKey);
+            }
+            catch
+            {
+                await conn.DisposeAsync();
+                throw;
             }
         }
 

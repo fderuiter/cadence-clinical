@@ -177,7 +177,7 @@
                   :name="`quiz-question-${q.id}`"
                   :value="opt.id"
                   :checked="quizAnswers[q.id] === opt.id"
-                  :disabled="isCompleted || submittingCompletion"
+                  :disabled="isCompleted"
                   @change="emit('answerQuiz', q.id, opt.id)"
                 />
                 <span class="quiz-option-label">{{ opt.label }}</span>
@@ -189,19 +189,16 @@
     </div>
 
     <TrainingAttestationPanel
+      :curriculum="activeCurriculum"
       :active-assignment="activeAssignment"
       :completion-result="completionResult"
-      :completion-error="completionError"
-      :submitting-completion="submittingCompletion"
       :quiz-ready="quizReady"
       :total-questions="quizQuestions.length"
       :meaning="attestationMeaning"
       :reason-for-change="attestationReason"
-      :signer-credential="attestationCredential"
+      :sign-attestation="signAttestation"
       @update:meaning="emit('update:attestationMeaning', $event)"
       @update:reason-for-change="emit('update:attestationReason', $event)"
-      @update:signer-credential="emit('update:attestationCredential', $event)"
-      @submit="emit('submitAttestation')"
     />
   </div>
 </template>
@@ -246,21 +243,13 @@ const props = defineProps({
     type: String,
     default: "",
   },
-  attestationCredential: {
-    type: String,
-    default: "",
-  },
-  submittingCompletion: {
-    type: Boolean,
-    default: false,
+  signAttestation: {
+    type: Function,
+    required: true,
   },
   completionResult: {
     type: Object,
     default: null,
-  },
-  completionError: {
-    type: String,
-    default: "",
   },
 });
 
@@ -269,8 +258,6 @@ const emit = defineEmits([
   "answerQuiz",
   "update:attestationMeaning",
   "update:attestationReason",
-  "update:attestationCredential",
-  "submitAttestation",
 ]);
 
 const currentModule = computed(() => {

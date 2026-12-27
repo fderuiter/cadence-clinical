@@ -355,21 +355,6 @@
             />
             Finalize with Part 11 signature &amp; eTMF filing
           </label>
-          <ClinicalFieldLayout
-            v-if="compileFinalize"
-            id="compile-sig-password"
-            label="Password (Part 11)"
-            density="compact"
-            :show-query-flag="false"
-          >
-            <input
-              id="compile-sig-password"
-              v-model="compilePassword"
-              class="clinical-input-control"
-              v-bind="SIGNATURE_PASSWORD_INPUT_ATTRS"
-              placeholder="Re-enter password to sign"
-            />
-          </ClinicalFieldLayout>
           <ClinicalInput
             id="compile-letter-reason"
             v-model="compileReason"
@@ -383,11 +368,7 @@
             id="btn-confirm-compile-letter"
             type="button"
             class="btn btn-primary"
-            :disabled="
-              !compileReason.trim() ||
-              (compileFinalize && !compilePassword) ||
-              saving
-            "
+            :disabled="!compileReason.trim() || saving"
             @click="confirmCompileLetter"
           >
             {{ saving ? "Compiling..." : "Compile letter" }}
@@ -510,6 +491,16 @@
         </div>
       </form>
     </template>
+    <SignatureCaptureModal
+      v-if="letterAttestation"
+      is-open
+      :attestation="letterAttestation"
+      action-url="/api/v1/ctms/letters/compile"
+      semantic-action="ctms.letter.compile"
+      fallback-focus="#ctms-monitoring-title"
+      :on-sign="compileLetter"
+      @cancel="letterAttestation = null"
+    />
   </section>
 </template>
 
@@ -517,11 +508,10 @@
 import { computed, onMounted, ref } from "vue";
 import {
   ClinicalDataTable,
-  ClinicalFieldLayout,
   ClinicalInput,
+  type Part11AttestationContext,
 } from "ui/components";
 import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
-import { SIGNATURE_PASSWORD_INPUT_ATTRS } from "ui/signing";
 import {
   ctmsApi,
   type GeneratedVisitLetter,
@@ -529,7 +519,6 @@ import {
   type MonitoringVisit,
   type VisitLetterCompilationResult,
 } from "../../api/ctmsApi";
-import { requestStepUpSignature } from "../../api/signatureVerification";
 import {
   MONITORING_LETTER_COMPILE_ROLE_REASON,
   MONITORING_VISIT_SIGNOFF_ROLE_REASON,
@@ -547,9 +536,17 @@ import {
   formatClinicalStatus,
 } from "../../utils/clinicalLabels";
 import { useLiveMonitoringController } from "../../composables/atlas/useLiveMonitoringController";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
+import { LazySignatureCaptureModal as SignatureCaptureModal } from "../../composables/atlas/lazyLoaders";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
+
+/** The meaning shown to the signer and printed on the finalized letter. */
+const LETTER_SIGNING_PURPOSE = "Monitoring Visit Report Issuance";
 
 function formatCompiledLetterDetail(
   item: VisitLetterCompilationResult
@@ -643,7 +640,8 @@ const completeReason = ref("");
 const activeCompileVisit = ref<MonitoringVisitRow | null>(null);
 const compileTemplateName = ref("follow_up_letter");
 const compileFinalize = ref(true);
-const compilePassword = ref("");
+/** Set while the shared password and one-time-code dialog is open to finalize a letter. */
+const letterAttestation = ref<Part11AttestationContext | null>(null);
 const compileReason = ref("");
 const compiledLetters = ref<VisitLetterCompilationResult[]>([]);
 
@@ -883,7 +881,6 @@ function prepareCompileLetter(visit: MonitoringVisit) {
   compileTemplateName.value =
     visit.status === "SCHEDULED" ? "confirmation_letter" : "follow_up_letter";
   compileFinalize.value = true;
-  compilePassword.value = "";
   compileReason.value = "";
   void compileHandoff.handoff("#compile-letter-template", {
     scrollIfOffscreen: true,
@@ -892,7 +889,6 @@ function prepareCompileLetter(visit: MonitoringVisit) {
 
 function cancelCompileLetter() {
   const visitId = activeCompileVisit.value?.id;
-  compilePassword.value = "";
   activeCompileVisit.value = null;
   void compileHandoff.restoreTrigger([
     visitId ? `[data-testid="btn-compile-letter-${visitId}"]` : null,
@@ -900,88 +896,95 @@ function cancelCompileLetter() {
   ]);
 }
 
+function resolveSignerUsername(visit: MonitoringVisit): string {
+  return (
+    authStore.identity?.username ||
+    authStore.user?.username ||
+    authStore.userId ||
+    visit.cra_id
+  );
+}
+
 async function confirmCompileLetter() {
   const visit = activeCompileVisit.value;
-  const reason = compileReason.value.trim();
-  const password = compilePassword.value;
-  compilePassword.value = "";
-  if (!visit || !reason || !canSchedule.value) return;
-  if (compileFinalize.value && !password) return;
-
+  if (!visit || !compileReason.value.trim() || !canSchedule.value) return;
+  if (compileFinalize.value) {
+    letterAttestation.value = buildWorkspaceAttestation({
+      authStore,
+      username: resolveSignerUsername(visit),
+      recordTitle: `${formatClinicalEnum(compileTemplateName.value)} · ${visit.visit_type} visit`,
+      recordType: "Monitoring visit letter",
+      recordVersion: formatShortRevisionLabel(visit.version_index),
+      recordScope: visit.site_id,
+      reasons: [LETTER_SIGNING_PURPOSE],
+    });
+    return;
+  }
   saving.value = true;
   try {
-    let sigToken: string | undefined;
-    const signerUsername =
-      authStore.identity?.username ||
-      authStore.user?.username ||
-      authStore.userId ||
-      visit.cra_id;
-
-    if (compileFinalize.value) {
-      const verifyRes = await requestStepUpSignature({
-        username: signerUsername,
-        password,
-        totp: null,
-        action: "/api/v1/ctms/letters/compile",
-        semanticAction: "ctms.letter.compile",
-      });
-      sigToken = verifyRes.sig_token;
-    }
-
-    const compiled = await ctmsApi.compileVisitLetter(
-      compileTemplateName.value,
-      {
-        craId: visit.cra_id || signerUsername,
-        createdAt: new Date().toISOString(),
-        studyId: visit.study_id || studyInput.value.trim(),
-        siteId: visit.site_id,
-        visitType: visit.visit_type,
-        scheduledDate: visit.scheduled_date,
-        actualDate: visit.actual_date ?? null,
-        findings: (visit.findings ?? []).map((f) => ({
-          text: f.text,
-          severity: f.severity,
-          resolutionStatus: f.resolution_status || "OPEN",
-        })),
-        visitId: visit.id,
-        finalize: compileFinalize.value,
-        signerName: compileFinalize.value ? signerUsername : null,
-        signingPurpose: compileFinalize.value
-          ? "Monitoring Visit Report Issuance"
-          : null,
-        investigatorEmail: null,
-        reasonForChange: reason,
-      },
-      {
-        changeReason: reason,
-        sigToken,
-      }
-    );
-
-    compiledLetters.value = [
-      compiled,
-      ...compiledLetters.value.filter((c) => c.letterId !== compiled.letterId),
-    ];
-    activeCompileVisit.value = null;
-    compileReason.value = "";
-    toasts.push({
-      tone: "success",
-      title: "Visit letter compiled",
-      message: `${compiled.letterId} (${compiled.status}) compiled.`,
-    });
-    saving.value = false;
-    void compileHandoff.handoff([
-      `[data-testid="btn-download-letter-${compiled.letterId}"]`,
-      "#ctms-compiled-letters-container button:not([disabled])",
-      `[data-testid="btn-compile-letter-${visit.id}"]`,
-      `[id="btn-visit-letters-${visit.id}"]`,
-      "#ctms-monitoring-title",
-    ]);
+    await compileLetter();
   } catch (err) {
     toasts.apiError("Visit letter could not be compiled", err);
   } finally {
     saving.value = false;
   }
+}
+
+/** Compiles the letter, finalized when a signature token is given. Failures are thrown to the caller. */
+async function compileLetter(sigToken?: string) {
+  const visit = activeCompileVisit.value;
+  const reason = compileReason.value.trim();
+  if (!visit || !reason || !canSchedule.value) return false;
+  const signerUsername = resolveSignerUsername(visit);
+
+  const compiled = await ctmsApi.compileVisitLetter(
+    compileTemplateName.value,
+    {
+      craId: visit.cra_id || signerUsername,
+      createdAt: new Date().toISOString(),
+      studyId: visit.study_id || studyInput.value.trim(),
+      siteId: visit.site_id,
+      visitType: visit.visit_type,
+      scheduledDate: visit.scheduled_date,
+      actualDate: visit.actual_date ?? null,
+      findings: (visit.findings ?? []).map((f) => ({
+        text: f.text,
+        severity: f.severity,
+        resolutionStatus: f.resolution_status || "OPEN",
+      })),
+      visitId: visit.id,
+      finalize: Boolean(sigToken),
+      signerName: sigToken ? signerUsername : null,
+      signingPurpose: sigToken ? LETTER_SIGNING_PURPOSE : null,
+      investigatorEmail: null,
+      reasonForChange: reason,
+    },
+    {
+      changeReason: reason,
+      sigToken,
+    }
+  );
+
+  compiledLetters.value = [
+    compiled,
+    ...compiledLetters.value.filter((c) => c.letterId !== compiled.letterId),
+  ];
+  letterAttestation.value = null;
+  activeCompileVisit.value = null;
+  compileReason.value = "";
+  toasts.push({
+    tone: "success",
+    title: "Visit letter compiled",
+    message: `${compiled.letterId} (${compiled.status}) compiled.`,
+  });
+  saving.value = false;
+  void compileHandoff.handoff([
+    `[data-testid="btn-download-letter-${compiled.letterId}"]`,
+    "#ctms-compiled-letters-container button:not([disabled])",
+    `[data-testid="btn-compile-letter-${visit.id}"]`,
+    `[id="btn-visit-letters-${visit.id}"]`,
+    "#ctms-monitoring-title",
+  ]);
 }
 
 async function downloadCompiledLetter(letter: VisitLetterCompilationResult) {

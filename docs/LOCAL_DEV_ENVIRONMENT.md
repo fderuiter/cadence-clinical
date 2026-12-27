@@ -117,6 +117,8 @@ oathtool --totp -b INAUIRKOINCUYT2DIFGFIT2UKA # pragma: allowlist secret
 node -e 'const c=require("crypto"),b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=c.createHmac("sha1","CADENCELOCALTOTP").update(b).digest(),o=h[19]&15;console.log(String(((h.readUInt32BE(o)&0x7fffffff)%1e6)).padStart(6,"0"))' # pragma: allowlist secret
 ```
 
+Electronic signatures need the same code. The gateway re-checks the signer on the `cadence-esignature` client, and Keycloak refuses a user who has a TOTP credential unless the current code is sent with the password, so enter both in the signing dialog. After five refused tries the realm locks the account for a short time.
+
 You can also add the Base32 key above to any RFC 6238 authenticator app (SHA-1, 6 digits, 30s) for local workstation sign-ins. Because Keycloak enforces single-use replay protection per 30-second step, wait for the next 30-second window if you reuse the same account back-to-back.
 
 ### Option B: .NET Aspire AppHost

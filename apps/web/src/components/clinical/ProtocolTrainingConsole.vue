@@ -33,17 +33,14 @@
         v-model:selected-module-index="selectedModuleIndex"
         v-model:attestation-meaning="attestationForm.meaning"
         v-model:attestation-reason="attestationForm.reasonForChange"
-        v-model:attestation-credential="attestationForm.signerCredential"
         :active-curriculum="activeCurriculum"
         :active-assignment="activeAssignment"
         :quiz-questions="quizQuestions"
         :quiz-answers="quizAnswers"
         :quiz-ready="quizReady"
-        :submitting-completion="submittingCompletion"
         :completion-result="completionResult"
-        :completion-error="completionError"
+        :sign-attestation="handleCompleteAssignment"
         @answer-quiz="setQuizAnswer"
-        @submit-attestation="handleCompleteAssignment"
       />
 
       <div
@@ -342,7 +339,6 @@ const {
   batchForm,
   batchResult,
   canAssignCurriculum,
-  completionError,
   completionResult,
   computedBatchCount,
   curricula,
@@ -367,7 +363,6 @@ const {
   showAuthorModal,
   showBatchModal,
   submittingBatch,
-  submittingCompletion,
   submittingCurriculum,
   trainingTabs,
 } = useProtocolTrainingConsole(props, emit);
