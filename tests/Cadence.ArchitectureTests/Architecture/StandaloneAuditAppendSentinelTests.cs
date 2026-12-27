@@ -63,22 +63,12 @@ public class StandaloneAuditAppendSentinelTests
             "Records a liveness result. The token is signed, not stored.",
     };
 
-    /// <summary>
-    /// Known unfixed code, by namespace or method prefix, with the ticket that removes it. Temporary: delete each line
-    /// with its fix, and list any denial-only method that remains in <see cref="PermittedStandaloneAppends"/>.
-    /// </summary>
-    private static readonly Dictionary<string, string> PendingFixPrefixes = new(StringComparer.Ordinal)
-    {
-        ["Cadence.Products.Allocate."] = "CAD-3349",
-    };
-
     [Fact(DisplayName = "StandaloneAuditAppend_OutsideReasonedAllowList_MustBeZeroAcrossAllProductionAssemblies")]
     [Trait("Category", "Architecture")]
     public void StandaloneAuditAppendOutsideReasonedAllowListMustBeZeroAcrossAllProductionAssemblies()
     {
         IEnumerable<string> violations = ProductionCallers.Value
-            .Where(static caller => !PermittedStandaloneAppends.ContainsKey(caller)
-                && !PendingFixPrefixes.Keys.Any(prefix => caller.StartsWith(prefix, StringComparison.Ordinal)));
+            .Where(static caller => !PermittedStandaloneAppends.ContainsKey(caller));
 
         string.Join(Environment.NewLine, violations).Should().BeEmpty(
             "AppendAsync commits the audit entry apart from the state it describes. Call StageAppendAsync with the " +

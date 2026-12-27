@@ -208,15 +208,18 @@ public sealed class AllocateUnblindingNotificationDispatcher(
                         error = truncatedError,
                     });
 
-                    await _auditService.AppendAsync(new GxPAuditEntryInput(
-                        entity.TenantId,
-                        entity.CreatedBy,
-                        "UNBLINDING_NOTIFICATION_FAILED",
-                        "AllocateUnblindingNotification",
-                        entity.Id.ToString("D"),
-                        entity.ReasonForChange,
-                        payloadJson,
-                        failedAt), ct).ConfigureAwait(false);
+                    await _auditService.StageAppendAsync(
+                        _db,
+                        new GxPAuditEntryInput(
+                            entity.TenantId,
+                            entity.CreatedBy,
+                            "UNBLINDING_NOTIFICATION_FAILED",
+                            "AllocateUnblindingNotification",
+                            entity.Id.ToString("D"),
+                            entity.ReasonForChange,
+                            payloadJson,
+                            failedAt),
+                        ct).ConfigureAwait(false);
                 }
                 else
                 {

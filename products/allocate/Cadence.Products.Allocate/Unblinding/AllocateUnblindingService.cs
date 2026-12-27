@@ -143,15 +143,18 @@ public sealed class AllocateUnblindingService(
                 signature_hash = signatureReceipt.SignatureHash,
             });
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "EMERGENCY_UNBLIND",
-                "AllocateUnblindingEvent",
-                unblindingEventId.ToString("D"),
-                reasonForChange,
-                payloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "EMERGENCY_UNBLIND",
+                    "AllocateUnblindingEvent",
+                    unblindingEventId.ToString("D"),
+                    reasonForChange,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             _db.UnblindingEvents.Add(new AllocateUnblindingEvent
             {
@@ -245,18 +248,21 @@ public sealed class AllocateUnblindingService(
             step_up_token_hash = tokenHash,
         });
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-            caller.TenantId,
-            caller.ActorId,
-            "EMERGENCY_UNBLIND_FAILED",
-            "AllocateUnblindingAttempt",
-            attemptId.ToString("D"),
-            $"Failed emergency unblinding attempt ({normalizedOutcome})",
-            payloadJson,
-            nowUtc), cancellationToken).ConfigureAwait(false);
-
-        await _db.ExecuteGxPProductWriteAsync(ct =>
+        await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    caller.TenantId,
+                    caller.ActorId,
+                    "EMERGENCY_UNBLIND_FAILED",
+                    "AllocateUnblindingAttempt",
+                    attemptId.ToString("D"),
+                    $"Failed emergency unblinding attempt ({normalizedOutcome})",
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
+
             _db.UnblindingAttempts.Add(new AllocateUnblindingAttempt
             {
                 Id = attemptId,
@@ -274,7 +280,7 @@ public sealed class AllocateUnblindingService(
                 ReasonForChange = $"Failed emergency unblinding attempt ({normalizedOutcome})",
                 VersionIndex = 1,
             });
-            return Task.FromResult(true);
+            return true;
         }, cancellationToken).ConfigureAwait(false);
     }
 
