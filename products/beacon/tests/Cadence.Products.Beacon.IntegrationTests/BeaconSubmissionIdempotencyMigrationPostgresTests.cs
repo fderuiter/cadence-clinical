@@ -54,13 +54,22 @@ public sealed class BeaconSubmissionIdempotencyMigrationPostgresTests(ThrowawayP
         await InsertRequirementAsync(StudyA, "ICF-MAIN");
         await InsertRequirementAsync(StudyA, "ICF-ADDENDUM");
 
-        // The database never enforced one receipt per key, so a duplicate could be stored. It is reported, not dropped.
-        Guid duplicate = await InsertReceiptAsync(StudyA, "offline-1");
-        string withDuplicate = await FingerprintAsync();
-        await ExpectUniqueViolationAsync(Target);
-        (await FingerprintAsync()).Should().Be(withDuplicate);
-        (await AppliedAsync()).Should().Be(Previous);
-        await ExecuteAsync($"DELETE FROM beacon.beacon_offline_submission_receipts WHERE \"Id\" = '{duplicate}'");
+        // The database never enforced either rule, so a duplicate could be stored. It is reported, not dropped.
+        string originalIndexes = await IndexesAsync();
+        foreach ((string table, Func<Task<Guid>> insertDuplicate) in new (string, Func<Task<Guid>>)[]
+        {
+            ("beacon_offline_submission_receipts", () => InsertReceiptAsync(StudyA, "offline-1")),
+            ("beacon_reconsent_requirements", () => InsertRequirementAsync(StudyA, "ICF-MAIN")),
+        })
+        {
+            Guid duplicate = await insertDuplicate();
+            string withDuplicate = await FingerprintAsync();
+            await ExpectUniqueViolationAsync(Target);
+            (await FingerprintAsync()).Should().Be(withDuplicate);
+            (await IndexesAsync()).Should().Be(originalIndexes, "a refused migration leaves the schema as it was");
+            (await AppliedAsync()).Should().Be(Previous);
+            await ExecuteAsync($"DELETE FROM beacon.{table} WHERE \"Id\" = '{duplicate}'");
+        }
 
         string before = await FingerprintAsync();
         await MigrateAsync(Target);
@@ -135,6 +144,9 @@ public sealed class BeaconSubmissionIdempotencyMigrationPostgresTests(ThrowawayP
             UNION ALL SELECT r::text FROM beacon.beacon_offline_submission_receipts r
             UNION ALL SELECT q::text FROM beacon.beacon_reconsent_requirements q) AS all_rows
         """);
+
+    private Task<string> IndexesAsync() =>
+        ScalarAsync("SELECT string_agg(indexdef, '|' ORDER BY indexdef) FROM pg_indexes WHERE schemaname = 'beacon'");
 
     private Task<string> AppliedAsync() => ScalarAsync("SELECT max(\"MigrationId\") FROM beacon.\"__EFMigrationsHistory\"");
 

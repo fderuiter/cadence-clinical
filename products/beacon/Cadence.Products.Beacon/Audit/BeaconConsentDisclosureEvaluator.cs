@@ -11,6 +11,8 @@ using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace Cadence.Products.Beacon.Audit;
 
 /// <summary>
@@ -81,6 +83,15 @@ public sealed class BeaconConsentDisclosureEvaluator(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(mayRecord);
 
+        // Hosts without a relational database keep Core's in-memory service, which has no transaction to join.
+        var stagedAudit = _auditService as IStagedConsentDisclosureAuditService;
+        if (stagedAudit is null && _db.Database.IsRelational())
+        {
+            throw new InvalidOperationException(
+                $"'{_auditService.GetType().Name}' can't record a disclosure in the transaction that evaluated it. "
+                + $"Register an {nameof(IStagedConsentDisclosureAuditService)}.");
+        }
+
         return await _db.ExecuteGxPProductWriteAsync(
             async ct =>
             {
@@ -102,9 +113,8 @@ public sealed class BeaconConsentDisclosureEvaluator(
                     },
                 };
 
-                // Hosts without PostgreSQL keep Core's in-memory service, which has no transaction to join.
-                ConsentDisclosureAuditRecord record = _auditService is PostgresBeaconConsentDisclosureAuditService durable
-                    ? await durable.StageDecisionAsync(_db, evaluated, ct).ConfigureAwait(false)
+                ConsentDisclosureAuditRecord record = stagedAudit is not null
+                    ? await stagedAudit.StageDecisionAsync(_db, evaluated, ct).ConfigureAwait(false)
                     : await _auditService.RecordDecisionAsync(evaluated, ct).ConfigureAwait(false);
                 return new BeaconConsentDisclosureDecision(evaluation, record);
             },

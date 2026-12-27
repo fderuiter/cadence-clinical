@@ -74,3 +74,14 @@ The declared re-consent index had a fault of its own. It left out the consent fo
 
 - **Affected Repositories / Services:** `products/beacon/Cadence.Products.Beacon` (`BeaconEproIngestionService`, `BeaconOfflineReplayService`, `BeaconEligibilityGate`, migration `20261227033347_ScopeSubmissionIdempotencyToStudy`).
 - **Verification Plan:** PostgreSQL tests submit the same key in two studies, compare every index the model declares with the migrated database, require two forms with the same revision label separately, and run the migration up and down over stored rows, including a duplicate and a shared key.
+- **Before migrating a database that holds data:** Run the query below as a role that bypasses row-level security, because a tenant-scoped role sees only its own rows. An empty result means that the migration will not stop.
+
+```sql
+SELECT 'offline receipt' AS kind, tenant_id, study_key, participant_key, "IdempotencyKey" AS duplicate, count(*)
+FROM beacon.beacon_offline_submission_receipts
+GROUP BY 2, 3, 4, 5 HAVING count(*) > 1
+UNION ALL
+SELECT 're-consent requirement', tenant_id, study_key, participant_key, "TemplateCode" || ' ' || "RequiredRevision", count(*)
+FROM beacon.beacon_reconsent_requirements
+GROUP BY tenant_id, study_key, participant_key, "TemplateCode", "RequiredRevision" HAVING count(*) > 1;
+```

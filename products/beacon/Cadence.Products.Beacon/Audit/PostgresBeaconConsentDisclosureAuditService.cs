@@ -25,7 +25,7 @@ namespace Cadence.Products.Beacon.Audit;
 public sealed class PostgresBeaconConsentDisclosureAuditService(
     IServiceScopeFactory scopeFactory,
     IGxPMerkleAuditService<BeaconDbContext> merkleAudit,
-    IGxPClock clock) : IConsentDisclosureAuditService
+    IGxPClock clock) : IStagedConsentDisclosureAuditService
 {
     /// <summary>Canonical Merkle audit entity name for consent disclosure decisions.</summary>
     public const string AuditEntityName = "ConsentDisclosureDecision";
@@ -63,13 +63,7 @@ public sealed class PostgresBeaconConsentDisclosureAuditService(
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Stages a consent disclosure decision and its Merkle audit entry on the caller's <paramref name="db"/>, so both commit
-    /// with the transaction that evaluated the participant's consent.
-    /// </summary>
-    /// <param name="db">Context whose <c>ExecuteGxPProductWriteAsync</c> transaction the decision joins.</param>
-    /// <param name="request">Disclosure decision evaluation inputs.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <inheritdoc />
     public async Task<ConsentDisclosureAuditRecord> StageDecisionAsync(
         BeaconDbContext db,
         ConsentDisclosureEvaluationRequest request,

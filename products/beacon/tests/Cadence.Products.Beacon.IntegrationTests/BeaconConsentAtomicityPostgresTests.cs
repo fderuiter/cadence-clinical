@@ -20,6 +20,7 @@ using MassTransit;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -52,6 +53,7 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
             "PIN_CONSENT_TEMPLATE", "CAPTURE_CONSENT", "REQUIRE_RECONSENT", "WITHDRAW_CONSENT", "REVOKE_ELIGIBILITY",
             "EPRO_SUBMISSION_ACCEPTED", "EPRO_SUBMISSION_QUARANTINED", "OFFLINE_SUBMISSION_CONFIRMED", "SUBJECT_CREATED",
             "SUBJECT_CONSENT_RECORDED", "SUBJECT_STATE_CHANGED", "AMENDMENT_RECONSENT", "ECONSENT_COMPLETED",
+            "EPRO_SUBMISSION_DENIED", "DISCLOSURE_PERMITTED",
         })
         {
             data.Add(action, 1);
@@ -176,6 +178,31 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
         afterwards.PolicyContext.DenialCode.Should().Be(BeaconConsentDisclosureEvaluator.ConsentWithdrawnCode);
     }
 
+    /// <summary>
+    /// A decorator that only implements Core's interface would record the decision in a transaction of its own, so the
+    /// evaluator refuses it. The module registers a service that joins the transaction.
+    /// </summary>
+    [Fact]
+    public async Task ADisclosureService_ThatCannotJoinTheTransaction_IsRefused()
+    {
+        using BeaconConsentPostgresHarness beacon = CreateHarness();
+        (_, ClinicalParticipantId participant) = await EnrollAsync(beacon);
+        IConsentDisclosureAuditService decorator = Substitute.For<IConsentDisclosureAuditService>();
+
+        Func<Task> disclose = () => DiscloseAsync(beacon, participant, decorator);
+
+        await disclose.Should().ThrowAsync<InvalidOperationException>().WithMessage("*IStagedConsentDisclosureAuditService*");
+        decorator.ReceivedCalls().Should().BeEmpty();
+
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:cadence"] = fixture.RlsConnectionString })
+            .Build();
+        var services = new ServiceCollection();
+        new BeaconModule().RegisterServices(services, configuration);
+        services.Last(static d => d.ServiceType == typeof(IConsentDisclosureAuditService)).ImplementationType
+            .Should().BeAssignableTo<IStagedConsentDisclosureAuditService>();
+    }
+
     [Fact]
     public async Task TwoStudies_CanUseTheSameSubmissionKey()
     {
@@ -293,6 +320,11 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
                             participant, "DIARY-01", "quarantined", "v1.0", beacon.Clock.UtcNow, "{}", ValidationErrors: ["out of range"]),
                         Ct)),
                     db => db.EproQuarantinedSubmissions.AnyAsync(Ct));
+            case "EPRO_SUBMISSION_DENIED":
+                return (async () => (await beacon.SubmitEproAsync(participant, "v0.9", "denied", Ct)).Accepted.Should().BeFalse(),
+                    db => db.Set<AuditLogEntry>().AnyAsync(e => e.Action == action, Ct));
+            case "DISCLOSURE_PERMITTED":
+                return (() => DiscloseAsync(beacon, participant), db => db.ConsentDisclosureAuditRecords.AnyAsync(Ct));
             case "OFFLINE_SUBMISSION_CONFIRMED":
                 return (() => beacon.ReplayOfflineAsync(participant, "v1.0", "audited", Ct), db => db.OfflineSubmissionReceipts.AnyAsync(Ct));
             case "SUBJECT_CREATED":
@@ -338,10 +370,11 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
             return true;
         });
 
-    private static Task<ConsentDisclosureAuditRecord> DiscloseAsync(BeaconConsentPostgresHarness beacon, ClinicalParticipantId participant) =>
+    private static Task<ConsentDisclosureAuditRecord> DiscloseAsync(
+        BeaconConsentPostgresHarness beacon, ClinicalParticipantId participant, IConsentDisclosureAuditService? auditService = null) =>
         beacon.UseDbAsync(async db =>
         {
-            var audit = new PostgresBeaconConsentDisclosureAuditService(
+            IConsentDisclosureAuditService audit = auditService ?? new PostgresBeaconConsentDisclosureAuditService(
                 beacon.Services.GetRequiredService<IServiceScopeFactory>(), beacon.Audit, beacon.Clock);
             BeaconConsentDisclosureDecision decision = await new BeaconConsentDisclosureEvaluator(audit, db).EvaluateAndRecordAsync(
                 new ConsentDisclosureEvaluationRequest(

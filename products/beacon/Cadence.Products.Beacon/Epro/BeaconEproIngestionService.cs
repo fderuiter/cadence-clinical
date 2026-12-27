@@ -85,7 +85,7 @@ public sealed class BeaconEproIngestionService(
 
         List<string> validationErrors = CollectValidationErrors(answersJson, request.ValidationErrors);
 
-        BeaconEproIngestionResult result = await db.ExecuteGxPProductWriteAsync(async ct =>
+        return await db.ExecuteGxPProductWriteAsync(async ct =>
         {
             ParticipantEligibilityStatus status = await _gate
                 .EvaluateEligibilityAsync(tenantKey, studyKey, request.ParticipantKey, acquireLock: true, ct)
@@ -94,6 +94,15 @@ public sealed class BeaconEproIngestionService(
             BeaconGateDenial? denial = BeaconEligibilityGate.EvaluateEproGate(status, revision);
             if (denial is not null)
             {
+                await StageAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission),
+                    idempotencyKey, $"ePRO submission denied: {denial.Code}",
+                    new
+                    {
+                        diary_id = diaryId,
+                        code = denial.Code,
+                        verified_sig_token_id = normalizedSigTokenId,
+                        signer_display_name = signerDisplayName,
+                    }, now, ct).ConfigureAwait(false);
                 return Denied(diaryId, idempotencyKey, now, denial.StatusCode, denial.Code, denial.Detail);
             }
 
@@ -213,21 +222,6 @@ public sealed class BeaconEproIngestionService(
             return new BeaconEproIngestionResult(true, false, "ACCEPTED", submission.Id,
                 diaryId, idempotencyKey, now, 201, null, null);
         }, cancellationToken).ConfigureAwait(false);
-
-        if (string.Equals(result.Outcome, "DENIED", StringComparison.Ordinal))
-        {
-            await auditService.AppendAsync(CreateAuditInput(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
-                $"ePRO submission denied: {result.DenialCode}",
-                new
-                {
-                    diary_id = diaryId,
-                    code = result.DenialCode,
-                    verified_sig_token_id = normalizedSigTokenId,
-                    signer_display_name = signerDisplayName,
-                }, now), cancellationToken).ConfigureAwait(false);
-        }
-
-        return result;
     }
 
     public async Task<IReadOnlyList<BeaconEproSubmissionSummary>> ListSubmissionsAsync(
@@ -410,17 +404,13 @@ public sealed class BeaconEproIngestionService(
         object payload,
         DateTimeOffset now,
         CancellationToken cancellationToken) =>
-        auditService.StageAppendAsync(
-            db, CreateAuditInput(tenantKey, actorId, action, entityType, entityId, reason, payload, now), cancellationToken);
-
-    private static GxPAuditEntryInput CreateAuditInput(
-        ClinicalTenantId tenantKey,
-        string actorId,
-        string action,
-        string entityType,
-        string entityId,
-        string reason,
-        object payload,
-        DateTimeOffset now) =>
-        new(tenantKey, actorId, action, entityType, entityId, reason, JsonSerializer.Serialize(payload), now);
+        auditService.StageAppendAsync(db, new GxPAuditEntryInput(
+            tenantKey,
+            actorId,
+            action,
+            entityType,
+            entityId,
+            reason,
+            JsonSerializer.Serialize(payload),
+            now), cancellationToken);
 }
