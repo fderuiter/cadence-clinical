@@ -19,10 +19,10 @@
         id="btn-export-doa-pdf"
         type="button"
         class="btn btn-secondary"
-        :disabled="!siteInput.trim() || exporting"
-        @click="prepareExportPdf"
+        :disabled="!siteInput.trim()"
+        @click="openExportSigning"
       >
-        {{ exporting ? "Exporting..." : "Export PDF" }}
+        Export PDF
       </button>
     </div>
 
@@ -132,40 +132,6 @@
         activate pending delegations.
       </p>
 
-      <div v-if="showExportPrompt" id="doa-export-card" class="mutation-card">
-        <h4>21 CFR Part 11 signed DoA PDF export ({{ siteInput.trim() }})</h4>
-        <div class="form-row">
-          <ClinicalInput
-            id="doa-export-credential"
-            v-model="exportCredential"
-            label="Step-up credential"
-            type="password"
-            autocomplete="current-password"
-            placeholder="Re-enter account credential"
-            density="compact"
-            :show-query-flag="false"
-          />
-          <button
-            id="btn-confirm-doa-export"
-            type="button"
-            class="btn btn-primary"
-            :disabled="!siteInput.trim() || !exportCredential || exporting"
-            @click="confirmExportPdf"
-          >
-            {{ exporting ? "Exporting..." : "Sign & export PDF" }}
-          </button>
-          <button
-            id="btn-cancel-doa-export"
-            type="button"
-            class="btn btn-secondary"
-            :disabled="exporting"
-            @click="cancelExportPdf"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-
       <div v-if="activeSignOffRecord && canSignOff" class="mutation-card">
         <h4>
           Principal Investigator sign-off for
@@ -181,24 +147,14 @@
             density="compact"
             :show-query-flag="false"
           />
-          <ClinicalInput
-            id="doa-signoff-credential"
-            v-model="signOffCredential"
-            label="Step-up credential"
-            type="password"
-            autocomplete="current-password"
-            placeholder="Re-enter account credential"
-            density="compact"
-            :show-query-flag="false"
-          />
           <button
             id="btn-confirm-doa-signoff"
             type="button"
             class="btn btn-primary"
-            :disabled="!signOffReason.trim() || !signOffCredential || saving"
-            @click="confirmSignOff"
+            :disabled="!signOffReason.trim()"
+            @click="openSignOffSigning"
           >
-            {{ saving ? "Signing..." : "Sign delegation" }}
+            Sign delegation
           </button>
           <button
             type="button"
@@ -321,15 +277,25 @@
       @cancel="liveDoa.pendingAtlasDoaAction.value = null"
       @submit="liveDoa.submitAtlasDoaSignature"
     />
+    <SignatureCaptureModal
+      v-if="signing"
+      is-open
+      v-bind="signing"
+      fallback-focus="#ctms-delegation-title"
+      @cancel="signing = null"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { ClinicalDataTable, ClinicalInput } from "ui/components";
+import { computed, onMounted, ref, shallowRef } from "vue";
+import {
+  ClinicalDataTable,
+  ClinicalInput,
+  type Part11AttestationContext,
+} from "ui/components";
 import { useInlineFocusHandoff } from "ui/composables";
 import { ctmsApi, type DelegationRecord, type DoaLog } from "../../api/ctmsApi";
-import { requestStepUpSignature } from "../../api/signatureVerification";
 import { canManageDoa, canSignOffDoa } from "../../canvas/authority";
 import {
   CTMS_DOA_EXPORT_PDF_SEMANTIC_ACTION,
@@ -351,7 +317,11 @@ import {
   formatClinicalEnum,
   formatClinicalStatus,
 } from "../../utils/clinicalLabels";
-import { LazyClinicalSignatureModal as ClinicalSignatureModal } from "../../composables/atlas/lazyLoaders";
+import {
+  LazyClinicalSignatureModal as ClinicalSignatureModal,
+  LazySignatureCaptureModal as SignatureCaptureModal,
+  loadAttestation,
+} from "../../composables/atlas/lazyLoaders";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
 const props = defineProps(scopedWorkspaceSectionProps);
@@ -379,14 +349,6 @@ const {
 
 const canManage = computed(() => canManageDoa(authStore));
 const canSignOff = computed(() => canSignOffDoa(authStore));
-const exporting = ref(false);
-const showExportPrompt = ref(false);
-const exportCredential = ref("");
-const exportHandoff = useInlineFocusHandoff({
-  openTarget: "#doa-export-credential",
-  closeFallback: "#btn-export-doa-pdf",
-  scrollIfOffscreen: true,
-});
 const doaLog = ref<DoaLog | null>(null);
 
 const newStaffUserId = ref("");
@@ -396,7 +358,6 @@ const newReason = ref("");
 
 const activeSignOffRecord = ref<DelegationRecord | null>(null);
 const signOffReason = ref("");
-const signOffCredential = ref("");
 const signOffHandoff = useInlineFocusHandoff({
   openTarget: "#doa-signoff-reason",
   closeFallback: "#ctms-delegation-title",
@@ -510,10 +471,8 @@ function resolveSignerUsername(): string {
 function prepareSignOff(rec: DelegationRecord) {
   signOffHandoff.rememberTrigger(`[id="btn-doa-signoff-${rec.record_id}"]`);
   activeRevokeRecord.value = null;
-  showExportPrompt.value = false;
   activeSignOffRecord.value = rec;
   signOffReason.value = "";
-  signOffCredential.value = "";
   void signOffHandoff.handoff("#doa-signoff-reason", {
     scrollIfOffscreen: true,
   });
@@ -523,59 +482,104 @@ function cancelSignOff() {
   const recordId = activeSignOffRecord.value?.record_id;
   activeSignOffRecord.value = null;
   signOffReason.value = "";
-  signOffCredential.value = "";
   void signOffHandoff.restoreTrigger([
     recordId ? `[id="btn-doa-signoff-${recordId}"]` : null,
     "#ctms-delegation-title",
   ]);
 }
 
-async function confirmSignOff() {
+interface SigningStep {
+  actionUrl: string;
+  semanticAction: string;
+  onSign: (sigToken: string) => Promise<unknown>;
+}
+
+/** The step whose signing dialog is open; the dialog asks for the password and the one-time code. */
+const signing = shallowRef<
+  (SigningStep & { attestation: Part11AttestationContext }) | null
+>(null);
+
+async function openSigning(
+  recordTitle: string,
+  recordVersion: string,
+  meaning: string,
+  step: SigningStep
+) {
+  const { buildWorkspaceAttestation } = await loadAttestation();
+  signing.value = {
+    ...step,
+    attestation: buildWorkspaceAttestation({
+      authStore,
+      username: resolveSignerUsername(),
+      recordTitle,
+      recordType: "Delegation of Authority",
+      recordVersion,
+      recordScope: siteInput.value.trim(),
+      reasons: [meaning],
+    }),
+  };
+}
+
+function openSignOffSigning() {
+  const rec = activeSignOffRecord.value;
+  if (!rec) return;
+  void openSigning(
+    `Delegation for ${rec.staff_user_id}`,
+    `Version ${rec.version_index}`,
+    "PI Delegation of Authority",
+    {
+      actionUrl: CTMS_DOA_SIGN_OFF_ACTION,
+      semanticAction: CTMS_DOA_SIGN_OFF_SEMANTIC_ACTION,
+      onSign: recordSignOff,
+    }
+  );
+}
+
+function openExportSigning() {
+  const site = siteInput.value.trim();
+  void openSigning(
+    `Delegation log for ${site}`,
+    "Current revision",
+    "Delegation log PDF export",
+    {
+      actionUrl: ctmsDoaExportPdfAction(site),
+      semanticAction: CTMS_DOA_EXPORT_PDF_SEMANTIC_ACTION,
+      onSign: exportSignedPdf,
+    }
+  );
+}
+
+/** Records the signed PI sign-off. A failure is thrown so the signing dialog shows it and stays open. */
+async function recordSignOff(sigToken: string) {
   const rec = activeSignOffRecord.value;
   const reason = signOffReason.value.trim();
-  const credential = signOffCredential.value;
-  signOffCredential.value = "";
-  if (!rec || !reason || !credential || !canSignOff.value) return;
+  if (!rec || !reason || !canSignOff.value) return false;
 
-  saving.value = true;
-  try {
-    const verification = await requestStepUpSignature({
-      username: resolveSignerUsername(),
-      password: credential,
-      totp: null,
-      action: CTMS_DOA_SIGN_OFF_ACTION,
-      semanticAction: CTMS_DOA_SIGN_OFF_SEMANTIC_ACTION,
-    });
-    await ctmsApi.signOffDelegation(
-      {
-        record_id: rec.record_id,
-        reason_for_change: reason,
-      },
-      reason,
-      verification.sig_token
-    );
-    activeSignOffRecord.value = null;
-    signOffReason.value = "";
-    toasts.push({
-      tone: "success",
-      title: "PI signature recorded",
-      message: `Delegation active for ${rec.staff_user_id}.`,
-    });
-    await loadDoaLog();
-    saving.value = false;
-    void signOffHandoff.handoff([
-      `[id="btn-doa-revoke-${rec.record_id}"]`,
-      () =>
-        document.querySelector<HTMLElement>(
-          "#doa-staff-table tbody button:not([disabled]), #doa-staff-table .clinical-record-card button:not([disabled])"
-        ),
-      "#ctms-delegation-title",
-    ]);
-  } catch (err) {
-    toasts.apiError("PI sign-off failed", err);
-  } finally {
-    saving.value = false;
-  }
+  await ctmsApi.signOffDelegation(
+    {
+      record_id: rec.record_id,
+      reason_for_change: reason,
+    },
+    reason,
+    sigToken
+  );
+  signing.value = null;
+  activeSignOffRecord.value = null;
+  signOffReason.value = "";
+  toasts.push({
+    tone: "success",
+    title: "PI signature recorded",
+    message: `Delegation active for ${rec.staff_user_id}.`,
+  });
+  await loadDoaLog();
+  void signOffHandoff.handoff([
+    `[id="btn-doa-revoke-${rec.record_id}"]`,
+    () =>
+      document.querySelector<HTMLElement>(
+        "#doa-staff-table tbody button:not([disabled]), #doa-staff-table .clinical-record-card button:not([disabled])"
+      ),
+    "#ctms-delegation-title",
+  ]);
 }
 
 function prepareRevoke(rec: DelegationRecord) {
@@ -643,54 +647,11 @@ async function confirmRevoke() {
   }
 }
 
-function prepareExportPdf() {
-  if (!siteInput.value.trim()) return;
-  exportHandoff.rememberTrigger("#btn-export-doa-pdf");
-  activeSignOffRecord.value = null;
-  activeRevokeRecord.value = null;
-  exportCredential.value = "";
-  showExportPrompt.value = true;
-  void exportHandoff.handoff("#doa-export-credential", {
-    scrollIfOffscreen: true,
-  });
-}
-
-function cancelExportPdf() {
-  exportCredential.value = "";
-  showExportPrompt.value = false;
-  void exportHandoff.restoreTrigger([
-    "#btn-export-doa-pdf",
-    "#ctms-delegation-title",
-  ]);
-}
-
-async function confirmExportPdf() {
+/** Downloads the signed delegation log. A failure is thrown so the signing dialog shows it and stays open. */
+async function exportSignedPdf(sigToken: string) {
   const site = siteInput.value.trim();
-  const credential = exportCredential.value;
-  exportCredential.value = "";
-  if (!site || !credential) return;
-  exporting.value = true;
-  try {
-    const verification = await requestStepUpSignature({
-      username: resolveSignerUsername(),
-      password: credential,
-      totp: null,
-      action: ctmsDoaExportPdfAction(site),
-      semanticAction: CTMS_DOA_EXPORT_PDF_SEMANTIC_ACTION,
-    });
-    const blob = await ctmsApi.exportSiteDoaPdf(site, verification.sig_token);
-    downloadDoaPdfBlob(site, blob);
-    showExportPrompt.value = false;
-    exporting.value = false;
-    void exportHandoff.restoreTrigger([
-      "#btn-export-doa-pdf",
-      "#ctms-delegation-title",
-    ]);
-  } catch (err) {
-    toasts.apiError("PDF export failed", err);
-  } finally {
-    exporting.value = false;
-  }
+  downloadDoaPdfBlob(site, await ctmsApi.exportSiteDoaPdf(site, sigToken));
+  signing.value = null;
 }
 
 onMounted(() => {

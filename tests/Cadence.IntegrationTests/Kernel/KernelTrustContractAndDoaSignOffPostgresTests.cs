@@ -1050,11 +1050,15 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
         public TenantId Tenant { get; } = tenant;
         public string ConnectionString { get; } = schemaScopedConnectionString;
 
+        // The service runs its context on a shared data source (AddCadencePostgresDbContext), which hides the
+        // password from Database.GetConnectionString(); do the same here so sign-off is tested as it runs (CAD-3361).
+        private readonly NpgsqlDataSource _dataSource = NpgsqlDataSource.Create(schemaScopedConnectionString);
+
         public CtmsDbContext CreateContext()
         {
             var builder = new DbContextOptionsBuilder<CtmsDbContext>();
             builder
-                .UseNpgsql(ConnectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CtmsDbContextFactory.Schema))
+                .UseNpgsql(_dataSource, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CtmsDbContextFactory.Schema))
                 .UseCadenceStandaloneTenancy(TenantAccessor, isRelational: true)
                 .AddInterceptors(
                     StandaloneTenantConnectionInterceptor.Instance,
@@ -1064,7 +1068,11 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
             return new CtmsDbContext(builder.Options);
         }
 
-        public ValueTask DisposeAsync() => throwaway.DisposeAsync();
+        public async ValueTask DisposeAsync()
+        {
+            await _dataSource.DisposeAsync();
+            await throwaway.DisposeAsync();
+        }
     }
 
     private sealed class BarrierKernelTrustClient(

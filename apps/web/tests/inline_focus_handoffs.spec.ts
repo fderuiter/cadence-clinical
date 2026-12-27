@@ -38,6 +38,7 @@ import { executionApi } from "../src/api/executionApi";
 import * as signatureVerification from "../src/api/signatureVerification";
 import { ticketsApi } from "../src/api/ticketsApi";
 import { trainingApi } from "../src/api/training";
+import { SIGNER_CODE, submitSignatureModal } from "./helpers/signatureModal";
 
 vi.mock("../src/auth/keycloak.js", () => ({
   getKeycloakClient: () => null,
@@ -1173,8 +1174,18 @@ describe("Web Inline Focus Handoffs & Keyboard Scrollable Cards (ADR-2593)", () 
     await wrapper
       .find("#doa-signoff-reason")
       .setValue("Verified training and CV qualifications");
-    await wrapper.find("#doa-signoff-credential").setValue("StepUpCred123!"); // pragma: allowlist secret
-    await wrapper.find("#btn-confirm-doa-signoff").trigger("click");
+    const openSigningBtn = wrapper.find("#btn-confirm-doa-signoff");
+    (openSigningBtn.element as HTMLElement).focus();
+    await openSigningBtn.trigger("click");
+    await settleFocus();
+
+    // Cancelling the signing dialog returns to the sign-off button; signing moves on
+    await wrapper.find("#btn-cancel-sig").trigger("click");
+    await settleFocus();
+    expect(document.activeElement?.id).toBe("btn-confirm-doa-signoff");
+    await openSigningBtn.trigger("click");
+    await settleFocus();
+    await submitSignatureModal(wrapper, SIGNER_CODE);
     await settleFocus();
     expect(document.activeElement?.id).toBe("btn-doa-revoke-rec-1");
 
