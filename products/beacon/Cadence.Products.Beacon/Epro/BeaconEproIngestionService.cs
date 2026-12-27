@@ -121,7 +121,7 @@ public sealed class BeaconEproIngestionService(
                     VersionIndex = 1,
                 };
                 db.EproQuarantinedSubmissions.Add(quarantined);
-                await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_QUARANTINED", nameof(BeaconEproQuarantinedSubmission),
+                await StageAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_QUARANTINED", nameof(BeaconEproQuarantinedSubmission),
                     quarantined.Id.ToString("D"), quarantined.ReasonForChange,
                     new
                     {
@@ -140,6 +140,7 @@ public sealed class BeaconEproIngestionService(
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
                     e => e.TenantId == tenantKey
+                        && e.StudyKey == studyKey
                         && e.ParticipantKey == request.ParticipantKey
                         && e.IdempotencyKey == idempotencyKey,
                     ct)
@@ -198,7 +199,7 @@ public sealed class BeaconEproIngestionService(
             };
             db.EproSubmissions.Add(submission);
 
-            await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_ACCEPTED", nameof(BeaconEproSubmission),
+            await StageAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_ACCEPTED", nameof(BeaconEproSubmission),
                 submission.Id.ToString("D"), submission.ReasonForChange,
                 new
                 {
@@ -215,7 +216,7 @@ public sealed class BeaconEproIngestionService(
 
         if (string.Equals(result.Outcome, "DENIED", StringComparison.Ordinal))
         {
-            await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
+            await auditService.AppendAsync(CreateAuditInput(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
                 $"ePRO submission denied: {result.DenialCode}",
                 new
                 {
@@ -223,7 +224,7 @@ public sealed class BeaconEproIngestionService(
                     code = result.DenialCode,
                     verified_sig_token_id = normalizedSigTokenId,
                     signer_display_name = signerDisplayName,
-                }, now, cancellationToken).ConfigureAwait(false);
+                }, now), cancellationToken).ConfigureAwait(false);
         }
 
         return result;
@@ -333,7 +334,7 @@ public sealed class BeaconEproIngestionService(
         };
         db.EproDefeatedSubmissions.Add(defeated);
 
-        await RecordAuditAsync(tenantKey, actorId, "EPRO_SUBMISSION_DEFEATED", nameof(BeaconEproDefeatedSubmission),
+        await StageAuditAsync(tenantKey, actorId, "EPRO_SUBMISSION_DEFEATED", nameof(BeaconEproDefeatedSubmission),
             defeated.Id.ToString("D"), reason,
             new
             {
@@ -398,7 +399,8 @@ public sealed class BeaconEproIngestionService(
         string detail) =>
         new(false, false, "DENIED", null, diaryId, idempotencyKey, now, statusCode, code, detail);
 
-    private Task RecordAuditAsync(
+    /// <summary>Stages the audit entry in the submission's own transaction, so neither exists without the other.</summary>
+    private Task StageAuditAsync(
         ClinicalTenantId tenantKey,
         string actorId,
         string action,
@@ -408,13 +410,17 @@ public sealed class BeaconEproIngestionService(
         object payload,
         DateTimeOffset now,
         CancellationToken cancellationToken) =>
-        auditService.AppendAsync(new GxPAuditEntryInput(
-            tenantKey,
-            actorId,
-            action,
-            entityType,
-            entityId,
-            reason,
-            JsonSerializer.Serialize(payload),
-            now), cancellationToken);
+        auditService.StageAppendAsync(
+            db, CreateAuditInput(tenantKey, actorId, action, entityType, entityId, reason, payload, now), cancellationToken);
+
+    private static GxPAuditEntryInput CreateAuditInput(
+        ClinicalTenantId tenantKey,
+        string actorId,
+        string action,
+        string entityType,
+        string entityId,
+        string reason,
+        object payload,
+        DateTimeOffset now) =>
+        new(tenantKey, actorId, action, entityType, entityId, reason, JsonSerializer.Serialize(payload), now);
 }
