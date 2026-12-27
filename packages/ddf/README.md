@@ -12,7 +12,7 @@ if (result.IsSuccess)
 }
 
 // result.Problems: why there is no design (a Biomedical Concept the tenant lacks, an unsupported version, ...)
-// result.Notes: what the design does not carry, by USDM id
+// result.Notes: what the design does not carry, by USDM id (devices, transition rules, defined procedures, timeline entry and exits, ...)
 ```
 
 USDM ids become element ids. Each Biomedical Concept resolves to the tenant's current concept version, and a missing one fails the import. Timings become SDTM study days (no day 0; a `P0D` `Fixed Reference` baseline normalizes to day 1) with windows. A study with several versions or designs needs `UsdmImportOptions` to name one.

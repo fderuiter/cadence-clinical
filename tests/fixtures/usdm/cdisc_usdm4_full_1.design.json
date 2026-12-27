@@ -454,6 +454,14 @@
       "message": "the text holds USDM tags, kept as written; their dictionary values are not substituted."
     },
     {
+      "source": "ScheduleTimeline_1",
+      "message": "entryCondition 'Potential subject identified' is not carried by the protocol design."
+    },
+    {
+      "source": "ScheduleTimeline_1",
+      "message": "timeline exits (1) are not carried by the protocol design."
+    },
+    {
       "source": "Timing_2",
       "message": "the part of PT15M shorter than a day is not carried."
     },
@@ -508,6 +516,18 @@
     {
       "source": "conditions",
       "message": "conditions and conditional collection rules are not carried by the protocol design."
+    },
+    {
+      "source": "encounters",
+      "message": "transition rules (3: Encounter_1 start and end, Encounter_3 start) are not carried by the protocol design."
+    },
+    {
+      "source": "elements",
+      "message": "transition rules (10: StudyElement_1 start and end, StudyElement_2 start and end, StudyElement_3 start and end, StudyElement_5 start and end, StudyElement_4 start and end) are not carried by the protocol design."
+    },
+    {
+      "source": "Activity_2",
+      "message": "definedProcedures (2: Stress procedure, 6MWT) are not carried by the protocol design; only Biomedical Concepts become items."
     }
   ]
 }
