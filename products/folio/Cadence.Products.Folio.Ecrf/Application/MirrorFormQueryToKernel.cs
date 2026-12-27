@@ -13,9 +13,10 @@ namespace Cadence.Products.Folio.Ecrf.Application;
 /// <summary>
 /// States each query step as a kernel assertion (#5461, spec §8.2, <c>PRD-QRY-001</c>): when Execution commits
 /// <see cref="FormQueryChanged"/>, sends the kernel's <see cref="RaiseQuery"/>, <see cref="AnswerQuery"/> or
-/// <see cref="RetractAssertion"/> as the service account <c>svc:execution-queries</c>, keyed deterministically by step
-/// assertion ID so synchronous projection and outbox replay share idempotency, while terminal errors raise
-/// <see cref="KernelOutboxPoisonMessageException"/> so only the affected aggregate stream is quarantined.
+/// <see cref="RetractAssertion"/> as the service account <c>svc:execution-queries</c>. The query command states the
+/// assertion in its own transaction (<see cref="FormQueryKernelProjector"/>), so a delivery normally finds it already
+/// there and writes nothing. Terminal errors raise <see cref="KernelOutboxPoisonMessageException"/> so only the affected
+/// aggregate stream is quarantined.
 /// </summary>
 internal sealed class MirrorFormQueryToKernel(IKernelCommandSender sender) : KernelEventConsumer<FormQueryChanged>
 {
@@ -80,7 +81,7 @@ internal sealed class MirrorFormQueryToKernel(IKernelCommandSender sender) : Ker
                     cancellationToken).ConfigureAwait(false),
             };
 
-            // An assertion that already exists was written synchronously or by an earlier delivery: nothing to do for that step.
+            // An assertion that already exists was saved with its query or by an earlier delivery: nothing to do for that step.
             if (result.Error is { } error && error.Code != KernelErrors.AlreadyExists.Code)
             {
                 var message = $"Stating step {i} ({step.Kind}) of Execution query {payload.QueryId.Value:D} in the kernel failed: {error.Code}.";

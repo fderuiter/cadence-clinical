@@ -481,4 +481,18 @@ public sealed partial class ExecutionFormProjectionDedupeTests
             return new TimeRange(start, end);
         }
     }
+
+    private sealed class AcceptingQueryProjector : IFormQueryKernelProjector
+    {
+        public Task LockAsync(ICommandContext context, ObservationId observationId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<KernelError?> ProjectAsync(
+            ICommandContext context,
+            FormQuery query,
+            int revision,
+            string actorId,
+            string reasonForChange,
+            IReadOnlyList<KernelAssertionStep> steps,
+            CancellationToken cancellationToken) => Task.FromResult<KernelError?>(null);
+    }
 }

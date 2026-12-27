@@ -339,7 +339,7 @@ public sealed partial class ExecutionFormProjectionDedupeTests
         cmdContext.Actor.Returns(Actor.Person("cra@example.test"));
         cmdContext.RecordedAt.Returns(At);
         cmdContext.Work.Returns(work);
-        var raiseHandler = new RaiseFormQueryHandler(records);
+        var raiseHandler = new RaiseFormQueryHandler(records, new AcceptingQueryProjector());
 
         var sender = new DelegatingQuerySender(async (cmd, token) =>
             await raiseHandler.HandleAsync((RaiseFormQuery)cmd, cmdContext, token));
