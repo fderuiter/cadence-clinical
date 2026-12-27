@@ -186,22 +186,25 @@ public sealed class SynonymImportService(
                 await db.SynonymRules.AddRangeAsync(createdRules, ct).ConfigureAwait(false);
             }
 
-            await auditService.AppendAsync(new GxPAuditEntryInput(
-                caller.TenantId,
-                caller.ActorId,
-                "BULK_SYNONYM_IMPORT",
-                nameof(BulkSynonymImportJob),
-                job.Id.ToString("D"),
-                trimmedReason,
-                JsonSerializer.Serialize(new
-                {
-                    scope = normalizedScope,
-                    study_key = normalizedStudy,
-                    file_name = fileName,
-                    file_hash = fileHash,
-                    valid_rows = newRows.Count,
-                }),
-                now), ct).ConfigureAwait(false);
+            await auditService.StageAppendAsync(
+                db,
+                new GxPAuditEntryInput(
+                    caller.TenantId,
+                    caller.ActorId,
+                    "BULK_SYNONYM_IMPORT",
+                    nameof(BulkSynonymImportJob),
+                    job.Id.ToString("D"),
+                    trimmedReason,
+                    JsonSerializer.Serialize(new
+                    {
+                        scope = normalizedScope,
+                        study_key = normalizedStudy,
+                        file_name = fileName,
+                        file_hash = fileHash,
+                        valid_rows = newRows.Count,
+                    }),
+                    now),
+                ct).ConfigureAwait(false);
 
             return new BulkImportExecutionResponse(
                 MapJobResponse(job),
@@ -283,15 +286,18 @@ public sealed class SynonymImportService(
             string trimmedReason = changeReason.Trim();
             rule.Deactivate(trimmedReason);
 
-            await auditService.AppendAsync(new GxPAuditEntryInput(
-                caller.TenantId,
-                caller.ActorId,
-                "SYNONYM_RULE_DEACTIVATED",
-                nameof(SynonymRule),
-                rule.Id.ToString("D"),
-                trimmedReason,
-                JsonSerializer.Serialize(new { rule_id = rule.Id, status = rule.Status }),
-                clock.UtcNow), ct).ConfigureAwait(false);
+            await auditService.StageAppendAsync(
+                db,
+                new GxPAuditEntryInput(
+                    caller.TenantId,
+                    caller.ActorId,
+                    "SYNONYM_RULE_DEACTIVATED",
+                    nameof(SynonymRule),
+                    rule.Id.ToString("D"),
+                    trimmedReason,
+                    JsonSerializer.Serialize(new { rule_id = rule.Id, status = rule.Status }),
+                    clock.UtcNow),
+                ct).ConfigureAwait(false);
 
             return true;
         }, cancellationToken).ConfigureAwait(false);

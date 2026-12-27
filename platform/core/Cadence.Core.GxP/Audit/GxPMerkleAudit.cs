@@ -119,7 +119,11 @@ public interface IGxPMerkleAuditService
 public interface IGxPMerkleAuditService<TContext>
     where TContext : GxPModuleDbContext
 {
-    /// <summary>Asynchronously appends a new immutable audit entry to <typeparamref name="TContext"/>'s schema-local hash chain.</summary>
+    /// <summary>
+    /// Asynchronously appends a new immutable audit entry to <typeparamref name="TContext"/>'s schema-local hash chain and
+    /// commits it in its own transaction. Use only for a denial or failure that stores nothing: an entry that describes a
+    /// state change must use <see cref="StageAppendAsync"/> so both commit or roll back together.
+    /// </summary>
     Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default);
 
     /// <summary>

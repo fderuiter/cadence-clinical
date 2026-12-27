@@ -108,15 +108,18 @@ public sealed class AtlasDocumentService(
                 signature_receipt_id = signatureReceiptId,
             });
 
-            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "FILE_ESSENTIAL_DOCUMENT",
-                "AtlasEssentialDocumentRecord",
-                documentId.ToString("D"),
-                trimmedReason,
-                payloadJson,
-                filedAtUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "FILE_ESSENTIAL_DOCUMENT",
+                    "AtlasEssentialDocumentRecord",
+                    documentId.ToString("D"),
+                    trimmedReason,
+                    payloadJson,
+                    filedAtUtc),
+                ct).ConfigureAwait(false);
 
             var entity = new AtlasEssentialDocumentRecord
             {
