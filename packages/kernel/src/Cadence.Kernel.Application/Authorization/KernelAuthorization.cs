@@ -8,6 +8,7 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Explanations;
+using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.References;
@@ -32,7 +33,8 @@ public sealed partial class KernelAuthorization(
     IClock clock,
     ILogger<KernelAuthorization> logger,
     IAuthorityStore? store = null,
-    IProtocolVersionReader? versionReader = null) : IAuthorizer, IAuthorizationProbe
+    IProtocolVersionReader? versionReader = null,
+    IConceptRegistry? conceptRegistry = null) : IAuthorizer, IAuthorizationProbe
 {
     /// <summary>Condition code reported when a command type declares no capability.</summary>
     public const string CapabilityDeclaredCondition = "capability.declared";
@@ -83,6 +85,22 @@ public sealed partial class KernelAuthorization(
                 resource,
                 cancellationToken).ConfigureAwait(false);
             if (codeSystemDecision.Permitted)
+            {
+                return codeSystemDecision;
+            }
+
+            if (conceptRegistry is null)
+            {
+                return codeSystemDecision;
+            }
+
+            if (await conceptRegistry.GetCodeSystemAsync(importVersion.TenantId, importVersion.CodeSystemId, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                return codeSystemDecision;
+            }
+
+            if (!string.IsNullOrWhiteSpace(importVersion.AutoRegisterCodeSystem.Uri)
+                && await conceptRegistry.FindCodeSystemAsync(importVersion.TenantId, importVersion.AutoRegisterCodeSystem.Uri, cancellationToken).ConfigureAwait(false) is not null)
             {
                 return codeSystemDecision;
             }
