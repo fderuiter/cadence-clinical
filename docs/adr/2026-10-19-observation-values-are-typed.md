@@ -132,5 +132,7 @@ Mapping specifications gain the optional `status` and `reasonNotDone` result var
 The kind check of §4.2 also covers an observation that belongs to no form. `RecordObservation`, and `CorrectObservation`
 of such an observation, refuse a value with `K.Observation.ValueInvalid` (422) when the protocol version governing the
 enrollment at the observed time collects the concept and no item collecting it takes the value's kind. Only the kind is
-checked: the value carries its own unit and code system, a `missing` value fits every concept, and a concept the governing
-version does not collect has no declared kind. Ranges stay edit checks that never refuse a fact (ADR-2624).
+checked: the value carries its own unit and code system, and a `missing` value fits every concept. No kind is declared for
+a concept the governing version does not collect, or by content that does not read as a design. A correction is a new entry,
+so it answers to the version known to govern the observed time when the correction is made. Ranges stay edit checks that
+never refuse a fact (ADR-2624).

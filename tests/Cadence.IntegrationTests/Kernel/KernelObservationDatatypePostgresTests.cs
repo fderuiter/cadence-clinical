@@ -16,6 +16,8 @@ using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
 using Xunit;
 
 using static Cadence.IntegrationTests.Kernel.KernelCollectionScenario;
@@ -170,6 +172,64 @@ public sealed class KernelObservationDatatypePostgresTests(KernelPostgresFixture
         uncollected.Value.Should().Be(new TextValue("Left arm"));
     }
 
+    /// <summary>
+    /// A correction is a new entry, so it answers to the protocol known to govern the observed time when it is made, even
+    /// when that protocol was made effective, from an earlier date, after the first value was recorded. The
+    /// first value stays as it was entered (K-FACT-1).
+    /// </summary>
+    [Fact(DisplayName = "DirectCorrection_AfterAProtocolIsMadeEffectiveFromEarlier_IsHeldToItsType")]
+    public async Task DirectCorrectionAfterAProtocolIsMadeEffectiveFromEarlierIsHeldToItsType()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var subject = await _forms.Observations.NewEnrollmentAsync(ct);
+        var concept = await _forms.DefineAsync(subject.Tenant, "Diastolic blood pressure", ct);
+        var from = _forms.Tick();
+        var recorded = await _forms.Protocol.OkAsync(Record(subject, concept, new TextValue("eighty")), ct);
+        await _forms.EffectiveVersionAsync(subject.Tenant, subject.Study, ct, diastolicConcept: concept, effectiveFrom: from);
+
+        var refused = await fixture.Sender.SendAsync(
+            KernelObservationScenario.Correct(subject.Tenant, recorded, new TextValue("eighty-two")), cancellationToken: ct);
+
+        refused.IsSuccess.Should().BeFalse("a value of another type is not recorded");
+        refused.Error!.Code.Should().Be(ObservationErrors.ValueInvalid.Code);
+        await _forms.Protocol.OkAsync(KernelObservationScenario.Correct(subject.Tenant, recorded, Mmhg(82)), ct);
+        (await fixture.ObservationRecords.FindAsync(subject.Tenant, recorded.ObservationId, ct))!.Revisions.Select(r => r.Value)
+            .Should().Equal(new TextValue("eighty"), Mmhg(82));
+    }
+
+    /// <summary>
+    /// Content that is valid JSON but not a design declares no types, so it never stands between a site and a fact:
+    /// the observation is recorded and corrected as if the protocol did not collect the concept.
+    /// </summary>
+    [Fact(DisplayName = "DirectRecord_UnderContentThatIsNotADesign_IsRecorded")]
+    public async Task DirectRecordUnderContentThatIsNotADesignIsRecorded()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var form = await _forms.NewFormAsync(ct);
+        var concept = await ConceptOfAsync(form, Diastolic, ct);
+        await ReplaceContentAsync(form.Version, """{"title":"Written before designs were structured"}""", ct);
+
+        var recorded = await _forms.Protocol.OkAsync(Record(form, concept, new TextValue("eighty")), ct);
+        var corrected = await _forms.Protocol.OkAsync(
+            KernelObservationScenario.Correct(form.Subject.Tenant, recorded, new TextValue("eighty-two")), ct);
+
+        corrected.Value.Should().Be(new TextValue("eighty-two"));
+    }
+
+    // Approved content is immutable and submission checks it, so only the server's superuser can put it in this state.
+    private async Task ReplaceContentAsync(ProtocolVersionId version, string content, CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(fixture.AdminConnectionString!);
+        await connection.OpenAsync(ct);
+        await using var command = new NpgsqlCommand(
+            "SET session_replication_role = replica; UPDATE kernel.protocol_versions SET content = @content WHERE id = @id", connection);
+        command.Parameters.AddWithValue("content", content);
+        command.Parameters.AddWithValue("id", version.Value);
+        (await command.ExecuteNonQueryAsync(ct)).Should().Be(1);
+    }
+
     private static ObservationValue ValueOf(string type) => type switch
     {
         "text" => new TextValue("80"),
@@ -179,11 +239,13 @@ public sealed class KernelObservationDatatypePostgresTests(KernelPostgresFixture
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Not a value type."),
     };
 
-    private RecordObservation Record(Form form, ConceptRef concept, ObservationValue value) =>
+    private RecordObservation Record(Form form, ConceptRef concept, ObservationValue value) => Record(form.Subject, concept, value);
+
+    private RecordObservation Record(KernelObservationScenario.Subject subject, ConceptRef concept, ObservationValue value) =>
         new(
-            form.Subject.Tenant,
+            subject.Tenant,
             ObservationId.New(),
-            form.Subject.Enrollment,
+            subject.Enrollment,
             concept,
             value,
             _forms.Tick(),
