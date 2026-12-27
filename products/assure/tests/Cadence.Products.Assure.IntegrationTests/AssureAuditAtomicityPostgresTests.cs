@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database.Audit;
@@ -30,7 +31,7 @@ namespace Cadence.Products.Assure.IntegrationTests;
 
 /// <summary>
 /// Real-PostgreSQL proofs that every Assure write commits or rolls back together with the Merkle audit entry that
-/// describes it (21 CFR 11.10(e)).
+/// describes it (21 CFR 11.10(e)) and, where it is signed, with the e-signature receipt and its audit entry.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixture) : IClassFixture<AssurePostgresFixture>
@@ -66,14 +67,11 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
 
     [Fact]
     public Task AssembleInspectionBinder() => VerifyAsync(
-        "ASSEMBLE_INSPECTION_BINDER",
-        static async (services, study, ct) => (await RegisterFactorAsync(services, study, ct)).FactorId,
-        static async (services, study, _, ct) =>
-        {
-            await services.GetRequiredService<IAssureInspectionBinderService>().AssemblePersistedBinderAsync(
-                study.Caller, study.Tenant, study.Key, "STUDY-ATOMIC-1", "Dr. Atomic QA", "Assemble binder", null, ct);
-            return null;
-        });
+        "ASSEMBLE_INSPECTION_BINDER", ArrangeBinderAsync, AssembleBinderAsync);
+
+    [Fact]
+    public Task SignInspectionBinder() => VerifyAsync(
+        "ESIGN", ArrangeBinderAsync, AssembleBinderAsync, CoreAuditDbContext.CoreSchemaName);
 
     [Fact]
     public Task CreateKriPolicy() => VerifyAsync(
@@ -115,14 +113,18 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
     public Task RecordReleaseDisposition() => VerifyAsync(
         "RECORD_RELEASE_DISPOSITION",
         static (_, _, _) => Task.FromResult(Guid.Empty),
+        static async (services, study, _, ct) => (await RecordDispositionAsync(services, study, ct)).AuditBlockHash);
+
+    [Fact]
+    public Task SignReleaseDisposition() => VerifyAsync(
+        "ESIGN",
+        static (_, _, _) => Task.FromResult(Guid.Empty),
         static async (services, study, _, ct) =>
-            (await services.GetRequiredService<IAssureReleaseDispositionService>().RecordDispositionAsync(
-                study.Caller,
-                new ReleaseDispositionRequest(
-                    study.Tenant, study.Key, "rev-1", "Low", "Controls verified", "Residual risk accepted",
-                    RequiredActivitiesSatisfied: true, null, null, "Record disposition"),
-                "Dr. Atomic QA",
-                ct)).AuditBlockHash);
+        {
+            (await RecordDispositionAsync(services, study, ct)).ReleaseApproved.Should().BeTrue("only an approval is signed");
+            return null;
+        },
+        CoreAuditDbContext.CoreSchemaName);
 
     [Fact]
     public Task DuplicateFactorCodeLeavesNoAuditEntry() => VerifyRefusalLeavesNoEntryAsync(
@@ -135,14 +137,15 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
     private async Task VerifyAsync(
         string auditAction,
         Func<IServiceProvider, StudyUnderTest, CancellationToken, Task<Guid>> arrangeAsync,
-        Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync)
+        Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync,
+        string schema = AssureDbContext.AssureSchemaName)
     {
         fixture.SkipIfUnavailable();
         await using ServiceProvider services = BuildServiceProvider(fixture.RlsConnectionString!);
 
         await ProductWriteAtomicity.VerifyAsync(
             fixture.AdminDatabaseConnectionString!,
-            AssureDbContext.AssureSchemaName,
+            schema,
             auditAction,
             async cancellationToken =>
             {
@@ -203,6 +206,32 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
             new AssureCapaRequest(study.Tenant, study.Key, factorId, "CAPA-ATOMIC", "Major", "Missing endpoint data", "Open CAPA"),
             ct);
 
+    private static async Task<Guid> ArrangeBinderAsync(IServiceProvider services, StudyUnderTest study, CancellationToken ct) =>
+        (await RegisterFactorAsync(services, study, ct)).FactorId;
+
+    private static async Task<string?> AssembleBinderAsync(
+        IServiceProvider services,
+        StudyUnderTest study,
+        Guid factorId,
+        CancellationToken ct)
+    {
+        await services.GetRequiredService<IAssureInspectionBinderService>().AssemblePersistedBinderAsync(
+            study.Caller, study.Tenant, study.Key, "STUDY-ATOMIC-1", "Dr. Atomic QA", "Assemble binder", null, ct);
+        return null;
+    }
+
+    private static Task<ReleaseDispositionSummary> RecordDispositionAsync(
+        IServiceProvider services,
+        StudyUnderTest study,
+        CancellationToken ct) =>
+        services.GetRequiredService<IAssureReleaseDispositionService>().RecordDispositionAsync(
+            study.Caller,
+            new ReleaseDispositionRequest(
+                study.Tenant, study.Key, "rev-1", "Low", "Controls verified", "Residual risk accepted",
+                RequiredActivitiesSatisfied: true, null, null, "Record disposition"),
+            "Dr. Atomic QA",
+            ct);
+
     private static Task<KriPolicySummary> CreatePolicyAsync(IServiceProvider services, StudyUnderTest study, CancellationToken ct) =>
         services.GetRequiredService<IAssureKriMonitoringService>().CreatePolicyAsync(
             study.Caller,
@@ -237,6 +266,8 @@ public sealed class AssureAuditAtomicityPostgresTests(AssurePostgresFixture fixt
         services.AddSingleton<IGxPClock>(new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
         services.AddSingleton(configuration);
         services.AddCadenceCoreGxP();
+        services.AddCoreGxPDurableSignatureTokens(configuration);
+        services.AddCoreGxPDurableAudit(configuration);
         services.AddCadenceProductModule<AssureModule>(configuration);
         services.Replace(ServiceDescriptor.Singleton<IGxPKernelLockClient>(kernelLock));
         services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock>(kernelLock));

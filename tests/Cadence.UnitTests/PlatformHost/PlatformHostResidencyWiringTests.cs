@@ -340,6 +340,8 @@ public sealed class PlatformHostResidencyWiringTests
             new(Guid.NewGuid(), input.TenantId, input.ActorId, input.Action, input.EntityName, input.EntityKey,
                 input.ReasonForChange, "GENESIS", $"hash-{Interlocked.Increment(ref _count)}", input.OccurredAtUtc);
 
+        public void AppendWithActiveWrite(GxPAuditEntryInput input) => Append(input);
+
         public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default) =>
             Task.FromResult(Append(input));
 

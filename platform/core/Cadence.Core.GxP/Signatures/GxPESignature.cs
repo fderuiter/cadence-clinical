@@ -189,7 +189,7 @@ internal sealed class GxPESignatureService(
             signature_hash = receipt.SignatureHash,
         });
 
-        _auditService.Append(new GxPAuditEntryInput(
+        _auditService.AppendWithActiveWrite(new GxPAuditEntryInput(
             receipt.TenantId,
             receipt.SignerId,
             "ESIGN",

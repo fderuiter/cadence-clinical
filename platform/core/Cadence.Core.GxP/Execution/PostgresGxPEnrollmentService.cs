@@ -16,6 +16,7 @@ using Cadence.Database;
 using Cadence.Database.Tenancy;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 using Npgsql;
@@ -115,7 +116,6 @@ public sealed class PostgresGxPEnrollmentService(
                         reasonForChange,
                         payloadJson,
                         nowUtc,
-                        lockAlreadyHeld: db.Database.IsNpgsql(),
                         ct).ConfigureAwait(false);
 
                     string statusName = nameof(GxPEnrollmentStatus.Screening);
@@ -229,7 +229,6 @@ public sealed class PostgresGxPEnrollmentService(
                     reasonForChange,
                     payloadJson,
                     nowUtc,
-                    lockAlreadyHeld: false,
                     ct).ConfigureAwait(false);
 
                 int rowsAffected = await db.Database.ExecuteSqlAsync(
@@ -391,80 +390,28 @@ public sealed class PostgresGxPEnrollmentService(
         string reasonForChange,
         string payloadJson,
         DateTimeOffset occurredAtUtc,
-        bool lockAlreadyHeld,
         CancellationToken cancellationToken)
     {
+        var input = new GxPAuditEntryInput(
+            tenantId,
+            actorId,
+            action,
+            AuditEntityName,
+            entityKey,
+            reasonForChange,
+            payloadJson,
+            occurredAtUtc);
         if (!db.Database.IsNpgsql())
         {
-            GxPAuditChainEntry fallback = await _auditService.AppendAsync(
-                new GxPAuditEntryInput(
-                    tenantId,
-                    actorId,
-                    action,
-                    AuditEntityName,
-                    entityKey,
-                    reasonForChange,
-                    payloadJson,
-                    occurredAtUtc),
-                cancellationToken).ConfigureAwait(false);
+            GxPAuditChainEntry fallback = await _auditService.AppendAsync(input, cancellationToken).ConfigureAwait(false);
             return fallback.BlockHash;
         }
 
-        if (!lockAlreadyHeld)
-        {
-            await AcquireAuditAdvisoryLockAsync(db, tenantId, cancellationToken).ConfigureAwait(false);
-        }
-
-        List<AuditChainTipRow> tips = await db.Database
-            .SqlQuery<AuditChainTipRow>(
-                $"""
-                SELECT a."BlockHash" AS "BlockHash", a."VersionIndex" AS "VersionIndex"
-                FROM core.audit_log_entries a
-                WHERE a.tenant_id = {tenantId.Value}
-                  AND a."EntityName" = {AuditEntityName}
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM core.audit_log_entries sub
-                      WHERE sub.tenant_id = {tenantId.Value}
-                        AND sub."EntityName" = {AuditEntityName}
-                        AND sub."PredecessorHash" = a."BlockHash"
-                  )
-                ORDER BY a."Timestamp" DESC, a."VersionIndex" DESC, a."Id" DESC
-                LIMIT 1
-                """)
-            .ToListAsync(cancellationToken)
+        AuditLogEntry entry = await CoreAuditTransactionWriter
+            .AppendAsync(db.Database.GetDbConnection(), db.Database.CurrentTransaction!.GetDbTransaction(), input, cancellationToken)
             .ConfigureAwait(false);
-
-        AuditChainTipRow? tip = tips.Count > 0 ? tips[0] : null;
-        string predecessor = tip is null ? AuditLogEntry.GenesisPredecessorHash : tip.BlockHash;
-        long nextVersion = tip is null ? 1L : tip.VersionIndex + 1L;
-        DateTime normalizedUtc = AuditLogEntry.NormalizeTimestamp(occurredAtUtc.UtcDateTime);
-        string blockHash = AuditLogEntry.ComputeBlockHash(
-            AuditEntityName,
-            entityKey,
-            action,
-            normalizedUtc,
-            actorId,
-            nextVersion,
-            payloadJson,
-            predecessor);
-
-        Guid auditId = Guid.CreateVersion7();
-        await db.Database.ExecuteSqlAsync(
-            $"""
-            INSERT INTO core.audit_log_entries
-                ("Id", "EntityName", "EntityId", "Action", "UserId", "Timestamp", "ReasonForChange",
-                 "ChangesJson", "VersionIndex", "PredecessorHash", "BlockHash", tenant_id)
-            VALUES
-                ({auditId}, {AuditEntityName}, {entityKey}, {action}, {actorId}, {normalizedUtc}, {reasonForChange},
-                 {payloadJson}, {nextVersion}, {predecessor}, {blockHash}, {tenantId.Value})
-            """,
-            cancellationToken).ConfigureAwait(false);
-
-        return blockHash;
+        return entry.BlockHash;
     }
-
-    private sealed record AuditChainTipRow(string BlockHash, long VersionIndex);
 
     private static void ValidateActorAndScope(GxPCallerContext caller, ClinicalTenantId tenantId, string reasonForChange)
     {
