@@ -29,6 +29,7 @@ using Cadence.Testing.Time;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -36,7 +37,7 @@ namespace Cadence.Products.Beacon.IntegrationTests;
 
 /// <summary>
 /// One tenant's Beacon services on PostgreSQL under the <c>NOSUPERUSER NOBYPASSRLS</c> role, with the durable
-/// <see cref="PostgresGxPMerkleAuditService{TContext}"/>. Every call runs on its own context, as separate requests do.
+/// <see cref="PostgresGxPMerkleAuditService{TContext}"/> and the durable Core stores. Every call runs on its own context, as separate requests do.
 /// </summary>
 internal sealed class BeaconConsentPostgresHarness : IDisposable
 {
@@ -56,6 +57,13 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
         var services = new ServiceCollection();
         services.AddSingleton<IGxPClock>(Clock);
         services.AddCadenceCoreGxP();
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:cadence"] = connectionString })
+            .Build();
+        services.AddSingleton(configuration);
+        services.AddCoreGxPDurableSignatureTokens(configuration);
+        services.AddCoreGxPDurableAudit(configuration);
+        services.AddCoreGxPDurableAuthority(configuration);
         services.AddDbContext<BeaconDbContext>(options =>
         {
             options.UseNpgsql(connectionString, npgsql =>
@@ -92,6 +100,7 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
     internal async Task<T> UseDbAsync<T>(Func<BeaconDbContext, Task<T>> work)
     {
         await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        using IDisposable tenant = scope.ServiceProvider.GetRequiredService<ITenantScope>().Bind(Tenant.Value);
         return await work(scope.ServiceProvider.GetRequiredService<BeaconDbContext>());
     }
 

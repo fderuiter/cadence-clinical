@@ -50,16 +50,19 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
     public Task RevokeDelegation() => VerifyAsync(
         "REVOKE_DOA",
         static (services, site) => GrantAsync(services, site, TestContext.Current.CancellationToken),
-        static async (services, site, ct) =>
-        {
-            DoaPropagationReceipt receipt = await services.GetRequiredService<IAtlasDelegationService>().RevokeDelegationAsync(
-                site.Caller,
-                new DoaRevocationRequest(
-                    site.Tenant, site.Study, site.Site, "crc-atomic", Capability, SiteCode,
-                    "Dr. Atomic PI", "REVOKE_SITE_DUTY", "Site staff change"),
-                ct);
-            return receipt.AuditBlockHash;
-        });
+        static async (services, site, ct) => (await RevokeAsync(services, site, ct)).AuditBlockHash);
+
+    [Fact]
+    public Task SignDelegationGrant() => VerifySignedAsync(
+        static (_, _) => Task.CompletedTask,
+        static (services, site, ct) => GrantAsync(services, site, ct),
+        expectedSignatures: 1);
+
+    [Fact]
+    public Task SignDelegationRevocation() => VerifySignedAsync(
+        static (services, site) => GrantAsync(services, site, TestContext.Current.CancellationToken),
+        static (services, site, ct) => RevokeAsync(services, site, ct),
+        expectedSignatures: 2);
 
     [Fact]
     public Task ScheduleMonitoringVisit() => VerifyAsync(
@@ -161,19 +164,39 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
             return null;
         });
 
-    private async Task VerifyAsync(
+    private Task VerifySignedAsync(
+        Func<IServiceProvider, SiteUnderTest, Task> arrangeAsync,
+        Func<IServiceProvider, SiteUnderTest, CancellationToken, Task<DoaPropagationReceipt>> writeAsync,
+        int expectedSignatures) =>
+        VerifyAsync(
+            (arrange, ct) => ProductWriteAtomicity.VerifySignedWriteAsync(
+                fixture.AdminDatabaseConnectionString!, arrange, ct),
+            arrangeAsync,
+            async (services, site, ct) => (await writeAsync(services, site, ct)).AuditBlockHash,
+            expectedSignatures);
+
+    private Task VerifyAsync(
         string auditAction,
         Func<IServiceProvider, SiteUnderTest, Task> arrangeAsync,
         Func<IServiceProvider, SiteUnderTest, CancellationToken, Task<string?>> writeAsync,
-        int expectedAuditEntries = 1)
+        int expectedAuditEntries = 1) =>
+        VerifyAsync(
+            (arrange, ct) => ProductWriteAtomicity.VerifyAsync(
+                fixture.AdminDatabaseConnectionString!, AtlasDbContext.AtlasSchemaName, auditAction, arrange, ct),
+            arrangeAsync,
+            writeAsync,
+            expectedAuditEntries);
+
+    private async Task VerifyAsync(
+        Func<Func<CancellationToken, Task<ArrangedProductWrite>>, CancellationToken, Task> verifyAsync,
+        Func<IServiceProvider, SiteUnderTest, Task> arrangeAsync,
+        Func<IServiceProvider, SiteUnderTest, CancellationToken, Task<string?>> writeAsync,
+        int expectedAuditEntries)
     {
         fixture.SkipIfUnavailable();
         await using ServiceProvider services = AtlasPostgresFixture.BuildServiceProvider(fixture.RlsConnectionString!);
 
-        await ProductWriteAtomicity.VerifyAsync(
-            fixture.AdminDatabaseConnectionString!,
-            AtlasDbContext.AtlasSchemaName,
-            auditAction,
+        await verifyAsync(
             async _ =>
             {
                 var site = new SiteUnderTest();
@@ -222,6 +245,14 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
             new DoaAssignmentRequest(
                 site.Tenant, site.Study, site.Site, "crc-atomic", Capability, SiteCode,
                 "Dr. Atomic PI", "DELEGATE_SITE_DUTY", "Delegate data entry"),
+            ct);
+
+    private static Task<DoaPropagationReceipt> RevokeAsync(IServiceProvider services, SiteUnderTest site, CancellationToken ct) =>
+        services.GetRequiredService<IAtlasDelegationService>().RevokeDelegationAsync(
+            site.Caller,
+            new DoaRevocationRequest(
+                site.Tenant, site.Study, site.Site, "crc-atomic", Capability, SiteCode,
+                "Dr. Atomic PI", "REVOKE_SITE_DUTY", "Site staff change"),
             ct);
 
     private static Task<MonitoringVisitSummary> ScheduleVisitAsync(IServiceProvider services, SiteUnderTest site, CancellationToken ct) =>

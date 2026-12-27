@@ -62,6 +62,13 @@ public sealed class AllocateAuditAtomicityPostgresTests(ThrowawayPostgresDatabas
         static async (services, study, allocationId, ct) => (await UnblindAsync(services, study, allocationId, ct)).AuditBlockHash);
 
     [Fact]
+    public Task SignEmergencyUnblinding() => VerifyAsync(
+        (arrange, ct) => ProductWriteAtomicity.VerifySignedWriteAsync(
+            database.AdminDatabaseConnectionString!, arrange, ct),
+        ArrangeAllocationAsync,
+        static async (services, study, allocationId, ct) => (await UnblindAsync(services, study, allocationId, ct)).AuditBlockHash);
+
+    [Fact]
     public Task RecordFailedUnblindingAttempt() => VerifyAsync(
         "EMERGENCY_UNBLIND_FAILED",
         static (_, _, _) => Task.FromResult(Guid.Empty),
@@ -112,8 +119,18 @@ public sealed class AllocateAuditAtomicityPostgresTests(ThrowawayPostgresDatabas
             (await services.GetRequiredService<IAllocateSupplyCustodyService>()
                 .ReconcileKitAsync(study.Caller, study.Tenant, study.Key, kitId, "Reconcile kit", ct)).AuditBlockHash);
 
-    private async Task VerifyAsync(
+    private Task VerifyAsync(
         string auditAction,
+        Func<IServiceProvider, StudyUnderTest, CancellationToken, Task<Guid>> arrangeAsync,
+        Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync) =>
+        VerifyAsync(
+            (arrange, ct) => ProductWriteAtomicity.VerifyAsync(
+                database.AdminDatabaseConnectionString!, AllocateDbContext.AllocateSchemaName, auditAction, arrange, ct),
+            arrangeAsync,
+            writeAsync);
+
+    private async Task VerifyAsync(
+        Func<Func<CancellationToken, Task<ArrangedProductWrite>>, CancellationToken, Task> verifyAsync,
         Func<IServiceProvider, StudyUnderTest, CancellationToken, Task<Guid>> arrangeAsync,
         Func<IServiceProvider, StudyUnderTest, Guid, CancellationToken, Task<string?>> writeAsync)
     {
@@ -121,10 +138,7 @@ public sealed class AllocateAuditAtomicityPostgresTests(ThrowawayPostgresDatabas
         await MigrateAsync(TestContext.Current.CancellationToken);
         await using ServiceProvider services = BuildServiceProvider(database.ConnectionString!);
 
-        await ProductWriteAtomicity.VerifyAsync(
-            database.AdminDatabaseConnectionString!,
-            AllocateDbContext.AllocateSchemaName,
-            auditAction,
+        await verifyAsync(
             async cancellationToken =>
             {
                 var study = new StudyUnderTest();
@@ -226,6 +240,7 @@ public sealed class AllocateAuditAtomicityPostgresTests(ThrowawayPostgresDatabas
             """,
             admin);
         await grant.ExecuteNonQueryAsync(ct);
+        await CoreGxPSchema.MigrateAsync(database.AdminDatabaseConnectionString!, runtimeRole, ct);
     }
 
     private static ServiceProvider BuildServiceProvider(string connectionString)
@@ -244,6 +259,8 @@ public sealed class AllocateAuditAtomicityPostgresTests(ThrowawayPostgresDatabas
         services.AddSingleton<IGxPClock>(clock);
         services.AddSingleton(configuration);
         services.AddCadenceCoreGxP();
+        services.AddCoreGxPDurableSignatureTokens(configuration);
+        services.AddCoreGxPDurableAudit(configuration);
         services.AddCadenceProductModule<AllocateModule>(configuration);
         services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, UnlockedClinicalScope>());
         services.Replace(ServiceDescriptor.Singleton<IAllocateUnblindingNotificationSink, UnreachableNotificationSink>());

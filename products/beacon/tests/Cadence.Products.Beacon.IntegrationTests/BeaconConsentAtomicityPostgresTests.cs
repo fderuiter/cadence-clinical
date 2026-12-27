@@ -13,6 +13,7 @@ using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Consumers;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.TestSupport.Database;
 
 using FluentAssertions;
 
@@ -93,6 +94,46 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
         (await beacon.UseDbAsync(recordExists)).Should().Be(written);
         Dictionary<string, int> after = await CountAuditAsync(beacon, action);
         (after.Values.Sum() - before.Values.Sum()).Should().Be(written ? 1 : 0, "the audit trail records exactly what was stored");
+    }
+
+    /// <summary>
+    /// The attempt that fails has already used its comprehension and liveness attestations, which are recorded before the
+    /// write starts, so each attempt gets its own.
+    /// </summary>
+    [Fact]
+    public async Task ASignedConsentThatFailsToSave_LeavesNoSignatureEvidence()
+    {
+        fixture.SkipIfUnavailable();
+        var harnesses = new List<BeaconConsentPostgresHarness>();
+        try
+        {
+            await ProductWriteAtomicity.VerifySignedWriteAsync(
+                fixture.AdminDatabaseConnectionString!,
+                async ct =>
+                {
+                    BeaconConsentPostgresHarness beacon = CreateHarness();
+                    harnesses.Add(beacon);
+                    (_, ClinicalParticipantId participant) = await EnrollAsync(beacon);
+                    var attempts = new Queue<Func<Task<ParticipantConsentCaptureOutcome>>>(
+                    [
+                        await beacon.PrepareSignatureAsync(participant, "v1.0", ct),
+                        await beacon.PrepareSignatureAsync(participant, "v1.0", ct),
+                    ]);
+                    return new ArrangedProductWrite(
+                        beacon.Tenant,
+                        async _ =>
+                        {
+                            (await attempts.Dequeue()()).Succeeded.Should().BeTrue();
+                            return null;
+                        },
+                        ExpectedAuditEntries: 2);
+                },
+                Ct);
+        }
+        finally
+        {
+            harnesses.ForEach(static harness => harness.Dispose());
+        }
     }
 
     [Theory]

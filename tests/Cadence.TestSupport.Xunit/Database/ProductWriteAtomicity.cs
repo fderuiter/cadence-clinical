@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Database;
+using Cadence.Kernel.Security;
 
 using Npgsql;
 
@@ -91,6 +94,59 @@ public static class ProductWriteAtomicity
         }
     }
 
+    /// <summary>
+    /// Runs <see cref="VerifyAsync"/> for the e-signature side of a signed write: a failed write must leave no signature
+    /// receipt and no <c>ESIGN</c> entry in the <c>core</c> schema and must not use up the caller's one-time signing
+    /// code, so the retry with the same code succeeds.
+    /// </summary>
+    /// <remarks>
+    /// Register the durable Core signature and audit stores in the host under test, as production does, and migrate the
+    /// <c>core</c> schema, for example with <see cref="CoreGxPSchema.MigrateAsync"/>.
+    /// </remarks>
+    /// <param name="adminConnectionString">Superuser connection to the test database.</param>
+    /// <param name="arrangeAsync">
+    /// Arranges a new signed write for a new tenant each time it is called. <see cref="ArrangedProductWrite.ExpectedAuditEntries"/>
+    /// counts every signature of that tenant, so add the signatures the arrangement itself makes.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public static Task VerifySignedWriteAsync(
+        string adminConnectionString,
+        Func<CancellationToken, Task<ArrangedProductWrite>> arrangeAsync,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(arrangeAsync);
+
+        return VerifyAsync(
+            adminConnectionString,
+            CoreAuditDbContext.CoreSchemaName,
+            "ESIGN",
+            async ct =>
+            {
+                ArrangedProductWrite write = await arrangeAsync(ct).ConfigureAwait(false);
+                var signingCode = new RecordingSigningCode();
+                return write with
+                {
+                    WriteAsync = async writeCt =>
+                    {
+                        using IDisposable lease = SigTokenTransactionAmbient.Push(signingCode);
+                        try
+                        {
+                            await write.WriteAsync(writeCt).ConfigureAwait(false);
+                        }
+                        catch (SimulatedSaveFaultException)
+                        {
+                            Assert.False(signingCode.IsCommitted, "The failed write used up the one-time signing code.");
+                            throw;
+                        }
+
+                        Assert.True(signingCode.IsCommitted, "The stored write must use up the one-time signing code.");
+                        return null;
+                    },
+                };
+            },
+            cancellationToken);
+    }
+
     private static async Task<IReadOnlyList<string>> CaptureSchemaAsync(
         string connectionString,
         string schema,
@@ -149,6 +205,20 @@ public static class ProductWriteAtomicity
         }
 
         return hashes;
+    }
+
+    private sealed class RecordingSigningCode : ISigTokenTransactionParticipant
+    {
+        public string TokenId { get; } = Guid.CreateVersion7().ToString("D");
+
+        public bool IsCommitted { get; private set; }
+
+        public Task EnlistBeforeCommitAsync(
+            DbConnection connection,
+            DbTransaction transaction,
+            CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void MarkCommitted() => IsCommitted = true;
     }
 
     private sealed class BeforeSaveInjector(int? failOnSave) : IGxPProductTransactionFaultInjector
