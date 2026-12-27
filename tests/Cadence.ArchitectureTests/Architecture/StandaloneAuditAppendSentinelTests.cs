@@ -37,9 +37,9 @@ public class StandaloneAuditAppendSentinelTests
         ["Cadence.Core.GxP.Audit.CoreGxPMerkleAuditBridge.Append"] = "Forwards the host-level audit port.",
         ["Cadence.Core.GxP.Audit.CoreGxPMerkleAuditBridge.AppendAsync"] = "Forwards the host-level audit port.",
         ["Cadence.Core.GxP.Audit.IGxPMerkleAuditService.AppendAsync"] = "Default body of the audit port itself.",
-        ["Cadence.Core.GxP.Audit.IGxPMerkleAuditService`1.StageAppendAsync"] =
-            "Default body for in-memory services, which have no transaction to join.",
         ["Cadence.Core.GxP.Audit.InMemoryGxPMerkleAuditService`1.AppendAsync"] = "In-memory service, no database state.",
+        ["Cadence.Core.GxP.Audit.InMemoryGxPMerkleAuditService`1.StageAppendAsync"] =
+            "In-memory service, no transaction to join.",
         ["Cadence.Core.GxP.Audit.ConsentDisclosureAuditService.RecordDecision"] =
             "In-memory ledger. The PostgreSQL ledger stages its entry with the decision row.",
         ["Cadence.Core.GxP.Execution.InMemoryGxPEnrollmentService.ScreenAsync"] = "In-memory service, no database state.",
@@ -50,6 +50,14 @@ public class StandaloneAuditAppendSentinelTests
             "Dispatch log written after the handler, which audits its own state change in its own transaction.",
         ["Cadence.Products.Atlas.Delegation.AtlasDelegationService.TryAuditCompensationFailureAsync"] =
             "Records that a compensation failed after the delegation write rolled back. No Atlas state changes.",
+        ["Cadence.Products.Beacon.Consent.BeaconConsentService.AuditComprehensionFailureAsync"] =
+            "Records a failed comprehension attempt. No Beacon state changes.",
+        ["Cadence.Products.Beacon.Consent.BeaconConsentService.AuditComprehensionPassAsync"] =
+            "Records a passed comprehension attempt. The token is signed, not stored.",
+        ["Cadence.Products.Beacon.Consent.BeaconConsentService.IssueCoordinatorLivenessFallbackAsync"] =
+            "Records an issued liveness token. The token is signed, not stored.",
+        ["Cadence.Products.Beacon.Consent.BeaconConsentService.VerifyParticipantLivenessAsync"] =
+            "Records a liveness result. The token is signed, not stored.",
     };
 
     /// <summary>
@@ -58,7 +66,6 @@ public class StandaloneAuditAppendSentinelTests
     /// </summary>
     private static readonly Dictionary<string, string> PendingFixPrefixes = new(StringComparer.Ordinal)
     {
-        ["Cadence.Products.Beacon."] = "CAD-3320",
         ["Cadence.Products.Blueprint."] = "CAD-3289",
         ["Cadence.Products.Assure."] = "CAD-3349",
         ["Cadence.Products.Allocate."] = "CAD-3349",
