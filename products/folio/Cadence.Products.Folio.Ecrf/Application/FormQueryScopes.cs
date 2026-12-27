@@ -64,19 +64,26 @@ internal static class FormQueryScopes
         locks.Any(l => l.Kind == LockKind.Locked && (l.Scope.Kind != NodeKinds.Observation || l.Scope.Id == observation.Value));
 
     /// <summary>
-    /// Loads the query for update, checks it belongs to <paramref name="enrollment"/> and that no Locked lock covers its
-    /// value, and applies <paramref name="step"/>.
+    /// Takes the lock of the value the query is about, loads the query for update, checks it belongs to
+    /// <paramref name="enrollment"/> and that no Locked lock covers its value, applies <paramref name="step"/>, and states
+    /// the step as a kernel assertion in the same transaction.
     /// </summary>
     public static async Task<CommandResult<FormQueryState>> StepAsync(
         ICollectionInstanceRecords records,
+        IFormQueryKernelProjector projector,
         ICommandContext context,
         FormQueryId queryId,
         EnrollmentId enrollment,
         Func<FormQuery, CollectionQueryTarget?, (StepDecision? Allowed, KernelError? Error)> step,
-        CancellationToken cancellationToken,
-        IFormQueryKernelProjector? projector = null)
+        CancellationToken cancellationToken)
     {
-        await context.Work.LockAsync<FormQuery>(queryId, cancellationToken).ConfigureAwait(false);
+        // A query never changes the value it is about, so the value read here still names the lock once it is held.
+        if (await context.Work.ReadHeadAsync<FormQuery>(queryId, cancellationToken).ConfigureAwait(false) is not { } head)
+        {
+            return KernelErrors.NotFound;
+        }
+
+        await projector.LockAsync(context, head.ObservationId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<FormQuery>(queryId, cancellationToken).ConfigureAwait(false) is not { } query
             || query.EnrollmentId != enrollment)
         {
@@ -95,15 +102,10 @@ internal static class FormQueryScopes
             return error ?? InvalidTransitionError(query.Status);
         }
 
-        if (projector is not null
-            && allowed.Steps.Count > 0
-            && await projector.ProjectAsync(
-                context.TenantId,
-                query.Id,
-                query.EnrollmentId,
-                query.ObservationId,
+        if (await projector.ProjectAsync(
+                context,
+                query,
                 allowed.Revision,
-                query.Status,
                 allowed.ActorId,
                 allowed.ReasonForChange,
                 allowed.Steps,

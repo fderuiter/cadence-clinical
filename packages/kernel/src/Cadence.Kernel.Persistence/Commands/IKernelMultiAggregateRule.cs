@@ -46,4 +46,10 @@ internal interface IKernelMultiAggregateRule
         KernelMultiAggregateContext context,
         IReadOnlyList<(EntityEntry<AggregateRootBase> Entry, string? Module)> changed,
         out List<(EntityEntry<AggregateRootBase> Entry, string? Module)> ordered);
+
+    /// <summary>
+    /// The aggregate <paramref name="domainEvent"/> is about, among <paramref name="changed"/> as this rule ordered them,
+    /// or <see langword="null"/> when it is about the command's primary aggregate.
+    /// </summary>
+    ChangedAggregate? SubjectOf(object domainEvent, IReadOnlyList<ChangedAggregate> changed) => null;
 }

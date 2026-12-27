@@ -45,6 +45,7 @@ public sealed class KernelUnitOfWorkFactoryBuiltInsTests
         typeof(StudyLockedProtocolImportMultiAggregateRule),
         typeof(FormSaveMultiAggregateRule),
         typeof(SignedLockAssertionMultiAggregateRule),
+        typeof(ModuleQueryAssertionMultiAggregateRule),
         typeof(ProtocolApprovalSnapshotsMultiAggregateRule),
     ];
 

@@ -285,8 +285,10 @@ Command → Authenticate → Resolve Actor → Authorize (§9.3) → Check conse
 ```
 
 - **K-TX-1** One command changes **one aggregate**, or the member Observations of one CollectionInstance (K-FACT-6)
-  under that instance's exclusive lock and the shared scope locks that cover it (§10.5). Other multi-aggregate
-  processes are sagas driven by events (ADR-2622).
+  under that instance's exclusive lock and the shared scope locks that cover it (§10.5). A module command that changes
+  one module aggregate may also add the one query Assertion that states the change
+  (ADR-KERNEL-20261227-query-assertions-join-the-module-command). Other multi-aggregate processes are sagas driven by
+  events (ADR-2622).
 - **K-TX-2** Events, audit, provenance, lineage and outbox rows are written in the same transaction as the
   state change, or the change does not happen.
 - **K-TX-3** Commands carry an idempotency key and a reason for change (mutations). Replaying a key with the

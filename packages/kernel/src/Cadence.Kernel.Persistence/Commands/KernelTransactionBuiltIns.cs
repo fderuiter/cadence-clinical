@@ -37,6 +37,7 @@ internal static class KernelTransactionBuiltIns
     [
         new SignedLockAssertionMultiAggregateRule(),
         new FormSaveMultiAggregateRule(),
+        new ModuleQueryAssertionMultiAggregateRule(),
         new AtomicStudyRegistrationMultiAggregateRule(),
         new CodeSystemVersionImportMultiAggregateRule(),
         new StudyLockedProtocolImportMultiAggregateRule(),
