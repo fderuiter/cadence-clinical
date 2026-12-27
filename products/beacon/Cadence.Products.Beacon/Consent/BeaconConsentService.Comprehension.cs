@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
@@ -209,7 +208,7 @@ public sealed partial class BeaconConsentService
         return false;
     }
 
-    private async Task UpsertTemplateAsync(
+    private async Task StageTemplateUpsertAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -220,62 +219,57 @@ public sealed partial class BeaconConsentService
         string clausesJson = JsonSerializer.Serialize(normalized.Clauses ?? []);
         string questionsJson = JsonSerializer.Serialize(normalized.ComprehensionQuestions ?? []);
 
-        await _db.ExecuteGxPProductWriteAsync(async ct =>
+        List<BeaconConsentTemplate> rows = await _db.ConsentTemplates
+            .Where(t => t.TenantId == tenantKey && t.StudyKey == studyKey)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        BeaconConsentTemplate? existing = rows.FirstOrDefault(t =>
+            string.Equals(t.TemplateCode, normalized.TemplateCode, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(t.ConsentRevision, normalized.ConsentRevision, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(t.Locale, normalized.Locale, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
         {
-            List<BeaconConsentTemplate> rows = await _db.ConsentTemplates
-                .Where(t => t.TenantId == tenantKey && t.StudyKey == studyKey)
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-
-            BeaconConsentTemplate? existing = rows.FirstOrDefault(t =>
-                string.Equals(t.TemplateCode, normalized.TemplateCode, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(t.ConsentRevision, normalized.ConsentRevision, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(t.Locale, normalized.Locale, StringComparison.OrdinalIgnoreCase));
-
-            if (existing is not null)
+            existing.ProtocolVersion = normalized.ProtocolVersion;
+            existing.DocumentDigestSha256 = normalized.DocumentDigestSha256;
+            existing.MinimumComprehensionScore = normalized.MinimumComprehensionScore;
+            existing.RequiresReconsent = normalized.RequiresReconsent;
+            existing.PublishedAtUtc = normalized.PublishedAtUtc;
+            existing.TemplateTitle = normalized.TemplateTitle;
+            existing.ChangeSummary = normalized.ChangeSummary;
+            existing.ClausesJson = clausesJson;
+            existing.ComprehensionQuestionsJson = questionsJson;
+            existing.ComprehensionAnswerKeyJson = answerKeyJson;
+            existing.ReasonForChange = "Update pinned localized consent template revision";
+            existing.VersionIndex++;
+        }
+        else
+        {
+            _db.ConsentTemplates.Add(new BeaconConsentTemplate
             {
-                existing.ProtocolVersion = normalized.ProtocolVersion;
-                existing.DocumentDigestSha256 = normalized.DocumentDigestSha256;
-                existing.MinimumComprehensionScore = normalized.MinimumComprehensionScore;
-                existing.RequiresReconsent = normalized.RequiresReconsent;
-                existing.PublishedAtUtc = normalized.PublishedAtUtc;
-                existing.TemplateTitle = normalized.TemplateTitle;
-                existing.ChangeSummary = normalized.ChangeSummary;
-                existing.ClausesJson = clausesJson;
-                existing.ComprehensionQuestionsJson = questionsJson;
-                existing.ComprehensionAnswerKeyJson = answerKeyJson;
-                existing.ReasonForChange = "Update pinned localized consent template revision";
-                existing.VersionIndex++;
-            }
-            else
-            {
-                _db.ConsentTemplates.Add(new BeaconConsentTemplate
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = tenantKey,
-                    StudyKey = studyKey,
-                    TemplateCode = normalized.TemplateCode,
-                    ConsentRevision = normalized.ConsentRevision,
-                    Locale = normalized.Locale,
-                    ProtocolVersion = normalized.ProtocolVersion,
-                    DocumentDigestSha256 = normalized.DocumentDigestSha256,
-                    MinimumComprehensionScore = normalized.MinimumComprehensionScore,
-                    RequiresReconsent = normalized.RequiresReconsent,
-                    PublishedAtUtc = normalized.PublishedAtUtc,
-                    TemplateTitle = normalized.TemplateTitle,
-                    ChangeSummary = normalized.ChangeSummary,
-                    ClausesJson = clausesJson,
-                    ComprehensionQuestionsJson = questionsJson,
-                    ComprehensionAnswerKeyJson = answerKeyJson,
-                    CreatedAt = normalized.PublishedAtUtc.UtcDateTime,
-                    CreatedBy = caller.ActorId,
-                    ReasonForChange = "Pin localized consent template revision",
-                    VersionIndex = 1,
-                });
-            }
-
-            return true;
-        }, cancellationToken).ConfigureAwait(false);
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantKey,
+                StudyKey = studyKey,
+                TemplateCode = normalized.TemplateCode,
+                ConsentRevision = normalized.ConsentRevision,
+                Locale = normalized.Locale,
+                ProtocolVersion = normalized.ProtocolVersion,
+                DocumentDigestSha256 = normalized.DocumentDigestSha256,
+                MinimumComprehensionScore = normalized.MinimumComprehensionScore,
+                RequiresReconsent = normalized.RequiresReconsent,
+                PublishedAtUtc = normalized.PublishedAtUtc,
+                TemplateTitle = normalized.TemplateTitle,
+                ChangeSummary = normalized.ChangeSummary,
+                ClausesJson = clausesJson,
+                ComprehensionQuestionsJson = questionsJson,
+                ComprehensionAnswerKeyJson = answerKeyJson,
+                CreatedAt = normalized.PublishedAtUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = "Pin localized consent template revision",
+                VersionIndex = 1,
+            });
+        }
     }
 
     private async Task<BeaconConsentTemplate?> FindTemplateEntityAsync(

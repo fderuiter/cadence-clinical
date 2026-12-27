@@ -55,7 +55,7 @@ public sealed partial class BeaconSubjectService
 
             string reason = changeReason.Trim();
             subject.ReasonForChange = reason;
-            await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_UPDATED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
+            await StageAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_UPDATED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 demographics_updated = encrypted is not null,
                 strat_factors_updated = request.StratFactors is not null,
@@ -98,7 +98,7 @@ public sealed partial class BeaconSubjectService
 
             string reason = changeReason.Trim();
             subject.ReasonForChange = reason;
-            await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_DELETED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
+            await StageAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_DELETED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 demographics_cleared = true,
             }, clock.UtcNow, token).ConfigureAwait(false);
@@ -170,7 +170,7 @@ public sealed partial class BeaconSubjectService
                 .OrderBy(key => key, StringComparer.Ordinal)
                 .ToList();
 
-            await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_REVEALED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
+            await StageAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_REVEALED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 subject_id = subject.SubjectCode.Value,
                 study_id = subject.StudyCode.Value,

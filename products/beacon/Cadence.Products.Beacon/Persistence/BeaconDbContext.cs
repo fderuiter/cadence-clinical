@@ -93,7 +93,8 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
-            entity.HasIndex(e => new { e.TenantId, e.ParticipantKey, e.IdempotencyKey }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.IdempotencyKey }).IsUnique()
+                .HasDatabaseName("UX_beacon_offline_submission_receipts_study_idempotency");
         });
 
         modelBuilder.Entity<BeaconReconsentRequirement>(entity =>
@@ -108,7 +109,8 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
-            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.RequiredRevision }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.TemplateCode, e.RequiredRevision }).IsUnique()
+                .HasDatabaseName("UX_beacon_reconsent_requirements_participant_form_revision");
         });
 
         ConfigureParticipantEligibilitiesAndTemplates(modelBuilder);
@@ -256,7 +258,8 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
-            entity.HasIndex(e => new { e.TenantId, e.ParticipantKey, e.IdempotencyKey }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.IdempotencyKey }).IsUnique()
+                .HasDatabaseName("UX_beacon_epro_submissions_study_idempotency");
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.DiaryId });
         });
 
