@@ -578,6 +578,14 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       });
     });
 
+    await page.route("**/api/v1/participant/studies/*/eligibility", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ activeConsentRevision: "v1.0" }),
+      })
+    );
+
     await page.route(
       "**/api/v1/participant/studies/*/offline-submissions",
       async (route) => {

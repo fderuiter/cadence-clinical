@@ -16,6 +16,7 @@ import { pinia } from "../src/stores/pinia.js";
 import { state } from "../src/stores/state.js";
 import {
   clearAllSubmissions,
+  clearInMemoryKey,
   clearSessionKey,
   getAllSubmissions,
   initSessionKey,
@@ -375,5 +376,204 @@ describe("Participant-edge direct online ePRO signing & promoted ClinicalSignatu
     state.signatureBusy = false;
     await nextTick();
     modal.unmount();
+  });
+
+  describe("one diary, one record, under the consent the participant signed (CAD-3319)", () => {
+    const STUDY_PATH = "api/v1/participant/studies/STUDY-EPRO-99";
+    const reply = (body, status = 200) => ({
+      ok: status < 400,
+      status,
+      json: async () => body,
+    });
+
+    function openDiary(answers = { pain_score: 6 }) {
+      const assignment = {
+        id: "assign_once_06",
+        instrument_id: "inst_pain_diary",
+        status: "PENDING",
+      };
+      state.assignments = [assignment];
+      state.activeQuestionnaire = {
+        assignment,
+        instrument: {
+          id: "inst_pain_diary",
+          name: "Daily Pain Diary",
+          items: { pain_score: { type: "number", label: "Pain Score" } },
+        },
+        answers,
+      };
+      openSignatureModal("epro");
+      return assignment;
+    }
+
+    function signDiary() {
+      return verifyAndSubmitSignature({
+        username: "subject_epro_01",
+        password: "ParticipantSecret!42", // pragma: allowlist secret
+        meaningCode: "Initial Questionnaire Completion",
+      });
+    }
+
+    /** Answers each call by path. `submit` and `sync` may throw to drop the connection. */
+    function serve({ eligibility, submit, sync }) {
+      const sent = { stepUps: 0, submissions: [], envelopes: [] };
+      globalThis.fetch = vi.fn(async (url, init) => {
+        const path = String(url);
+        if (path.endsWith(`${STUDY_PATH}/eligibility`)) return eligibility();
+        if (path.includes("auth/signature-verification")) {
+          sent.stepUps += 1;
+          return reply({ sig_token: `sig-${sent.stepUps}` });
+        }
+        if (path.endsWith(`${STUDY_PATH}/epro/submissions`)) {
+          sent.submissions.push(JSON.parse(init.body));
+          return submit(sent.submissions.length);
+        }
+        if (path.endsWith(`${STUDY_PATH}/offline-submissions`)) {
+          sent.envelopes.push(JSON.parse(init.body));
+          return sync();
+        }
+        return reply({});
+      });
+      return sent;
+    }
+
+    const signedRevision = () => reply({ activeConsentRevision: "v2.0" });
+    const accepted = () =>
+      reply({ accepted: true, outcome: "ACCEPTED", recordId: "r1" }, 201);
+    const dropConnection = () => {
+      throw new TypeError("Failed to fetch");
+    };
+
+    it("names the revision the participant signed, not the newest published form", async () => {
+      state.consentContent.consent_revision = "v3.0";
+      const sent = serve({ eligibility: signedRevision, submit: accepted });
+      openDiary();
+      await signDiary();
+
+      expect(sent.submissions).toHaveLength(1);
+      expect(sent.submissions[0].consentRevision).toBe("v2.0");
+      expect(state.signatureModalOpen).toBe(false);
+    });
+
+    it("sends nothing and keeps the answers when the signed revision is unknown", async () => {
+      state.consentContent = null;
+      const sent = serve({
+        eligibility: () => reply({ error: "unavailable" }, 503),
+        submit: accepted,
+      });
+      const assignment = openDiary();
+      await signDiary();
+
+      expect(sent.stepUps).toBe(0);
+      expect(sent.submissions).toEqual([]);
+      expect(state.signatureModalOpen).toBe(true);
+      expect(state.modalError).toContain("could not confirm your signed");
+      expect(state.activeQuestionnaire.answers).toEqual({ pain_score: 6 });
+      expect(assignment.status).toBe("PENDING");
+      expect(await getAllSubmissions()).toEqual([]);
+    });
+
+    it("queues a dropped submission under the same key and time, so the server can recognise it", async () => {
+      const sent = serve({
+        eligibility: signedRevision,
+        submit: dropConnection,
+        sync: () => reply({ accepted: true, wasDuplicateReplay: true }),
+      });
+      const assignment = openDiary();
+      await signDiary();
+
+      const [attempt] = sent.submissions;
+      const [queued] = await getAllSubmissions();
+      expect(queued).toMatchObject({
+        status: "QUEUED",
+        idempotency_key: attempt.idempotencyKey,
+        device_timestamp: attempt.deviceTimestampUtc,
+      });
+      expect(state.signatureModalOpen).toBe(false);
+
+      await syncOfflineQueue(false, { noRetry: true });
+      expect(sent.envelopes).toHaveLength(1);
+      expect(sent.envelopes[0]).toMatchObject({
+        consentRevision: "v2.0",
+        submissions: [
+          {
+            idempotencyKey: attempt.idempotencyKey,
+            deviceTimestampUtc: attempt.deviceTimestampUtc,
+            answersJson: attempt.answersJson,
+            consentRevision: "v2.0",
+          },
+        ],
+      });
+      expect((await getAllSubmissions())[0].status).toBe("DUPLICATE_REPLAY");
+      expect(assignment.status).toBe("COMPLETED");
+    });
+
+    it("keeps the signature window and the answers when neither the server nor the device took them", async () => {
+      const sent = serve({
+        eligibility: signedRevision,
+        submit: (attempt) => (attempt === 1 ? dropConnection() : accepted()),
+      });
+      const assignment = openDiary();
+      // A locked vault can't store the answers.
+      clearInMemoryKey();
+      await signDiary();
+
+      expect(state.signatureModalOpen).toBe(true);
+      expect(state.signatureBusy).toBe(false);
+      expect(state.modalError).toContain("Could not queue submission locally");
+      expect(state.activeQuestionnaire.answers).toEqual({ pain_score: 6 });
+      expect(assignment.status).toBe("PENDING");
+
+      // The first request may have arrived, so signing again repeats it.
+      await signDiary();
+      expect(sent.submissions).toHaveLength(2);
+      expect(sent.submissions[1]).toEqual(sent.submissions[0]);
+      expect(state.signatureModalOpen).toBe(false);
+      expect(assignment.status).toBe("COMPLETED");
+    });
+
+    it("starts a new record when the answers changed after a dropped attempt", async () => {
+      const sent = serve({
+        eligibility: signedRevision,
+        submit: (attempt) => (attempt === 1 ? dropConnection() : accepted()),
+      });
+      openDiary();
+      clearInMemoryKey();
+      await signDiary();
+      state.activeQuestionnaire.answers = { pain_score: 7 };
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await signDiary();
+
+      const [first, second] = sent.submissions;
+      expect(second.answersJson).toBe('{"pain_score":7}');
+      expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+    });
+
+    it("keeps queued answers waiting, instead of guessing, while the signed revision is unknown", async () => {
+      let known = false;
+      const sent = serve({
+        eligibility: () =>
+          known ? signedRevision() : reply({ error: "unavailable" }, 503),
+        submit: dropConnection,
+        sync: () => reply({ accepted: true, receiptId: "receipt-1" }, 201),
+      });
+      known = true;
+      openDiary();
+      await signDiary();
+
+      known = false;
+      state.consentContent = null;
+      await syncOfflineQueue(false, { noRetry: true });
+      expect(sent.envelopes).toEqual([]);
+      expect((await getAllSubmissions())[0]).toMatchObject({
+        status: "QUEUED",
+        answers: { pain_score: 6 },
+      });
+
+      known = true;
+      await syncOfflineQueue(false, { noRetry: true });
+      expect(sent.envelopes[0].consentRevision).toBe("v2.0");
+      expect((await getAllSubmissions())[0].status).toBe("CREATED");
+    });
   });
 });
