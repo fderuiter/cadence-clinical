@@ -118,36 +118,39 @@ internal sealed class AssureLockGovernanceService(
             screening_enrollments_count = effectiveScreeningCount,
         });
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "EVALUATE_LOCK_READINESS",
-            nameof(AssureLockReadinessSnapshot),
-            snapshotId.ToString("D"),
-            reason,
-            payloadJson,
-            nowUtc), cancellationToken).ConfigureAwait(false);
-
-        var entity = new AssureLockReadinessSnapshot
+        AssureLockReadinessSnapshot stored = await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
-            Id = snapshotId,
-            TenantId = request.TenantKey,
-            StudyKey = request.StudyKey,
-            ReadinessScorePercent = readinessScore,
-            IsLockReady = isLockReady,
-            BlockersJson = JsonSerializer.Serialize(blockers, SnapshotJson),
-            AuditBlockHash = auditEntry.BlockHash,
-            EvaluatedAtUtc = nowUtc,
-            CreatedAt = nowUtc.UtcDateTime,
-            CreatedBy = caller.ActorId.Trim(),
-            ReasonForChange = reason,
-            VersionIndex = 1,
-        };
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "EVALUATE_LOCK_READINESS",
+                    nameof(AssureLockReadinessSnapshot),
+                    snapshotId.ToString("D"),
+                    reason,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
-        await _db.ExecuteGxPProductWriteAsync(ct =>
-        {
+            var entity = new AssureLockReadinessSnapshot
+            {
+                Id = snapshotId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                ReadinessScorePercent = readinessScore,
+                IsLockReady = isLockReady,
+                BlockersJson = JsonSerializer.Serialize(blockers, SnapshotJson),
+                AuditBlockHash = auditEntry.BlockHash,
+                EvaluatedAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId.Trim(),
+                ReasonForChange = reason,
+                VersionIndex = 1,
+            };
+
             _db.LockReadinessSnapshots.Add(entity);
-            return Task.FromResult(entity.Id);
+            return entity;
         }, cancellationToken).ConfigureAwait(false);
 
         return new LockReadinessSnapshot(
@@ -157,7 +160,7 @@ internal sealed class AssureLockGovernanceService(
             readinessScore,
             isLockReady,
             blockers,
-            auditEntry.BlockHash,
+            stored.AuditBlockHash,
             nowUtc);
     }
 

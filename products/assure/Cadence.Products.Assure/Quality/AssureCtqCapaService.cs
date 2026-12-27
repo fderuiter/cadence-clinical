@@ -97,33 +97,6 @@ internal sealed class AssureCtqCapaService(
             tolerance_limit = tolerance,
         });
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "CREATE",
-            nameof(AssureCtqFactor),
-            factorId.ToString("D"),
-            reason,
-            payloadJson,
-            nowUtc), cancellationToken).ConfigureAwait(false);
-
-        var entity = new AssureCtqFactor
-        {
-            Id = factorId,
-            TenantId = request.TenantKey,
-            StudyKey = request.StudyKey,
-            FactorCode = code,
-            Title = title,
-            RiskLevel = risk,
-            ToleranceLimit = tolerance,
-            AuditBlockHash = auditEntry.BlockHash,
-            RegisteredAtUtc = nowUtc,
-            CreatedAt = nowUtc.UtcDateTime,
-            CreatedBy = caller.ActorId.Trim(),
-            ReasonForChange = reason,
-            VersionIndex = 1,
-        };
-
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
             bool exists = await _db.CtqFactors.AsNoTracking()
@@ -138,6 +111,36 @@ internal sealed class AssureCtqCapaService(
                 throw new InvalidOperationException(
                     $"CtQ factor code '{code}' already exists for study '{request.StudyKey}'.");
             }
+
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "CREATE",
+                    nameof(AssureCtqFactor),
+                    factorId.ToString("D"),
+                    reason,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
+
+            var entity = new AssureCtqFactor
+            {
+                Id = factorId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                FactorCode = code,
+                Title = title,
+                RiskLevel = risk,
+                ToleranceLimit = tolerance,
+                AuditBlockHash = auditEntry.BlockHash,
+                RegisteredAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId.Trim(),
+                ReasonForChange = reason,
+                VersionIndex = 1,
+            };
 
             _db.CtqFactors.Add(entity);
             return ToSummary(entity);
@@ -217,15 +220,18 @@ internal sealed class AssureCtqCapaService(
                 summary = description,
             });
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "OPEN_CAPA",
-                nameof(AssureCapaRecord),
-                capaId.ToString("D"),
-                reason,
-                payloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "OPEN_CAPA",
+                    nameof(AssureCapaRecord),
+                    capaId.ToString("D"),
+                    reason,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             var entity = new AssureCapaRecord
             {
@@ -300,15 +306,18 @@ internal sealed class AssureCtqCapaService(
                 closed_at_utc = nowUtc,
             });
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                tenantKey,
-                caller.ActorId,
-                "CLOSE_CAPA",
-                nameof(AssureCapaRecord),
-                existing.Id.ToString("D"),
-                trimmedReason,
-                payloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    tenantKey,
+                    caller.ActorId,
+                    "CLOSE_CAPA",
+                    nameof(AssureCapaRecord),
+                    existing.Id.ToString("D"),
+                    trimmedReason,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             existing.Status = "Closed";
             existing.ClosedAtUtc = nowUtc;

@@ -66,8 +66,6 @@ public class StandaloneAuditAppendSentinelTests
     /// </summary>
     private static readonly Dictionary<string, string> PendingFixPrefixes = new(StringComparer.Ordinal)
     {
-        ["Cadence.Products.Blueprint."] = "CAD-3289",
-        ["Cadence.Products.Assure."] = "CAD-3349",
         ["Cadence.Products.Allocate."] = "CAD-3349",
         ["Cadence.Core.GxP.Signatures."] = "CAD-3349",
     };

@@ -232,26 +232,29 @@ internal sealed class AssureInspectionBinderService(
 
             DateTimeOffset signedAtUtc = AssureInspectionBinderVerifier.NormalizeToMicroseconds(receipt.SignedAtUtc);
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                tenantKey,
-                caller.ActorId,
-                "ASSEMBLE_INSPECTION_BINDER",
-                AssureInspectionBinderVerifier.AuditStreamEntityName,
-                binderCode,
-                trimmedReason,
-                JsonSerializer.Serialize(new
-                {
-                    binder_id = binderId,
-                    binder_code = binderCode,
-                    study_code = resolvedStudyCode,
-                    manifest_digest_sha256 = manifestDigest,
-                    pdf_sha256 = pdfSha256,
-                    composite_digest_sha256 = compositeRecordDigest,
-                    merkle_root_sha256 = merkleRoot,
-                    signature_receipt_id = receipt.SignatureId,
-                    signature_token_id = receipt.SignatureTokenId,
-                }),
-                signedAtUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    tenantKey,
+                    caller.ActorId,
+                    "ASSEMBLE_INSPECTION_BINDER",
+                    AssureInspectionBinderVerifier.AuditStreamEntityName,
+                    binderCode,
+                    trimmedReason,
+                    JsonSerializer.Serialize(new
+                    {
+                        binder_id = binderId,
+                        binder_code = binderCode,
+                        study_code = resolvedStudyCode,
+                        manifest_digest_sha256 = manifestDigest,
+                        pdf_sha256 = pdfSha256,
+                        composite_digest_sha256 = compositeRecordDigest,
+                        merkle_root_sha256 = merkleRoot,
+                        signature_receipt_id = receipt.SignatureId,
+                        signature_token_id = receipt.SignatureTokenId,
+                    }),
+                    signedAtUtc),
+                ct).ConfigureAwait(false);
 
             var entity = new AssureInspectionBinder
             {

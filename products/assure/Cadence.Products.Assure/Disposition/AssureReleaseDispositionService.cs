@@ -116,28 +116,31 @@ internal sealed class AssureReleaseDispositionService(
                 boundSignatureTokenId = receipt.SignatureTokenId;
             }
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "RECORD_RELEASE_DISPOSITION",
-                nameof(AssureReleaseDisposition),
-                dispositionId.ToString("D"),
-                reason,
-                JsonSerializer.Serialize(new
-                {
-                    disposition_id = dispositionId,
-                    study_key = request.StudyKey.Value,
-                    use_revision = useRevision,
-                    risk_level = riskLevel,
-                    disposition_status = status,
-                    release_approved = approved,
-                    open_blocking_capas = openBlockingCapas,
-                    unresolved_severe_kris = unresolvedSevereKris,
-                    signature_receipt_id = signatureReceiptId,
-                    signature_token_id = boundSignatureTokenId,
-                    basis,
-                }),
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "RECORD_RELEASE_DISPOSITION",
+                    nameof(AssureReleaseDisposition),
+                    dispositionId.ToString("D"),
+                    reason,
+                    JsonSerializer.Serialize(new
+                    {
+                        disposition_id = dispositionId,
+                        study_key = request.StudyKey.Value,
+                        use_revision = useRevision,
+                        risk_level = riskLevel,
+                        disposition_status = status,
+                        release_approved = approved,
+                        open_blocking_capas = openBlockingCapas,
+                        unresolved_severe_kris = unresolvedSevereKris,
+                        signature_receipt_id = signatureReceiptId,
+                        signature_token_id = boundSignatureTokenId,
+                        basis,
+                    }),
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             var entity = new AssureReleaseDisposition
             {
