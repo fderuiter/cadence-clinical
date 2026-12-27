@@ -92,39 +92,6 @@ internal sealed class AssureKriMonitoringService(
         string code = request.PolicyCode.Trim();
         string reason = request.ReasonForChange.Trim();
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "CREATE_KRI_POLICY",
-            nameof(AssureKriPolicy),
-            policyId.ToString("D"),
-            reason,
-            JsonSerializer.Serialize(new { policy_id = policyId, study_key = request.StudyKey.Value, policy_code = code }),
-            nowUtc), cancellationToken).ConfigureAwait(false);
-
-        var entity = new AssureKriPolicy
-        {
-            Id = policyId,
-            TenantId = request.TenantKey,
-            StudyKey = request.StudyKey,
-            PolicyCode = code,
-            Title = request.Title.Trim(),
-            MeasureType = request.MeasureType.Trim(),
-            DenominatorUnit = request.DenominatorUnit.Trim(),
-            GroupingLevel = request.GroupingLevel.Trim(),
-            ComparisonMethod = request.ComparisonMethod.Trim(),
-            WarningThreshold = request.WarningThreshold,
-            SevereThreshold = request.SevereThreshold,
-            MinimumAccrualSupport = request.MinimumAccrualSupport,
-            Weight = request.Weight,
-            AuditBlockHash = auditEntry.BlockHash,
-            CreatedAtUtc = nowUtc,
-            CreatedAt = nowUtc.UtcDateTime,
-            CreatedBy = caller.ActorId.Trim(),
-            ReasonForChange = reason,
-            VersionIndex = 1,
-        };
-
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
             bool exists = await _db.KriPolicies.AsNoTracking()
@@ -134,6 +101,42 @@ internal sealed class AssureKriMonitoringService(
             {
                 throw new InvalidOperationException($"KRI policy '{code}' already exists for study '{request.StudyKey}'.");
             }
+
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "CREATE_KRI_POLICY",
+                    nameof(AssureKriPolicy),
+                    policyId.ToString("D"),
+                    reason,
+                    JsonSerializer.Serialize(new { policy_id = policyId, study_key = request.StudyKey.Value, policy_code = code }),
+                    nowUtc),
+                ct).ConfigureAwait(false);
+
+            var entity = new AssureKriPolicy
+            {
+                Id = policyId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                PolicyCode = code,
+                Title = request.Title.Trim(),
+                MeasureType = request.MeasureType.Trim(),
+                DenominatorUnit = request.DenominatorUnit.Trim(),
+                GroupingLevel = request.GroupingLevel.Trim(),
+                ComparisonMethod = request.ComparisonMethod.Trim(),
+                WarningThreshold = request.WarningThreshold,
+                SevereThreshold = request.SevereThreshold,
+                MinimumAccrualSupport = request.MinimumAccrualSupport,
+                Weight = request.Weight,
+                AuditBlockHash = auditEntry.BlockHash,
+                CreatedAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId.Trim(),
+                ReasonForChange = reason,
+                VersionIndex = 1,
+            };
 
             _db.KriPolicies.Add(entity);
             return ToSummary(entity);
@@ -197,15 +200,18 @@ internal sealed class AssureKriMonitoringService(
                 throw new InvalidOperationException($"KRI policy '{request.PolicyId:D}' was not found for study '{request.StudyKey}'.");
             }
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "CREATE_KRI_MAPPING",
-                nameof(AssureKriMeasureMapping),
-                mappingId.ToString("D"),
-                reason,
-                JsonSerializer.Serialize(new { mapping_id = mappingId, policy_id = request.PolicyId, mapping_code = code }),
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "CREATE_KRI_MAPPING",
+                    nameof(AssureKriMeasureMapping),
+                    mappingId.ToString("D"),
+                    reason,
+                    JsonSerializer.Serialize(new { mapping_id = mappingId, policy_id = request.PolicyId, mapping_code = code }),
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             var entity = new AssureKriMeasureMapping
             {
@@ -299,67 +305,70 @@ internal sealed class AssureKriMonitoringService(
         string label = request.SnapshotLabel.Trim();
         string reason = request.ReasonForChange.Trim();
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "EVALUATE_KRI_SIGNALS",
-            nameof(AssureKriSignalEvaluation),
-            evaluationId.ToString("D"),
-            reason,
-            JsonSerializer.Serialize(new
+        AssureKriSignalEvaluation stored = await _db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "EVALUATE_KRI_SIGNALS",
+                    nameof(AssureKriSignalEvaluation),
+                    evaluationId.ToString("D"),
+                    reason,
+                    JsonSerializer.Serialize(new
+                    {
+                        evaluation_id = evaluationId,
+                        policy_id = policy.Id,
+                        snapshot_label = label,
+                        composite_risk_score = computed.CompositeRiskScore,
+                        severe_groups = computed.SevereGroupCount,
+                        warning_groups = computed.WarningGroupCount,
+                    }),
+                    nowUtc),
+                ct).ConfigureAwait(false);
+
+            var entity = new AssureKriSignalEvaluation
             {
-                evaluation_id = evaluationId,
-                policy_id = policy.Id,
-                snapshot_label = label,
-                composite_risk_score = computed.CompositeRiskScore,
-                severe_groups = computed.SevereGroupCount,
-                warning_groups = computed.WarningGroupCount,
-            }),
-            nowUtc), cancellationToken).ConfigureAwait(false);
+                Id = evaluationId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                PolicyId = policy.Id,
+                SnapshotLabel = label,
+                StudyMeanRate = computed.StudyMeanRate,
+                CompositeRiskScore = computed.CompositeRiskScore,
+                WarningGroupCount = computed.WarningGroupCount,
+                SevereGroupCount = computed.SevereGroupCount,
+                InsufficientAccrualGroupCount = computed.InsufficientAccrualGroupCount,
+                DeltaFromPriorCompositeScore = delta,
+                GroupResultsJson = JsonSerializer.Serialize(computed.GroupResults, WireJson),
+                AuditBlockHash = auditEntry.BlockHash,
+                EvaluatedAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId.Trim(),
+                ReasonForChange = reason,
+                VersionIndex = 1,
+            };
 
-        var entity = new AssureKriSignalEvaluation
-        {
-            Id = evaluationId,
-            TenantId = request.TenantKey,
-            StudyKey = request.StudyKey,
-            PolicyId = policy.Id,
-            SnapshotLabel = label,
-            StudyMeanRate = computed.StudyMeanRate,
-            CompositeRiskScore = computed.CompositeRiskScore,
-            WarningGroupCount = computed.WarningGroupCount,
-            SevereGroupCount = computed.SevereGroupCount,
-            InsufficientAccrualGroupCount = computed.InsufficientAccrualGroupCount,
-            DeltaFromPriorCompositeScore = delta,
-            GroupResultsJson = JsonSerializer.Serialize(computed.GroupResults, WireJson),
-            AuditBlockHash = auditEntry.BlockHash,
-            EvaluatedAtUtc = nowUtc,
-            CreatedAt = nowUtc.UtcDateTime,
-            CreatedBy = caller.ActorId.Trim(),
-            ReasonForChange = reason,
-            VersionIndex = 1,
-        };
-
-        await _db.ExecuteGxPProductWriteAsync(ct =>
-        {
             _db.KriSignalEvaluations.Add(entity);
-            return Task.FromResult(entity.Id);
+            return entity;
         }, cancellationToken).ConfigureAwait(false);
 
         return new KriSignalEvaluationSummary(
-            entity.Id,
-            entity.TenantId,
-            entity.StudyKey,
-            entity.PolicyId,
-            entity.SnapshotLabel,
-            entity.StudyMeanRate,
-            entity.CompositeRiskScore,
-            entity.WarningGroupCount,
-            entity.SevereGroupCount,
-            entity.InsufficientAccrualGroupCount,
-            entity.DeltaFromPriorCompositeScore,
+            stored.Id,
+            stored.TenantId,
+            stored.StudyKey,
+            stored.PolicyId,
+            stored.SnapshotLabel,
+            stored.StudyMeanRate,
+            stored.CompositeRiskScore,
+            stored.WarningGroupCount,
+            stored.SevereGroupCount,
+            stored.InsufficientAccrualGroupCount,
+            stored.DeltaFromPriorCompositeScore,
             computed.GroupResults,
-            entity.AuditBlockHash,
-            entity.EvaluatedAtUtc);
+            stored.AuditBlockHash,
+            stored.EvaluatedAtUtc);
     }
 
     public async Task<IReadOnlyList<KriSignalEvaluationSummary>> ListSignalEvaluationsAsync(
@@ -428,22 +437,25 @@ internal sealed class AssureKriMonitoringService(
                 }
             }
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "REVIEW_KRI_SIGNAL",
-                nameof(AssureKriSignalReview),
-                reviewId.ToString("D"),
-                reason,
-                JsonSerializer.Serialize(new
-                {
-                    review_id = reviewId,
-                    evaluation_id = request.EvaluationId,
-                    group_code = request.GroupCode.Trim(),
-                    decision = request.Decision.Trim(),
-                    linked_capa_id = request.LinkedCapaId,
-                }),
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "REVIEW_KRI_SIGNAL",
+                    nameof(AssureKriSignalReview),
+                    reviewId.ToString("D"),
+                    reason,
+                    JsonSerializer.Serialize(new
+                    {
+                        review_id = reviewId,
+                        evaluation_id = request.EvaluationId,
+                        group_code = request.GroupCode.Trim(),
+                        decision = request.Decision.Trim(),
+                        linked_capa_id = request.LinkedCapaId,
+                    }),
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             var entity = new AssureKriSignalReview
             {
