@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Cadence.Ddf;
 
@@ -21,7 +22,51 @@ public record DDFItemIR(
     string? ConstraintMessage = null,
     string? ConstraintSeverity = null,
     string? ConstraintCode = null,
-    IReadOnlyList<ItemLocalization>? Localizations = null
+    IReadOnlyList<ItemLocalization>? Localizations = null,
+    bool? Required = null,
+    string? CodelistId = null,
+    [property: JsonIgnore] DDFCodelistIR? Codelist = null
+);
+
+/// <summary>One choice of a codelist: the code that is recorded and the label a person reads.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("SonarAnalyzer.CSharp", "S101:Types should name in PascalCase", Justification = "DDF acronym naming convention")]
+public record DDFCodeIR(
+    string Code,
+    string Label,
+    string? SubmissionValue = null
+);
+
+/// <summary>
+/// The values a coded item takes, named by code system, release and codelist. <paramref name="Codes"/> is empty when
+/// the item takes any code of the codelist or release and the codes are not listed.
+/// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("SonarAnalyzer.CSharp", "S101:Types should name in PascalCase", Justification = "DDF acronym naming convention")]
+public record DDFCodelistIR(
+    string Id,
+    string Name,
+    IReadOnlyList<DDFCodeIR> Codes,
+    string? Codelist = null,
+    string? SystemUri = null,
+    string? Version = null
+);
+
+/// <summary>One form of a study, with its items in order.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("SonarAnalyzer.CSharp", "S101:Types should name in PascalCase", Justification = "DDF acronym naming convention")]
+public record DDFFormIR(
+    string Id,
+    string GroupId,
+    string Name,
+    string Title,
+    bool Repeating,
+    IReadOnlyList<string> ItemIds,
+    [property: JsonIgnore] IReadOnlyList<DDFItemIR>? Items = null
+);
+
+/// <summary>Something the design states that the compiled forms do not carry.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("SonarAnalyzer.CSharp", "S101:Types should name in PascalCase", Justification = "DDF acronym naming convention")]
+public record DDFNoteIR(
+    string Source,
+    string Message
 );
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("SonarAnalyzer.CSharp", "S101:Types should name in PascalCase", Justification = "DDF acronym naming convention")]
@@ -30,7 +75,10 @@ public record DDFStudyIR(
     string Name,
     IReadOnlyList<DDFItemIR>? Items = null,
     string? Version = null,
-    IReadOnlyDictionary<string, object?>? Metadata = null
+    IReadOnlyDictionary<string, object?>? Metadata = null,
+    IReadOnlyList<DDFFormIR>? Forms = null,
+    IReadOnlyList<DDFCodelistIR>? Codelists = null,
+    IReadOnlyList<DDFNoteIR>? Notes = null
 );
 
 public record AccessibilityReport(

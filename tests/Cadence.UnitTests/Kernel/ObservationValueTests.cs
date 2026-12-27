@@ -147,6 +147,7 @@ public sealed class ObservationValueTests
     public void CollectionItem_AdmitsOnlyValuesItCanHold()
     {
         var sysbp = new CollectionItem("sysbp", Systolic, Unit: "mm[Hg]");
+        var score = new CollectionItem("score", Systolic, ValueKind: ObservationValueKind.Quantity, Format: ItemValueFormat.WholeNumber);
         var position = new CollectionItem("position", Systolic, Terminology: new TerminologyBinding(CdiscCt, "C71148"));
         var onset = new CollectionItem("onset", Systolic, ValueKind: ObservationValueKind.DateTime);
         var comment = new CollectionItem("comment", Systolic);
@@ -157,6 +158,11 @@ public sealed class ObservationValueTests
 
         sysbp.Admits(new QuantityValue(120m, "mm[Hg]")).Should().BeNull();
         sysbp.Admits(new QuantityValue(16m, "kPa")).Should().Contain("collected in mm[Hg]");
+        sysbp.Admits(new QuantityValue(82.5m, "mm[Hg]")).Should().BeNull("a quantity takes fractions unless the protocol asks for whole numbers");
+        score.Admits(new QuantityValue(82m, "1")).Should().BeNull();
+        score.Admits(new QuantityValue(82.0m, "1")).Should().BeNull();
+        score.Admits(new QuantityValue(82.5m, "1")).Should().Be("Item score takes a whole number, not 82.5.");
+        score.Admits(new MissingValue(NullFlavor.NotDone, "Recorder off")).Should().BeNull();
         sysbp.Admits(new TextValue("120")).Should().Contain("takes a Quantity value");
         sysbp.Admits(new MissingValue(NullFlavor.NotDone, "Cuff unavailable")).Should().BeNull();
         sysbp.Admits(new MissingValue(NullFlavor.Unknown)).Should().BeNull();

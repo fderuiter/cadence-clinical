@@ -406,6 +406,42 @@ public sealed class UsdmDesignImporterTests
         withoutResolver.Notes.Should().Contain(n => n.Source == "Activity_1.BC_POS" && n.Message.Contains("responseCodes", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// A datatype narrower than the item's value kind is kept as the item's format, and one the design has no place for
+    /// is noted (CAD-3358).
+    /// </summary>
+    [Theory(DisplayName = "Import_KeepsOrNotesTheNarrowerDatatype")]
+    [InlineData("integer", ObservationValueKind.Quantity, ItemValueFormat.WholeNumber, false)]
+    [InlineData("decimal", ObservationValueKind.Quantity, null, false)]
+    [InlineData("date", ObservationValueKind.DateTime, ItemValueFormat.Date, false)]
+    [InlineData("datetime", ObservationValueKind.DateTime, null, false)]
+    [InlineData("time", ObservationValueKind.DateTime, null, true)]
+    [InlineData("partialDate", ObservationValueKind.DateTime, null, true)]
+    [InlineData("string", ObservationValueKind.Text, null, false)]
+    public async Task ImportKeepsOrNotesTheNarrowerDatatype(string datatype, ObservationValueKind kind, ItemValueFormat? format, bool noted)
+    {
+        var json = EditVersion(Mini, version =>
+        {
+            version["biomedicalConcepts"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "BC_X",
+                ["name"] = "Value",
+                ["code"] = new JsonObject { ["standardCode"] = new JsonObject { ["code"] = "C25298", ["decode"] = "Value" } },
+                ["properties"] = new JsonArray(new JsonObject { ["id"] = "P_X", ["name"] = "XORRES", ["datatype"] = datatype, ["isRequired"] = true, ["isEnabled"] = true }),
+            });
+            version["studyDesigns"]![0]!["activities"]![0]!["biomedicalConceptIds"] = new JsonArray("BC_X");
+        });
+
+        var result = await ImportAsync(json);
+
+        var item = result.Design!.CollectionSpecs.Single().Items.Should().ContainSingle().Which;
+        item.ValueKind.Should().Be(kind);
+        item.Format.Should().Be(format);
+        result.Notes.Where(n => n.Message.StartsWith("datatype", StringComparison.Ordinal)).Select(n => (n.Source, n.Message)).Should().Equal(noted
+            ? [("Activity_1.BC_X", $"datatype '{datatype}' is carried as a date and time; the limit to that datatype is not carried by the protocol design.")]
+            : []);
+    }
+
     /// <summary>A strategy USDM states in words maps to a known strategy when it names one, and otherwise keeps the words.</summary>
     [Theory(DisplayName = "Import_MapsIntercurrentEventStrategies")]
     [InlineData("Treatment Policy", IntercurrentEventStrategy.TreatmentPolicy)]

@@ -349,6 +349,11 @@ public static partial class ProtocolDesignDocument
                     problems.Add($"{item.Id}: unit is blank; leave it out or give a UCUM code.");
                 }
 
+                if (item.FormatProblem() is { } formatProblem)
+                {
+                    problems.Add($"{item.Id}: {formatProblem}");
+                }
+
                 if (item.Terminology is { } binding)
                 {
                     if (binding.CodeSystemVersionId.IsEmpty)

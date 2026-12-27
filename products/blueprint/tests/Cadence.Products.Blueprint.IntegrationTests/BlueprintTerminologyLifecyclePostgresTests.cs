@@ -61,7 +61,7 @@ namespace Cadence.Products.Blueprint.IntegrationTests;
 /// fail-closed conflict detection, authorization enforcement, and cross-tenant RLS isolation.
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgresDatabase database)
+public sealed partial class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgresDatabase database)
     : IClassFixture<ThrowawayPostgresDatabase>
 {
     private static readonly JsonSerializerOptions SnakeCaseJson = BlueprintPostgresFixture.SnakeCaseJson;
@@ -2186,14 +2186,15 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         GatewayIdentity lead,
         ClinicalTenantId tenant,
         Guid buildId,
-        string reason)
+        string reason,
+        BlueprintPromotionRequest? request = null)
     {
         string path = $"/api/v1/blueprint/compilations/{buildId:D}/promote";
         DateTimeOffset now = host.Services.GetRequiredService<IClock>().UtcNow;
         string sigToken = TestSecurityContext.CreateSigToken(lead.UserId, path, "blueprint.compilations.promote", issuedAt: now);
         using var req = new HttpRequestMessage(HttpMethod.Post, path)
         {
-            Content = JsonContent.Create(new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, reason), options: SnakeCaseJson),
+            Content = JsonContent.Create(request ?? new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, reason), options: SnakeCaseJson),
         };
         req.Headers.Add("X-Sig-Token", sigToken);
         return await client.SendAsync(req, Ct);

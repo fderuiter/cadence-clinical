@@ -1,0 +1,70 @@
+<?xml version="1.0" ?>
+<h:html xmlns="http://www.w3.org/2002/xforms"
+        xmlns:h="http://www.w3.org/1999/xhtml"
+        xmlns:ev="http://www.w3.org/2001/xml-events"
+        xmlns:or="http://openrosa.org/xforms"
+        xmlns:orx="http://openrosa.org/xforms"
+        xmlns:odk="http://www.opendatakit.org/xforms"
+        xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>{{ name }}</h:title>
+    <model>
+      <instance>
+        <data id="{{ study_id }}">
+          {%- for form in forms %}
+          <{{ form.name }}{% if form.repeating %} jr:template=""{% endif %}>
+            {%- for item in form.items %}
+            <{{ item.name }} />
+            {%- endfor %}
+          </{{ form.name }}>
+          {%- endfor %}
+        </data>
+      </instance>
+      {%- for form in forms %}
+      {%- for item in form.items %}
+      <bind nodeset="/data/{{ form.name }}/{{ item.name }}" type="{{ item.type }}"{% if item.required %} required="true()"{% endif %}/>
+      {%- endfor %}
+      {%- endfor %}
+    </model>
+  </h:head>
+  <h:body>
+    {%- for form in forms %}
+    <group ref="/data/{{ form.name }}">
+      <label xml:lang="en">{{ form.title }}</label>
+      {%- if form.repeating %}
+      <repeat nodeset="/data/{{ form.name }}">
+      {%- endif %}
+      {%- for item in form.items %}
+      {%- assign choices = item.codelist.codes %}
+      {%- if choices.size > 0 %}
+      <select1 ref="/data/{{ form.name }}/{{ item.name }}">
+      {%- else %}
+      <input ref="/data/{{ form.name }}/{{ item.name }}">
+      {%- endif %}
+        {%- for loc in item.localizations %}
+        <label xml:lang="{{ loc.language }}">{{ loc.label }}</label>
+        {%- endfor %}
+        {%- for loc in item.localizations %}
+        {%- if loc.hint != null and loc.hint != "" %}
+        <hint xml:lang="{{ loc.language }}">{{ loc.hint }}</hint>
+        {%- endif %}
+        {%- endfor %}
+      {%- if choices.size > 0 %}
+        {%- for choice in choices %}
+        <item>
+          <label xml:lang="en">{{ choice.label }}</label>
+          <value>{{ choice.code }}</value>
+        </item>
+        {%- endfor %}
+      </select1>
+      {%- else %}
+      </input>
+      {%- endif %}
+      {%- endfor %}
+      {%- if form.repeating %}
+      </repeat>
+      {%- endif %}
+    </group>
+    {%- endfor %}
+  </h:body>
+</h:html>
