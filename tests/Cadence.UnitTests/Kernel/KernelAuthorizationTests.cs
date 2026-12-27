@@ -11,6 +11,7 @@ using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Explanations;
+using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
@@ -331,18 +332,125 @@ public sealed class KernelAuthorizationTests
         decision.Reason.Should().Be(KernelErrors.AuthorizationDenied.Message);
     }
 
+    /// <summary>
+    /// A caller denied on an existing code system (whether matched by ID or URI) must be refused even when they hold a
+    /// tenant-level <c>code_system.import_version</c> grant, and nothing is written.
+    /// </summary>
+    [Theory(DisplayName = "ImportCodeSystemVersion_DeniedOnExistingCodeSystem_RefusesWithoutTenantFallbackOrWrites")]
+    [InlineData(true)]
+    [InlineData(false)]
+    [KernelRule("K-AUTH-1")]
+    public async Task ImportCodeSystemVersionDeniedOnExistingCodeSystemRefusesWithoutTenantFallbackOrWrites(bool matchById)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var existingCodeSystemId = CodeSystemId.New();
+        var commandCodeSystemId = matchById ? existingCodeSystemId : CodeSystemId.New();
+        var existingSystem = new CodeSystemView(
+            existingCodeSystemId,
+            KnownCodeSystems.SdtmCt,
+            "CDISC SDTMCT Controlled Terminology",
+            "CDISC",
+            LicenseClass.Open);
+        var registry = new StubConceptRegistry([existingSystem]);
+        var harness = new Harness(registry);
+
+        harness.Evaluator.Policy = request =>
+            request.Resource == NodeRef.For(Tenant)
+                ? AuthorizationDecision.Permit("Tenant grant held.")
+                : AuthorizationDecision.Deny("Denied on existing code system.");
+
+        var command = NewAutoRegisterImportCommand(commandCodeSystemId);
+
+        var sent = await harness.Sender.SendAsync(command, cancellationToken: ct);
+
+        sent.IsSuccess.Should().BeFalse();
+        sent.Error!.Code.Should().Be(KernelErrors.AuthorizationDenied.Code);
+        harness.Evaluator.Requests.Should().ContainSingle()
+            .Which.Resource.Should().Be(NodeRef.For(commandCodeSystemId));
+        harness.Transactions.Begun.Should().Be(1);
+        harness.Transactions.Denials.Should().ContainSingle();
+    }
+
+    /// <summary>
+    /// When the code system does not exist yet in the tenant's concept registry, <c>ImportCodeSystemVersion</c> with
+    /// <c>AutoRegisterCodeSystem</c> falls back to the tenant-level <c>code_system.import_version</c> decision.
+    /// </summary>
+    [Fact(DisplayName = "ImportCodeSystemVersion_NonExistentCodeSystem_FallsBackToTenantGrant")]
+    [KernelRule("K-AUTH-1")]
+    public async Task ImportCodeSystemVersionNonExistentCodeSystemFallsBackToTenantGrant()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var codeSystemId = CodeSystemId.New();
+        var harness = new Harness(new StubConceptRegistry([]));
+
+        harness.Evaluator.Policy = request =>
+            request.Resource == NodeRef.For(Tenant)
+                ? AuthorizationDecision.Permit("Tenant grant held.")
+                : AuthorizationDecision.Deny("Code system does not exist yet.");
+
+        var decision = await harness.Authorization.AuthorizeAsync(Monitor, NewAutoRegisterImportCommand(codeSystemId), ct);
+
+        decision.Permitted.Should().BeTrue();
+        harness.Evaluator.Requests.Select(r => r.Resource).Should().Equal(
+            NodeRef.For(codeSystemId),
+            NodeRef.For(Tenant));
+    }
+
+    /// <summary>
+    /// When <see cref="IConceptRegistry"/> is unavailable, <see cref="KernelAuthorization"/> fails closed and does not
+    /// fall back to the tenant-level grant on a code-system denial.
+    /// </summary>
+    [Fact(DisplayName = "ImportCodeSystemVersion_WithoutConceptRegistry_FailsClosedOnDenial")]
+    [KernelRule("K-AUTH-1")]
+    public async Task ImportCodeSystemVersionWithoutConceptRegistryFailsClosedOnDenial()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var codeSystemId = CodeSystemId.New();
+        var harness = new Harness();
+
+        harness.Evaluator.Policy = request =>
+            request.Resource == NodeRef.For(Tenant)
+                ? AuthorizationDecision.Permit("Tenant grant held.")
+                : AuthorizationDecision.Deny("Denied on code system.");
+
+        var decision = await harness.Authorization.AuthorizeAsync(Monitor, NewAutoRegisterImportCommand(codeSystemId), ct);
+
+        decision.Permitted.Should().BeFalse();
+        harness.Evaluator.Requests.Should().ContainSingle()
+            .Which.Resource.Should().Be(NodeRef.For(codeSystemId));
+    }
+
+    private static ImportCodeSystemVersion NewAutoRegisterImportCommand(CodeSystemId codeSystemId) =>
+        new(
+            Tenant,
+            CodeSystemVersionId.New(),
+            codeSystemId,
+            "2024-09-27",
+            new DateOnly(2024, 9, 27),
+            new TerminologyPackage(new string('a', 64), "SDTM_CT_2024-09-27.tsv", KnownCodeSystems.SdtmCt, 128, "nci-evs-tsv"),
+            [new CodeSystemEntryData("C66731", "Sex", null, "SEX", "Sex codelist", [])],
+            $"import-{codeSystemId.Value:N}",
+            Reason,
+            new CodeSystemRegistration(KnownCodeSystems.SdtmCt, "CDISC SDTMCT Controlled Terminology", "CDISC", LicenseClass.Open));
+
     private sealed record UndeclaredCommand(TenantId TenantId, string IdempotencyKey = "k", string ReasonForChange = Reason) : ICommand<TenantId>;
 
     private sealed class Harness
     {
-        public Harness()
+        public Harness(IConceptRegistry? conceptRegistry = null)
         {
-            var provider = new ServiceCollection()
+            var services = new ServiceCollection()
                 .AddSingleton<IClock>(Clock)
                 .AddSingleton<ICurrentActor>(CurrentActor)
                 .AddSingleton<IAuthorizationEvaluator>(Evaluator)
                 .AddSingleton<IKernelUnitOfWorkFactory>(Transactions)
-                .AddSingleton<ILogger<KernelAuthorization>>(Log)
+                .AddSingleton<ILogger<KernelAuthorization>>(Log);
+            if (conceptRegistry is not null)
+            {
+                services.AddSingleton(conceptRegistry);
+            }
+
+            var provider = services
                 .AddKernelAuthorization()
                 .AddKernelCommandPipeline()
                 .BuildServiceProvider();
@@ -472,5 +580,38 @@ public sealed class KernelAuthorizationTests
         public Task<IReadOnlyDictionary<NodeRef, EvidenceNodeClassification>> InspectEvidenceNodesAsync(
             TenantId tenant, IReadOnlyCollection<NodeRef> nodes, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<NodeRef, EvidenceNodeClassification>>(new Dictionary<NodeRef, EvidenceNodeClassification>());
+    }
+
+    private sealed class StubConceptRegistry(IReadOnlyList<CodeSystemView> codeSystems) : IConceptRegistry
+    {
+        public Task<ConceptVersionView?> ResolveAsync(TenantId tenant, ConceptRef concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<ConceptVersionView?> GetCurrentAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<CodeSystemView?> GetCodeSystemAsync(TenantId tenant, CodeSystemId codeSystemId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(codeSystems.FirstOrDefault(s => s.Id == codeSystemId));
+
+        public Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default) =>
+            Task.FromResult(codeSystems.FirstOrDefault(s => string.Equals(s.Uri, codeSystemUri, StringComparison.Ordinal)));
+
+        public Task<CodeSystemVersionView?> FindCodeSystemVersionAsync(TenantId tenant, string codeSystemUri, string version, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CodeSystemVersionView?>(null);
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> LookupAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CodeSystemEntryView>>([]);
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> GetGroupAsync(TenantId tenant, CodeSystemVersionId version, string groupCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CodeSystemEntryView>>([]);
+
+        public Task<IReadOnlyList<ConceptMappingView>> ResolveCodingAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
+
+        public Task<IReadOnlyList<ConceptMappingView>> GetMappingsAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
     }
 }

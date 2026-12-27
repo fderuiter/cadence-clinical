@@ -241,6 +241,94 @@ public sealed class KernelTerminologyImportPostgresTests(KernelPostgresFixture f
         (await db.AuditEntries.AsNoTracking().CountAsync(a => a.TenantId == tenant && a.AggregateType == "CodeSystemVersion", ct)).Should().Be(0);
     }
 
+    /// <summary>Omitting or blanking <c>expected_sha256</c> returns 400 Bad Request with zero side effects.</summary>
+    [Theory(DisplayName = "ImportCdiscCtPackage_MissingOrBlankExpectedSha256_ReturnsBadRequestAndWritesNothing")]
+    [InlineData(false, null)]
+    [InlineData(true, "   ")]
+    public async Task ImportCdiscCtPackageMissingOrBlankExpectedSha256ReturnsBadRequestAndWritesNothing(
+        bool includeExpectedSha256,
+        string? expectedSha256)
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, tenantCode) = await ProvisionTenantWithImportGrantAsync(AdminActor, ct);
+
+        using var client = Client(tenantCode, AdminActor, "Attempt import without expected_sha256");
+        using var form = BuildMultipart(
+            TerminologyFixtures.CdiscCt,
+            "SDTM_CT_2024-09-27.tsv",
+            "sdtmct",
+            "2024-09-27",
+            expectedSha256: expectedSha256,
+            includeExpectedSha256: includeExpectedSha256);
+        using var response = await client.PostAsync(new Uri("/api/v1/kernel/terminology/cdisc-ct/packages", UriKind.Relative), form, ct);
+        var bodyText = await response.Content.ReadAsStringAsync(ct);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, bodyText);
+        bodyText.Should().Contain("expected_sha256");
+
+        (await fixture.ConceptRegistry.FindCodeSystemAsync(tenant, KnownCodeSystems.SdtmCt, ct)).Should().BeNull();
+        (await fixture.ConceptRegistry.FindCodeSystemVersionAsync(tenant, KnownCodeSystems.SdtmCt, "2024-09-27", ct)).Should().BeNull();
+
+        await using var db = fixture.CreateAdminContext();
+        (await db.AuditEntries.AsNoTracking().CountAsync(
+            a => a.TenantId == tenant && (a.AggregateType == "CodeSystem" || a.AggregateType == "CodeSystemVersion"), ct)).Should().Be(0);
+    }
+
+    /// <summary>Supplying a mismatched <c>expected_sha256</c> is refused with 422 and writes nothing.</summary>
+    [Fact(DisplayName = "ImportCdiscCtPackage_MismatchedExpectedSha256_IsRefusedAndWritesNothing")]
+    public async Task ImportCdiscCtPackageMismatchedExpectedSha256IsRefusedAndWritesNothing()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, tenantCode) = await ProvisionTenantWithImportGrantAsync(AdminActor, ct);
+
+        using var client = Client(tenantCode, AdminActor, "Attempt import with wrong expected_sha256");
+        using var form = BuildMultipart(
+            TerminologyFixtures.CdiscCt,
+            "SDTM_CT_2024-09-27.tsv",
+            "sdtmct",
+            "2024-09-27",
+            expectedSha256: new string('0', 64));
+        using var response = await client.PostAsync(new Uri("/api/v1/kernel/terminology/cdisc-ct/packages", UriKind.Relative), form, ct);
+        var bodyText = await response.Content.ReadAsStringAsync(ct);
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, bodyText);
+        bodyText.Should().Contain(KnowledgeErrors.PackageChecksumMismatch.Code);
+
+        (await fixture.ConceptRegistry.FindCodeSystemAsync(tenant, KnownCodeSystems.SdtmCt, ct)).Should().BeNull();
+        (await fixture.ConceptRegistry.FindCodeSystemVersionAsync(tenant, KnownCodeSystems.SdtmCt, "2024-09-27", ct)).Should().BeNull();
+
+        await using var db = fixture.CreateAdminContext();
+        (await db.AuditEntries.AsNoTracking().CountAsync(
+            a => a.TenantId == tenant && (a.AggregateType == "CodeSystem" || a.AggregateType == "CodeSystemVersion"), ct)).Should().Be(0);
+    }
+
+    /// <summary>Uploading a file under a multipart part name other than <c>file</c> returns 400 Bad Request with nothing written.</summary>
+    [Fact(DisplayName = "ImportCdiscCtPackage_DifferentlyNamedFilePart_ReturnsBadRequestAndWritesNothing")]
+    public async Task ImportCdiscCtPackageDifferentlyNamedFilePartReturnsBadRequestAndWritesNothing()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, tenantCode) = await ProvisionTenantWithImportGrantAsync(AdminActor, ct);
+
+        using var client = Client(tenantCode, AdminActor, "Attempt import with wrong multipart file part name");
+        using var form = BuildMultipart(
+            TerminologyFixtures.CdiscCt,
+            "SDTM_CT_2024-09-27.tsv",
+            "sdtmct",
+            "2024-09-27",
+            fileFieldName: "upload");
+        using var response = await client.PostAsync(new Uri("/api/v1/kernel/terminology/cdisc-ct/packages", UriKind.Relative), form, ct);
+        var bodyText = await response.Content.ReadAsStringAsync(ct);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, bodyText);
+
+        (await fixture.ConceptRegistry.FindCodeSystemAsync(tenant, KnownCodeSystems.SdtmCt, ct)).Should().BeNull();
+        (await fixture.ConceptRegistry.FindCodeSystemVersionAsync(tenant, KnownCodeSystems.SdtmCt, "2024-09-27", ct)).Should().BeNull();
+
+        await using var db = fixture.CreateAdminContext();
+        (await db.AuditEntries.AsNoTracking().CountAsync(
+            a => a.TenantId == tenant && (a.AggregateType == "CodeSystem" || a.AggregateType == "CodeSystemVersion"), ct)).Should().Be(0);
+    }
+
     /// <summary>
     /// Full <c>SDTM_CT_2024-09-27.xlsx</c> converted via the reproducible script (12,713,740 bytes, 43,976 entries)
     /// passes the Kernel API multipart payload size limit and persists all entries in one audited transaction.
@@ -373,14 +461,22 @@ public sealed class KernelTerminologyImportPostgresTests(KernelPostgresFixture f
         string package,
         string version,
         string? sourceWorkbookSha256 = null,
-        string? sourceUri = null)
+        string? sourceUri = null,
+        string? expectedSha256 = null,
+        bool includeExpectedSha256 = true,
+        string fileFieldName = "file")
     {
         var form = new MultipartFormDataContent();
         var fileContent = new ByteArrayContent(content);
         fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/tab-separated-values");
-        form.Add(fileContent, "file", fileName);
+        form.Add(fileContent, fileFieldName, fileName);
         form.Add(new StringContent(package), "package");
         form.Add(new StringContent(version), "version");
+        if (includeExpectedSha256)
+        {
+            form.Add(new StringContent(expectedSha256 ?? TerminologyFixtures.Sha256(content)), "expected_sha256");
+        }
+
         if (!string.IsNullOrWhiteSpace(sourceWorkbookSha256))
         {
             form.Add(new StringContent(sourceWorkbookSha256), "source_workbook_sha256");
