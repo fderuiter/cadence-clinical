@@ -79,7 +79,7 @@ Every query step now takes the exclusive advisory lock of the observation it is 
 ## 5. Consequences & Trade-offs
 
 - **Positive Impact:** A query and its kernel record cannot disagree because of a failed save, a retry or a double click.
-- **Audit trail:** The step has one provenance activity with two audit entries, the form query's and the assertion's, both under the actor who took the step. The assertion's entry used to name `svc:execution-queries`. `AssertionMade` and `AssertionRetracted` events for these steps carry the form query as their `subject` and share its outbox stream, as a form save's events carry the form (§5.2).
+- **Audit trail:** The step has one provenance activity with two audit entries, the form query's and the assertion's, both under the actor of the query command: the person who took the step, or the service account of an automated one such as `svc:execution-edit-checks`. The assertion's entry used to name `svc:execution-queries`, which now only authorizes the kernel step. Both records carry the command's reason for change, which the pipeline requires. Each event keeps its own `subject`: `execution.FormQueryChanged` names the form query, and `AssertionMade` or `AssertionRetracted` names the assertion, so notification subscriptions on assertions still match.
 - **Negative Impact / Technical Debt:** Steps on different queries about one value now wait for each other for the length of a command.
 - **Mitigation Strategy:** `MirrorFormQueryToKernel` stays. It finds the assertion already stated and writes nothing, and it still delivers events that were queued before this change.
 - **Existing data:** Records that already disagree are not repaired here.

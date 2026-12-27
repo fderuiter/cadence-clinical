@@ -10,6 +10,7 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.Evidence;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
+using Cadence.Kernel.Events;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Modules;
@@ -91,6 +92,21 @@ public sealed class ModuleQueryAssertionTests
             var order = () => Rule.TryOrder(Context(), changed, out _);
             order.Should().Throw<InvalidOperationException>().WithMessage("K-TX-1*");
         }
+    }
+
+    [Fact]
+    public void SubjectOf_KeepsAnAssertionsEventsAboutTheAssertion()
+    {
+        var query = new ChangedAggregate("execution.FormQuery", "q", 2, "Updated", "{}", NodeRef.For(FormQueryId.New(), 2), Derived: true);
+        var assertion = new ChangedAggregate(nameof(Assertion), "a", 1, "Created", "{}", NodeRef.For(AssertionId.New(), 1), Derived: false);
+        ChangedAggregate[] changed = [query, assertion];
+        var id = AssertionId.New();
+
+        Rule.SubjectOf(new AssertionMade(Tenant, id, AssertionKind.Queried, StudyId.New(), Enrollment, NodeRef.For(ObservationId.New()), 1), changed)
+            .Should().BeSameAs(assertion);
+        Rule.SubjectOf(new AssertionRetracted(Tenant, id, AssertionId.New(), AssertionKind.Queried, StudyId.New(), Enrollment), changed)
+            .Should().BeSameAs(assertion);
+        Rule.SubjectOf(new object(), changed).Should().BeNull("the module's event is about the module's own aggregate");
     }
 
     [Fact]

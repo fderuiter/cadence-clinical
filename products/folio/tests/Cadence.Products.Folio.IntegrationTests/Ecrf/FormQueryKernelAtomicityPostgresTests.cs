@@ -113,7 +113,7 @@ public sealed class FormQueryKernelAtomicityPostgresTests(FolioEcrfPostgresFixtu
         var after = await RowCountsAsync(prepared.Tenant, ct);
         after["kernel.assertions"].Should().Be(before["kernel.assertions"] + 1, "one step states one assertion");
         await AssertKernelAgreesAsync(prepared.Tenant, prepared.QueryId, ct);
-        await AssertOneActivityAsync(prepared.Tenant, assertionsBefore, ct);
+        await AssertOneActivityAsync(prepared, assertionsBefore, ct);
 
         var replayed = await SendAsAsync(prepared.Actor, prepared.Command, ct);
         replayed.Replayed.Should().BeTrue();
@@ -122,6 +122,29 @@ public sealed class FormQueryKernelAtomicityPostgresTests(FolioEcrfPostgresFixtu
 
         await RelayAsync(ct);
         (await AssertionIdsAsync(prepared.Tenant, ct)).Should().HaveCount(assertionsBefore.Count + 1, "the outbox delivery finds the assertion already stated");
+    }
+
+    /// <summary>The assertion takes its reason from the query command, so no step can state one without a reason.</summary>
+    [Theory(DisplayName = "FormQueryStep_WithoutAReason_StatesNothing")]
+    [InlineData(QueryStep.AutoAnswer)]
+    [InlineData(QueryStep.CloseBySystem)]
+    [KernelRule("K-TX-3")]
+    public async Task FormQueryStepWithoutAReasonStatesNothing(QueryStep step)
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var prepared = await PrepareAsync(step, ct);
+        var before = await RowCountsAsync(prepared.Tenant, ct);
+        ICommand<FormQueryState> unexplained = prepared.Command switch
+        {
+            AutoAnswerFormQuery answer => answer with { ReasonForChange = " " },
+            CloseFormQuery close => close with { ReasonForChange = " " },
+            _ => throw new ArgumentOutOfRangeException(nameof(step), step, null),
+        };
+
+        (await SendAsAsync(prepared.Actor, unexplained, ct)).Error!.Code.Should().Be(KernelErrors.ReasonForChangeRequired.Code);
+
+        (await RowCountsAsync(prepared.Tenant, ct)).Should().BeEquivalentTo(before);
     }
 
     [Fact(DisplayName = "RaiseFormQuery_SentTwiceAtOnceWithOneKey_StatesOneKernelQuery")]
@@ -294,19 +317,35 @@ public sealed class FormQueryKernelAtomicityPostgresTests(FolioEcrfPostgresFixtu
         }
     }
 
-    /// <summary>The step's new assertion and its form query share one provenance activity and one pair of audit entries.</summary>
-    private async Task AssertOneActivityAsync(TenantId tenant, IReadOnlyCollection<AssertionId> assertionsBefore, CancellationToken ct)
+    /// <summary>The step's new assertion and its form query share one provenance activity, with an audit entry and an event each.</summary>
+    private async Task AssertOneActivityAsync(PreparedStep prepared, IReadOnlyCollection<AssertionId> assertionsBefore, CancellationToken ct)
     {
+        var tenant = prepared.Tenant;
         await using var db = fixture.CreateAdminContext();
         var stated = await db.Assertions.AsNoTracking().Where(a => a.TenantId == tenant && !assertionsBefore.Contains(a.Id)).SingleAsync(ct);
         var id = stated.Id.Value.ToString("D");
         var entry = await db.AuditEntries.AsNoTracking().SingleAsync(e => e.TenantId == tenant && e.AggregateType == nameof(Assertion) && e.AggregateId == id, ct);
-        var types = await db.AuditEntries.AsNoTracking()
+        var audited = await db.AuditEntries.AsNoTracking()
             .Where(e => e.ActivityId == entry.ActivityId)
             .OrderBy(e => e.Sequence)
-            .Select(e => e.AggregateType)
             .ToListAsync(ct);
-        types.Should().Equal("execution.FormQuery", nameof(Assertion));
+        audited.Select(e => e.AggregateType).Should().Equal("execution.FormQuery", nameof(Assertion));
+        audited.Should().OnlyContain(
+            e => e.ActorId == prepared.Actor.Id && e.ReasonForChange == prepared.Command.ReasonForChange,
+            "both entries name who took the step, and why");
+        stated.ReasonForChange.Should().Be(prepared.Command.ReasonForChange);
+
+        var events = await db.DomainEvents.AsNoTracking().Where(e => e.ActivityId == entry.ActivityId).Select(e => e.EventId).ToListAsync(ct);
+        var streams = await db.OutboxMessages.AsNoTracking()
+            .Where(m => events.Contains(m.EventId))
+            .Select(m => new { m.Type, m.StreamKey })
+            .ToListAsync(ct);
+        streams.Should().BeEquivalentTo(
+            [
+                new { Type = "execution.FormQueryChanged", StreamKey = NodeRef.For(prepared.QueryId).ToString() },
+                new { Type = stated.RetractsId is null ? "AssertionMade" : "AssertionRetracted", StreamKey = NodeRef.For(stated.Id).ToString() },
+            ],
+            "each event is about its own record, as subscribers expect");
     }
 
     private async Task<List<AssertionId>> AssertionIdsAsync(TenantId tenant, CancellationToken ct)

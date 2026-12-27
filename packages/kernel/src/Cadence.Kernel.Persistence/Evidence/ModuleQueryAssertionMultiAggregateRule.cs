@@ -4,6 +4,7 @@ using System.Linq;
 
 using Cadence.Core.Domain;
 using Cadence.Kernel.Domain.Entities;
+using Cadence.Kernel.Events;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Persistence.Commands;
 
@@ -52,4 +53,10 @@ internal sealed class ModuleQueryAssertionMultiAggregateRule : IKernelMultiAggre
         ordered = [modules[0], assertions[0]];
         return true;
     }
+
+    /// <summary>
+    /// An assertion's own events stay about the assertion, so those who subscribe to assertions still hear of queries.
+    /// </summary>
+    public ChangedAggregate? SubjectOf(object domainEvent, IReadOnlyList<ChangedAggregate> changed) =>
+        domainEvent is AssertionMade or AssertionRetracted ? changed.Single(c => c.Type == nameof(Assertion)) : null;
 }
