@@ -77,6 +77,14 @@ async function completeInitialPinSetupIfOpen(page, pin = "246810") {
 async function setupAuthenticatedPortalRoutes(page, options = {}) {
   let instrumentVersion = options.initialInstrumentVersion ?? 1;
 
+  await page.route("**/api/v1/participant/studies/*/eligibility", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ activeConsentRevision: "v1.0" }),
+    })
+  );
+
   await page.route("**/econsent/reconsent/pending/**", async (route) => {
     await route.fulfill({
       status: 200,

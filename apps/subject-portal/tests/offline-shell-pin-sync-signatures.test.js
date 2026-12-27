@@ -610,6 +610,13 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
           json: async () => ({ detail: "Invalid account credentials" }),
         };
       }
+      if (String(url).endsWith("/eligibility")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ activeConsentRevision: "v2.0" }),
+        };
+      }
       return { ok: true, status: 200, json: async () => ({}) };
     });
     sigWrapper.query("#sig-password").value = "WrongPassword!"; // pragma: allowlist secret
@@ -660,6 +667,13 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
           json: async () => ({ creditedAmount: 15, currentBalance: 15 }),
         };
       }
+      if (urlStr.endsWith("/studies/STUDY-101/eligibility")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ activeConsentRevision: "v2.0" }),
+        };
+      }
       return { ok: true, status: 200, json: async () => [] };
     });
 
@@ -692,6 +706,7 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
     );
     expect(directSubmitCall).toBeDefined();
     expect(directSubmitCall.headers?.["X-Sig-Token"]).toBe("epro-sig-jwt-01");
+    expect(JSON.parse(directSubmitCall.body).consentRevision).toBe("v2.0");
 
     // Offline ePRO mode -> Security PIN (numeric inputmode) + PBKDF2 wrapped key verification
     state.session.isOfflineMode = true;

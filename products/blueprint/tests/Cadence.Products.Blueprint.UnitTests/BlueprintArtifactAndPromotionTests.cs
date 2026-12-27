@@ -502,6 +502,7 @@ public sealed class BlueprintArtifactAndPromotionTests
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         GxPCallerContext caller = DesignerCaller(tenantKey);
+        simulation.Study = StudyId.FromGuid(studyKey.Value);
 
         BlueprintCompilationArtifact v2Compiled = await compiler.CompileProtocolAsync(
             caller,
@@ -543,6 +544,68 @@ public sealed class BlueprintArtifactAndPromotionTests
 
         simulation.SimulatedVersionIds.Should().ContainSingle().Which.Value.Should().Be(promoted.KernelProtocolVersionId);
         report.SimulationResultHash.Should().Be("sha256:fake-sim-hash");
+        report.PreservesPriorEvidence.Should().BeFalse("a first version has no baseline to compare with");
+    }
+
+    [Fact]
+    [KernelRule("K-PROT-2")]
+    public async Task AnalyzeAmendmentImpact_NamedBuildThatCannotAnswer_IsRefusedOrNotAssessed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, _, simulation, db) = CreateSut();
+        await using var _ = db;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenantKey);
+        BlueprintCompilationArtifact unpromoted = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenantKey, studyKey, "v2.0", """{"study":"v2-amended"}""", ["V1"], ["EC1"], "Compile v2.0"),
+            ct);
+        AmendmentImpactRequest Request(string target, Guid buildId) => new(
+            tenantKey, studyKey, "v1.0", target, ["V1"], ["V1"], ["DM"], ["DM"], [], [], [], "Assess the named build", TargetBuildId: buildId);
+
+        Func<Task> unknownBuild = () => compiler.AnalyzeAmendmentImpactAsync(caller, Request("v2.0", Guid.NewGuid()), ct);
+        Func<Task> otherLabel = () => compiler.AnalyzeAmendmentImpactAsync(caller, Request("v3.0", unpromoted.BuildId), ct);
+        AmendmentBlastRadiusReport report = await compiler.AnalyzeAmendmentImpactAsync(caller, Request("v2.0", unpromoted.BuildId), ct);
+
+        (await unknownBuild.Should().ThrowAsync<BlueprintSimulationException>()).Which.StatusCode.Should().Be(404);
+        (await otherLabel.Should().ThrowAsync<BlueprintSimulationException>()).Which.StatusCode.Should().Be(422);
+        report.PreservesPriorEvidence.Should().BeFalse("the build was never promoted, so Kernel compared nothing");
+        simulation.SimulatedVersionIds.Should().BeEmpty();
+        (await compiler.ListAmendmentImpactsAsync(tenantKey, studyKey, ct)).Should().ContainSingle();
+    }
+
+    [Theory]
+    [KernelRule("K-PROT-2")]
+    [InlineData(null, "not_assessed")]
+    [InlineData("sha256:compared-under-the-earlier-rule", "earlier_rule")]
+    public async Task ListAmendmentImpacts_RowSavedBeforeReasonsWereRecorded_SaysWhyItIsNotPreserved(string? resultHash, string expected)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, _, _, db) = CreateSut();
+        await using var _ = db;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        db.AmendmentImpacts.Add(new BlueprintAmendmentImpact
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantKey,
+            StudyKey = studyKey,
+            BaselineVersion = "v1.0",
+            TargetVersion = "v2.0",
+            PreservesPriorEvidence = true,
+            SimulationResultHash = resultHash,
+            AuditBlockHash = "sha256:saved-before-the-rule",
+            CreatedBy = "designer",
+            ReasonForChange = "Saved before a comparison was required",
+        });
+        await db.SaveChangesAsync(ct);
+
+        IReadOnlyList<AmendmentBlastRadiusReport> listed = await compiler.ListAmendmentImpactsAsync(tenantKey, studyKey, ct);
+
+        AmendmentBlastRadiusReport report = listed.Should().ContainSingle().Subject;
+        report.PreservesPriorEvidence.Should().BeFalse();
+        report.EvidenceRiskReasons.Should().Equal(expected);
     }
 
     /// <summary>
@@ -667,6 +730,9 @@ public sealed class BlueprintArtifactAndPromotionTests
     {
         public List<ProtocolVersionId> SimulatedVersionIds { get; } = [];
 
+        /// <summary>The study the simulated versions belong to.</summary>
+        public StudyId Study { get; set; } = StudyId.New();
+
         public Task<CommandResult<SimulationResult>> SimulateAsync(
             TenantId tenant,
             SimulationRequest request,
@@ -678,11 +744,11 @@ public sealed class BlueprintArtifactAndPromotionTests
             }
 
             var now = new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
-            var scope = NodeRef.For(request.Candidate.VersionId ?? ProtocolVersionId.New(), 1);
+            var version = NodeRef.For(request.Candidate.VersionId ?? ProtocolVersionId.New(), 1);
             var result = new SimulationResult(
-                Scope: scope,
+                Scope: NodeRef.For(Study),
                 AsOf: new SimulationAsOf(now, now),
-                Candidate: new CandidateSummary(CandidateKind.ProtocolVersion, scope, null, "sha256:fake", null),
+                Candidate: new CandidateSummary(CandidateKind.ProtocolVersion, version, null, "sha256:fake", null),
                 EngineVersions: [new EngineVersion("fake-sim", "1.0")],
                 InputHash: "sha256:fake-input",
                 ResultHash: "sha256:fake-sim-hash",

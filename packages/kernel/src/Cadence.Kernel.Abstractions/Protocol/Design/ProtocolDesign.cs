@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
 
@@ -229,6 +230,7 @@ public sealed record CollectionSpec(
 /// <param name="Prompt">Optional form-specific item prompt or question label preserved from an imported definition.</param>
 /// <param name="SdvRequired">Whether recorded values for this item require source data verification before database lock (defaults to true).</param>
 /// <param name="MedicalReviewRequired">Whether recorded values for this item require medical monitor source data review before database lock (defaults to false).</param>
+/// <param name="Format">A narrower form of <paramref name="ValueKind"/> the protocol asks for, such as whole numbers only; null when any value of the kind fits.</param>
 public sealed record CollectionItem(
     string Id,
     ConceptRef Concept,
@@ -239,7 +241,8 @@ public sealed record CollectionItem(
     ObservationValueKind? ValueKind = null,
     string? Prompt = null,
     bool SdvRequired = true,
-    bool MedicalReviewRequired = false) : IProtocolElement
+    bool MedicalReviewRequired = false,
+    ItemValueFormat? Format = null) : IProtocolElement
 {
     /// <summary>The kind of value the item takes, or null when it takes any kind. Derived, so never serialised.</summary>
     [JsonIgnore]
@@ -256,9 +259,27 @@ public sealed record CollectionItem(
         }
     }
 
+    /// <summary>Why the item's <see cref="Format"/> cannot apply to it, or null when it can: a format refines one value kind.</summary>
+    internal string? FormatProblem()
+    {
+        ObservationValueKind? refines = Format switch
+        {
+            ItemValueFormat.WholeNumber => ObservationValueKind.Quantity,
+            ItemValueFormat.Date => ObservationValueKind.DateTime,
+            _ => null,
+        };
+        if (Format is null || (refines is not null && ExpectedKind == refines))
+        {
+            return null;
+        }
+
+        return refines is null ? $"format {Format} is not defined." : $"format {Format} needs value kind {refines}.";
+    }
+
     /// <summary>
     /// Why <paramref name="value"/> cannot be recorded for this item, or null when it can (ADR-2623): it must be valid,
-    /// of the item's kind, in the item's UCUM unit and from the item's code-system version. A missing value with a
+    /// of the item's kind, in the item's UCUM unit, whole when the item takes whole numbers, and from the item's
+    /// code-system version. A missing value with a
     /// reason fits every item (K-FACT-3). Whether a code is in the item's codelist needs the Concept Registry and is
     /// checked where the value is recorded.
     /// </summary>
@@ -284,6 +305,11 @@ public sealed record CollectionItem(
             return $"Item {Id} is collected in {Unit}, not {quantity.Unit}.";
         }
 
+        if (Format is ItemValueFormat.WholeNumber && value is QuantityValue { Value: var amount } && amount != decimal.Truncate(amount))
+        {
+            return $"Item {Id} takes a whole number, not {amount.ToString(CultureInfo.InvariantCulture)}.";
+        }
+
         if (Terminology is not null && value is CodedValue coded)
         {
             if (coded.CodeSystemVersionId != Terminology.CodeSystemVersionId)
@@ -299,6 +325,23 @@ public sealed record CollectionItem(
 
         return null;
     }
+}
+
+/// <summary>
+/// A narrower form of an item's value kind that the source protocol states. It refines a kind and is not a kind itself:
+/// a whole number is still recorded as a quantity and a date as a date and time value (ADR-2623).
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ItemValueFormat>))]
+public enum ItemValueFormat
+{
+    /// <summary>A quantity without a fractional part. Recording a fraction is refused.</summary>
+    WholeNumber,
+
+    /// <summary>
+    /// A calendar date, so a compiled form asks for no time of day. Recording still accepts every precision the
+    /// kernel's date and time value has.
+    /// </summary>
+    Date,
 }
 
 /// <summary>

@@ -19,10 +19,11 @@ namespace Cadence.Products.Folio.Ecrf.Application;
 /// </summary>
 internal sealed class RaiseFormQueryHandler(
     ICollectionInstanceRecords records,
-    IFormQueryKernelProjector? projector = null) : ICommandHandler<RaiseFormQuery, FormQueryState>
+    IFormQueryKernelProjector projector) : ICommandHandler<RaiseFormQuery, FormQueryState>
 {
     public async Task<CommandResult<FormQueryState>> HandleAsync(RaiseFormQuery command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await projector.LockAsync(context, command.ObservationId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.ExistsAsync<FormQuery>(command.QueryId, cancellationToken).ConfigureAwait(false))
         {
             return KernelErrors.AlreadyExists;
@@ -73,14 +74,11 @@ internal sealed class RaiseFormQueryHandler(
             command.OwnerRole,
             command.Priority,
             command.Assignee);
-        if (projector is not null
-            && await projector.ProjectAsync(
-                context.TenantId,
-                query.Id,
-                query.EnrollmentId,
-                command.ObservationId,
+        context.Work.Add(query);
+        if (await projector.ProjectAsync(
+                context,
+                query,
                 currentRevision,
-                query.Status,
                 context.Actor.Id,
                 command.ReasonForChange,
                 [step],
@@ -89,7 +87,6 @@ internal sealed class RaiseFormQueryHandler(
             return projectionError;
         }
 
-        context.Work.Add(query);
         context.Work.LinkInput(NodeRef.For(target.EnrollmentId, Math.Max(1L, target.EnrollmentVersion)), LineageEdgeKind.GovernedBy);
         context.Work.LinkInput(NodeRef.For(target.CollectionInstanceId, Math.Max(1L, target.Version)), LineageEdgeKind.CollectedBy);
         context.Work.LinkInput(NodeRef.For(command.ObservationId, currentRevision), LineageEdgeKind.DerivedFrom);
@@ -108,11 +105,12 @@ internal sealed class RaiseFormQueryHandler(
 /// <summary>Handles <see cref="AnswerFormQuery"/>.</summary>
 internal sealed class AnswerFormQueryHandler(
     ICollectionInstanceRecords records,
-    IFormQueryKernelProjector? projector = null) : ICommandHandler<AnswerFormQuery, FormQueryState>
+    IFormQueryKernelProjector projector) : ICommandHandler<AnswerFormQuery, FormQueryState>
 {
     public Task<CommandResult<FormQueryState>> HandleAsync(AnswerFormQuery command, ICommandContext context, CancellationToken cancellationToken) =>
         FormQueryScopes.StepAsync(
             records,
+            projector,
             context,
             command.QueryId,
             command.EnrollmentId,
@@ -127,8 +125,7 @@ internal sealed class AnswerFormQueryHandler(
                 int revision = target?.Revision ?? query.Revision;
                 return FormQueryScopes.StepAllowed([step], revision, context.Actor.Id, command.ReasonForChange);
             },
-            cancellationToken,
-            projector);
+            cancellationToken);
 }
 
 /// <summary>
@@ -136,7 +133,7 @@ internal sealed class AnswerFormQueryHandler(
 /// </summary>
 internal sealed class AutoAnswerFormQueryHandler(
     ICollectionInstanceRecords records,
-    IFormQueryKernelProjector? projector = null) : ICommandHandler<AutoAnswerFormQuery, FormQueryState>
+    IFormQueryKernelProjector projector) : ICommandHandler<AutoAnswerFormQuery, FormQueryState>
 {
     public Task<CommandResult<FormQueryState>> HandleAsync(AutoAnswerFormQuery command, ICommandContext context, CancellationToken cancellationToken)
     {
@@ -147,6 +144,7 @@ internal sealed class AutoAnswerFormQueryHandler(
 
         return FormQueryScopes.StepAsync(
             records,
+            projector,
             context,
             command.QueryId,
             command.EnrollmentId,
@@ -167,19 +165,19 @@ internal sealed class AutoAnswerFormQueryHandler(
                 context.Work.LinkInput(NodeRef.For(command.ObservationId, command.NewRevision), LineageEdgeKind.DerivedFrom);
                 return FormQueryScopes.StepAllowed([step], command.NewRevision, command.AnsweredBy, command.ReasonForChange);
             },
-            cancellationToken,
-            projector);
+            cancellationToken);
     }
 }
 
 /// <summary>Handles <see cref="ReopenFormQuery"/>.</summary>
 internal sealed class ReopenFormQueryHandler(
     ICollectionInstanceRecords records,
-    IFormQueryKernelProjector? projector = null) : ICommandHandler<ReopenFormQuery, FormQueryState>
+    IFormQueryKernelProjector projector) : ICommandHandler<ReopenFormQuery, FormQueryState>
 {
     public Task<CommandResult<FormQueryState>> HandleAsync(ReopenFormQuery command, ICommandContext context, CancellationToken cancellationToken) =>
         FormQueryScopes.StepAsync(
             records,
+            projector,
             context,
             command.QueryId,
             command.EnrollmentId,
@@ -194,16 +192,18 @@ internal sealed class ReopenFormQueryHandler(
                 int revision = target?.Revision ?? query.Revision;
                 return FormQueryScopes.StepAllowed([step], revision, context.Actor.Id, command.ReasonForChange);
             },
-            cancellationToken,
-            projector);
+            cancellationToken);
 }
 
 /// <summary>Handles <see cref="ReassignFormQuery"/>.</summary>
-internal sealed class ReassignFormQueryHandler(ICollectionInstanceRecords records) : ICommandHandler<ReassignFormQuery, FormQueryState>
+internal sealed class ReassignFormQueryHandler(
+    ICollectionInstanceRecords records,
+    IFormQueryKernelProjector projector) : ICommandHandler<ReassignFormQuery, FormQueryState>
 {
     public Task<CommandResult<FormQueryState>> HandleAsync(ReassignFormQuery command, ICommandContext context, CancellationToken cancellationToken) =>
         FormQueryScopes.StepAsync(
             records,
+            projector,
             context,
             command.QueryId,
             command.EnrollmentId,
@@ -223,11 +223,12 @@ internal sealed class ReassignFormQueryHandler(ICollectionInstanceRecords record
 /// <summary>Handles <see cref="CloseFormQuery"/>, enforcing manual query separation of duties.</summary>
 internal sealed class CloseFormQueryHandler(
     ICollectionInstanceRecords records,
-    IFormQueryKernelProjector? projector = null) : ICommandHandler<CloseFormQuery, FormQueryState>
+    IFormQueryKernelProjector projector) : ICommandHandler<CloseFormQuery, FormQueryState>
 {
     public Task<CommandResult<FormQueryState>> HandleAsync(CloseFormQuery command, ICommandContext context, CancellationToken cancellationToken) =>
         FormQueryScopes.StepAsync(
             records,
+            projector,
             context,
             command.QueryId,
             command.EnrollmentId,
@@ -253,18 +254,18 @@ internal sealed class CloseFormQueryHandler(
                 int revision = target?.Revision ?? query.Revision;
                 return FormQueryScopes.StepAllowed([outcome.Step], revision, context.Actor.Id, command.ReasonForChange);
             },
-            cancellationToken,
-            projector);
+            cancellationToken);
 }
 
 /// <summary>Handles <see cref="CancelFormQuery"/>.</summary>
 internal sealed class CancelFormQueryHandler(
     ICollectionInstanceRecords records,
-    IFormQueryKernelProjector? projector = null) : ICommandHandler<CancelFormQuery, FormQueryState>
+    IFormQueryKernelProjector projector) : ICommandHandler<CancelFormQuery, FormQueryState>
 {
     public Task<CommandResult<FormQueryState>> HandleAsync(CancelFormQuery command, ICommandContext context, CancellationToken cancellationToken) =>
         FormQueryScopes.StepAsync(
             records,
+            projector,
             context,
             command.QueryId,
             command.EnrollmentId,
@@ -280,16 +281,18 @@ internal sealed class CancelFormQueryHandler(
                 int revision = target?.Revision ?? query.Revision;
                 return FormQueryScopes.StepAllowed([step], revision, context.Actor.Id, command.ReasonForChange);
             },
-            cancellationToken,
-            projector);
+            cancellationToken);
 }
 
 /// <summary>Handles <see cref="EscalateFormQuery"/> when an open query passes its 14-day SLA on <c>IClock</c>.</summary>
-internal sealed class EscalateFormQueryHandler(ICollectionInstanceRecords records) : ICommandHandler<EscalateFormQuery, FormQueryState>
+internal sealed class EscalateFormQueryHandler(
+    ICollectionInstanceRecords records,
+    IFormQueryKernelProjector projector) : ICommandHandler<EscalateFormQuery, FormQueryState>
 {
     public Task<CommandResult<FormQueryState>> HandleAsync(EscalateFormQuery command, ICommandContext context, CancellationToken cancellationToken) =>
         FormQueryScopes.StepAsync(
             records,
+            projector,
             context,
             command.QueryId,
             command.EnrollmentId,

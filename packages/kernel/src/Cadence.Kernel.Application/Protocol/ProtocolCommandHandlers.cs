@@ -387,6 +387,7 @@ public static class ProtocolApprovalSimulationGate
 /// </summary>
 internal sealed class ApproveProtocolVersionHandler(
     IAttestationVerifier verifier,
+    IConceptRegistry concepts,
     IProtocolFormCompiler? formCompiler = null,
     IProtocolConformanceGate? conformanceGate = null,
     IAuthorizationProbe? probe = null) : ICommandHandler<ApproveProtocolVersion, ProtocolVersionState>
@@ -454,7 +455,7 @@ internal sealed class ApproveProtocolVersionHandler(
         if (formCompiler is not null && version.Design() is { } design)
         {
             var versionTag = version.Number.ToString(CultureInfo.InvariantCulture);
-            if (formCompiler.Compile(design, version.StudyId.Value.ToString(), versionTag) is { } compiled)
+            if (await formCompiler.CompileAsync(concepts, version.TenantId, design, version.StudyId.Value.ToString(), versionTag, cancellationToken).ConfigureAwait(false) is { } compiled)
             {
                 var snapshot = new FormVersionSnapshot(
                     FormVersionSnapshotId.New(context.RecordedAt),
@@ -471,12 +472,11 @@ internal sealed class ApproveProtocolVersionHandler(
 
                 context.Work.Add(snapshot);
                 var elements = ProtocolElementLineage.Elements(version.StudyId, chain);
-                var snapshotTarget = NodeRef.For(snapshot.Id);
                 foreach (var spec in design.CollectionSpecs)
                 {
                     if (elements.TryGetValue(spec.Id, out var specElement))
                     {
-                        context.Work.LinkInput(specElement, LineageEdgeKind.DerivedFrom, target: snapshotTarget);
+                        context.Work.LinkInput(specElement, LineageEdgeKind.DerivedFrom, target: NodeRef.For(snapshot.Id));
                     }
                 }
 

@@ -20,6 +20,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel.Time;
 using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
@@ -65,6 +66,8 @@ public sealed class EtmfTaxonomyCompletenessSignOffAndOutboxTests : IDisposable
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
 
+    // Runs with the real clock plus an offset, so signed headers stay fresh while a test skips a retry delay.
+    private readonly OffsetClock _clock = new();
     private readonly ToggleableAtlasHandler _atlasHandler;
     private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _platformFactory;
     private readonly WebApplicationFactory<Cadence.Apps.Etmf.Program> _etmfFactory;
@@ -98,6 +101,8 @@ public sealed class EtmfTaxonomyCompletenessSignOffAndOutboxTests : IDisposable
                 }).ConfigurePrimaryHttpMessageHandler(() => _atlasHandler);
 
                 services.AddSingleton<EtmfCompletenessOutboxDispatcher>();
+                services.RemoveAll<IClock>();
+                services.AddSingleton<IClock>(_clock);
                 services.AddLogging(logging =>
                 {
                     logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
@@ -418,6 +423,7 @@ public sealed class EtmfTaxonomyCompletenessSignOffAndOutboxTests : IDisposable
 
         // Restore Atlas (200 OK) and run the outbox dispatcher once -> SiteComplianceCache converges!
         _atlasHandler.ForcedStatusCode = null;
+        _clock.Offset = TimeSpan.FromSeconds(5);
         using (IServiceScope scope = _etmfFactory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<EtmfDbContext>();
@@ -470,6 +476,13 @@ public sealed class EtmfTaxonomyCompletenessSignOffAndOutboxTests : IDisposable
             deadLettered.Should().NotBeNull();
             deadLettered!.DispatchedAt.Should().BeNull();
         }
+    }
+
+    private sealed class OffsetClock : IClock
+    {
+        public TimeSpan Offset { get; set; }
+
+        public DateTimeOffset UtcNow => SystemClock.Instance.UtcNow + Offset;
     }
 
     private sealed class ToggleableAtlasHandler(HttpMessageHandler inner) : DelegatingHandler(inner)

@@ -127,7 +127,7 @@ public sealed class BlueprintModuleIntegrationTests
         report.Should().NotBeNull();
         report!.AffectedVisits.Should().Contain("VISIT-WEEK4");
         report.RegressedRuleIds.Should().Equal("EC-101");
-        report.PreservesPriorEvidence.Should().BeTrue();
+        report.PreservesPriorEvidence.Should().BeFalse("no Kernel comparison ran and rule EC-101 regressed");
     }
 
     private static Task<SingleProductTestHost> StartInMemoryHostAsync(CancellationToken ct) =>
@@ -136,6 +136,7 @@ public sealed class BlueprintModuleIntegrationTests
             {
                 builder.ConfigureServices(services =>
                 {
+                    services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, BlueprintPostgresFixture.WritableStudies>());
                     services.RemoveAll<IDbContextOptionsConfiguration<BlueprintDbContext>>();
                     services.RemoveAll<DbContextOptions<BlueprintDbContext>>();
                     services.RemoveAll<BlueprintDbContext>();

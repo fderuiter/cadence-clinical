@@ -1,8 +1,9 @@
 // 15-minute wall-clock idle lock lifecycle for the participant portal (BEAC-NFR-702).
 import { isAuthenticatedSession } from "../api/client.js";
-import { expirePortalSession } from "../features/auth.js";
+import { lockIdleSession } from "../features/auth.js";
 import { checkPINWrapper } from "../features/pin.js";
 import { flushActiveQuestionnaireDraft } from "../features/questionnaire.js";
+import { closeSignatureModal } from "../features/signature.js";
 import {
   PORTAL_IDLE_LOCK_MS,
   startPortalIdleLock,
@@ -21,11 +22,17 @@ export function stopPortalIdleLock() {
 }
 
 export async function handlePortalIdleLock() {
+  let draftSaved = false;
   try {
-    await flushActiveQuestionnaireDraft({ clearActive: false });
+    draftSaved = await flushActiveQuestionnaireDraft({ clearActive: false });
   } catch (err) {
     console.warn("Could not flush active draft before idle lock:", err);
   }
+  const hasOpenAnswers = Object.values(
+    state.activeQuestionnaire?.answers || {}
+  ).some((value) => value !== "" && value !== null && value !== undefined);
+  // A half-typed PIN or password must not wait behind the lock.
+  closeSignatureModal();
   clearInMemoryKey();
   const config = await getWrappedMasterKeyConfig().catch(() => ({
     wrappedKey: null,
@@ -33,10 +40,7 @@ export async function handlePortalIdleLock() {
   if (config?.wrappedKey) {
     await checkPINWrapper();
   } else {
-    expirePortalSession({
-      message:
-        "Your session was locked after 15 minutes of inactivity. Sign in again to continue — your local survey drafts remain saved on this device.",
-    });
+    lockIdleSession({ lostUnsavedAnswers: hasOpenAnswers && !draftSaved });
   }
 }
 
@@ -49,7 +53,7 @@ export function initPortalIdleLock() {
         !isDemoModeActive() &&
         (isAuthenticatedSession() || state.session.userId) &&
         !state.pinUnlock.isOpen &&
-        !state.pinSetup.isOpen
+        !state.idleLock.isOpen
       ),
     onIdleLock: handlePortalIdleLock,
   });

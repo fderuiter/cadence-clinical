@@ -3,10 +3,15 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ctmsApi } from "../../src/api/ctmsApi";
 import { ctmsFinancialsApi } from "../../src/api/ctmsFinancialsApi";
-import * as signatureVerification from "../../src/api/signatureVerification";
 import { useAuthStore } from "../../src/stores/auth";
 import CtmsView from "../../src/views/CtmsView.vue";
 import { signInAs } from "../helpers/signIn.js";
+import {
+  SIGNER_CODE,
+  SIGNER_PASSWORD,
+  mockStepUpRequiringCode,
+  submitSignatureModal,
+} from "../helpers/signatureModal";
 
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -18,6 +23,7 @@ vi.mock("vue-router", () => ({
 
 describe("CtmsMonitoringSection in live CTMS workspace: structured findings, compiled letters, and CRA/Monitor split", () => {
   let pinia: ReturnType<typeof createPinia>;
+  let stepUp: ReturnType<typeof mockStepUpRequiringCode>;
 
   const scheduledVisit = {
     id: "visit-sched-2",
@@ -88,11 +94,7 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
       pdfAccessUrl: "/api/v1/ctms/letters/LTR-ABCD1234/pdf",
       pdfBase64: "JVBERi0xLjc=",
     });
-    vi.spyOn(signatureVerification, "requestStepUpSignature").mockResolvedValue(
-      {
-        sig_token: "sig-token-letter-1",
-      }
-    );
+    stepUp = mockStepUpRequiringCode("sig-token-letter-1");
   });
 
   afterEach(() => {
@@ -156,20 +158,31 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
       .find('[data-testid="btn-compile-letter-visit-comp-1"]')
       .trigger("click");
     expect(wrapper.find("#modal-compile-letter").exists()).toBe(true);
-    await wrapper.find("#compile-sig-password").setValue("Password123!");
     await wrapper
       .find("#compile-letter-reason")
       .setValue("Issue signed SIV follow-up report");
     await wrapper.find("#btn-confirm-compile-letter").trigger("click");
     await flushPromises();
 
-    expect(signatureVerification.requestStepUpSignature).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "/api/v1/ctms/letters/compile",
-        semanticAction: "ctms.letter.compile",
-      })
+    // Without the one-time code the signature is refused and no letter is issued
+    await submitSignatureModal(wrapper);
+    expect(stepUp).toHaveBeenLastCalledWith(
+      expect.objectContaining({ totp: null })
     );
-    expect(ctmsApi.compileVisitLetter).toHaveBeenCalledWith(
+    expect(ctmsApi.compileVisitLetter).not.toHaveBeenCalled();
+    expect(wrapper.find("#sig-error-msg").text()).toContain(
+      "Identity verification failed"
+    );
+
+    await submitSignatureModal(wrapper, SIGNER_CODE);
+    expect(stepUp).toHaveBeenLastCalledWith({
+      username: "cra_alice",
+      password: SIGNER_PASSWORD,
+      totp: SIGNER_CODE,
+      action: "/api/v1/ctms/letters/compile",
+      semanticAction: "ctms.letter.compile",
+    });
+    expect(ctmsApi.compileVisitLetter).toHaveBeenCalledExactlyOnceWith(
       "follow_up_letter",
       expect.objectContaining({
         studyId: "CAD-101",

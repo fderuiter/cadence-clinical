@@ -28,5 +28,6 @@ internal sealed class EvidenceAndNotificationsPersistenceSlice : IKernelPersiste
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelTransactionCommitParticipant, BiostatExportAuditParticipant>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelTransactionCommitParticipant, LockCertificateParticipant>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelMultiAggregateRule, FormSaveMultiAggregateRule>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelMultiAggregateRule, ModuleQueryAssertionMultiAggregateRule>());
     }
 }

@@ -7,6 +7,7 @@ import {
   ensureLiveParticipantScope,
   resolveConsentStudyKey,
 } from "./consent-edge.js";
+import { resolveActiveConsentRevision } from "./consent-revision.js";
 import {
   clearDraftPresence,
   queueOfflineEproSubmission,
@@ -111,14 +112,13 @@ function buildDirectEproPayload(
   username,
   active,
   rawAnswers,
-  idempotencyKey,
-  deviceTimestampUtc
+  { consentRevision, idempotencyKey, deviceTimestampUtc }
 ) {
   return {
     participantKey: state.session.userId || username,
     diaryId: active.instrument.id,
     idempotencyKey,
-    consentRevision: state.consentContent?.consent_revision || "v1.0",
+    consentRevision,
     deviceTimestampUtc,
     answersJson: JSON.stringify(rawAnswers ?? {}),
     offlineSyncMarkersJson: JSON.stringify({
@@ -126,6 +126,20 @@ function buildDirectEproPayload(
       submission_mode: "DIRECT_ONLINE",
     }),
   };
+}
+
+// Signing the same answers again after an unknown outcome repeats the first
+// attempt instead of starting a second one, so the server stores them once.
+function resolveSubmissionAttempt(active, rawAnswers) {
+  const answersJson = JSON.stringify(rawAnswers ?? {});
+  if (active.unconfirmedAttempt?.answersJson !== answersJson) {
+    active.unconfirmedAttempt = {
+      answersJson,
+      idempotencyKey: `epro-${active.assignment.id}-${Date.now()}`,
+      deviceTimestampUtc: demoNowIso(),
+    };
+  }
+  return active.unconfirmedAttempt;
 }
 
 export async function submitOnlineEproDirectly({
@@ -138,6 +152,17 @@ export async function submitOnlineEproDirectly({
 }) {
   const { dispatchApi, requestStepUpSignature, endpoint } = deps;
   const studyKey = await resolveEproStudyKey(dispatchApi);
+  const consentRevision = await resolveActiveConsentRevision(
+    studyKey,
+    dispatchApi
+  );
+  if (!consentRevision) {
+    const err = new Error(
+      "We could not confirm your signed study consent, so nothing was sent. Your answers are still here. Please try again, or contact your study coordinator."
+    );
+    err.status = 409;
+    throw err;
+  }
   const eproActionPath = `/api/v1/participant/studies/${encodeURIComponent(studyKey)}/epro/submissions`;
   const tokenResponse = await requestStepUpSignature(
     {
@@ -150,15 +175,15 @@ export async function submitOnlineEproDirectly({
   );
 
   const tokenHolder = { value: tokenResponse.sig_token };
-  const deviceTimestampUtc = demoNowIso();
-  const idempotencyKey = `epro-${active.assignment.id}-${Date.now()}`;
-  const requestBody = buildDirectEproPayload(
-    username,
+  const { idempotencyKey, deviceTimestampUtc } = resolveSubmissionAttempt(
     active,
-    rawAnswers,
-    idempotencyKey,
-    deviceTimestampUtc
+    rawAnswers
   );
+  const requestBody = buildDirectEproPayload(username, active, rawAnswers, {
+    consentRevision,
+    idempotencyKey,
+    deviceTimestampUtc,
+  });
 
   try {
     const response = await dispatchApi(eproActionPath.replace(/^\/+/, ""), {
@@ -191,6 +216,8 @@ export async function submitOnlineEproDirectly({
         idempotencyKey,
       };
     }
+    // The server refused this attempt, so it is over.
+    delete active.unconfirmedAttempt;
     throw err;
   } finally {
     tokenHolder.value = null;

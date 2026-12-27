@@ -397,7 +397,8 @@
             "required": true,
             "valueKind": "Quantity",
             "sdvRequired": true,
-            "medicalReviewRequired": false
+            "medicalReviewRequired": false,
+            "format": "WholeNumber"
           },
           {
             "id": "Activity_4.BiomedicalConcept_7",
@@ -408,7 +409,8 @@
             "required": true,
             "valueKind": "Quantity",
             "sdvRequired": true,
-            "medicalReviewRequired": false
+            "medicalReviewRequired": false,
+            "format": "WholeNumber"
           }
         ]
       }

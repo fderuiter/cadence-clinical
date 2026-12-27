@@ -43,7 +43,8 @@ public sealed class BlueprintPromotionService(
     IGxPMerkleAuditService<BlueprintDbContext> auditService,
     IKernelCommandSender? kernelCommands = null,
     IProtocolVersionReader? protocolVersions = null,
-    IConceptRegistry? conceptRegistry = null) : IBlueprintPromotionService
+    IConceptRegistry? conceptRegistry = null,
+    IGxPClinicalWriteLock? writeLock = null) : IBlueprintPromotionService
 {
     /// <summary>Kernel status reported on a replayed receipt when the current Kernel status cannot be read.</summary>
     public const string UnknownKernelStatus = "Unknown";
@@ -54,6 +55,7 @@ public sealed class BlueprintPromotionService(
     private readonly IKernelCommandSender? _kernelCommands = kernelCommands;
     private readonly IProtocolVersionReader? _protocolVersions = protocolVersions;
     private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     /// <inheritdoc />
     public async Task<BlueprintPromotionResult> PromoteBuildAsync(
@@ -126,6 +128,15 @@ public sealed class BlueprintPromotionService(
                 "BLUEPRINT.KERNEL_UNAVAILABLE",
                 StatusCodes.Status503ServiceUnavailable,
                 "Core Kernel command pipeline (IKernelCommandSender) is not available in this host.");
+        }
+
+        if (_writeLock is not null
+            && !await _writeLock.IsWritableAsync(build.StudyKey.ToString(), null, null, cancellationToken).ConfigureAwait(false))
+        {
+            throw new BlueprintPromotionException(
+                BlueprintStudyWriteLock.ErrorCode,
+                StatusCodes.Status423Locked,
+                BlueprintStudyWriteLock.Message);
         }
 
         IReadOnlyList<StagedProtocolConcept> stagedConcepts = DeserializeStagedConcepts(artifact.StagedConceptsJson);

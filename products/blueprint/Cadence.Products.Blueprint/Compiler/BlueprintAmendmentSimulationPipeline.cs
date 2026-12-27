@@ -9,9 +9,8 @@ using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Protocol;
-using Cadence.Kernel.Protocol.Design;
+using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
-using Cadence.Kernel.Validation;
 using Cadence.Products.Blueprint.Contracts;
 
 using Microsoft.AspNetCore.Http;
@@ -23,20 +22,29 @@ internal sealed record BlueprintAmendmentEvaluation(
     string[] AffectedForms,
     string[] AffectedEditChecks,
     string[] RegressedRuleIds,
-    bool PreservesPriorEvidence,
+    IReadOnlyList<string> EvidenceRiskReasons,
     Guid? SimulationReportArtifactId,
     Guid? SimulationReportArtifactVersionId,
     string? SimulationResultHash,
     int? MaskedDependentsCount,
     int? StructuralDiffCount,
     int? AffectedParticipantCount,
-    int? ReconsentParticipantCount);
+    int? ReconsentParticipantCount)
+{
+    /// <summary>True only when the comparison was complete and found nothing that threatens collected evidence.</summary>
+    public bool PreservesPriorEvidence => EvidenceRiskReasons.Count == 0;
+}
 
 /// <summary>
 /// Evaluates protocol amendment blast radius using Kernel's <see cref="ISimulationEngine"/>,
 /// <see cref="IAmendmentImpact"/>, and <see cref="SaveSimulationReport"/> command pipeline,
 /// computing <c>PreservesPriorEvidence</c> from real structural, schedule, and validation findings.
 /// </summary>
+/// <remarks>
+/// Prior evidence is reported as preserved only when no <see cref="BlueprintEvidenceRisk"/> reason applies. A comparison
+/// that was not made, or was made against other versions than the ones named, is itself a reason: a missing answer is
+/// never read as a safe one (BLUE-FEAT-719, K-PROT-2).
+/// </remarks>
 internal static class BlueprintAmendmentSimulationPipeline
 {
     public static async Task<BlueprintAmendmentEvaluation> EvaluateAsync(
@@ -44,8 +52,11 @@ internal static class BlueprintAmendmentSimulationPipeline
         AmendmentImpactRequest request,
         string baselineVersion,
         string targetVersion,
+        BlueprintAmendmentScope scope,
+        DateTimeOffset evaluatedAt,
         ISimulationEngine? simulationEngine,
         IAmendmentImpact? amendmentImpact,
+        IProtocolVersionReader? protocolVersions,
         IKernelCommandSender? kernelCommands,
         CancellationToken cancellationToken)
     {
@@ -54,11 +65,16 @@ internal static class BlueprintAmendmentSimulationPipeline
         HashSet<string> affectedChecks = ComputeSymmetricDifference(request.BaselineEditChecks, request.TargetEditChecks);
         var regressedRules = new HashSet<string>(StringComparer.Ordinal);
 
-        bool removesBaselineVisits = HasRemovedItems(request.BaselineVisits, request.TargetVisits);
-        bool removesBaselineForms = HasRemovedItems(request.BaselineForms, request.TargetForms);
-        bool destructiveKernelChange = false;
-        bool hasOpeningErrorFindings = false;
-        bool hasMaskedOrHiddenEvidence = false;
+        var risks = new SortedSet<string>(StringComparer.Ordinal);
+        if (HasRemovedItems(request.BaselineVisits, request.TargetVisits))
+        {
+            risks.Add(BlueprintEvidenceRisk.VisitRemoved);
+        }
+
+        if (HasRemovedItems(request.BaselineForms, request.TargetForms))
+        {
+            risks.Add(BlueprintEvidenceRisk.FormRemoved);
+        }
 
         if (request.RegressionCases is not null)
         {
@@ -74,6 +90,7 @@ internal static class BlueprintAmendmentSimulationPipeline
                     string ruleId = testCase.RuleId.Trim();
                     regressedRules.Add(ruleId);
                     affectedChecks.Add(ruleId);
+                    risks.Add(BlueprintEvidenceRisk.EditCheckRegressed);
                     if (!string.IsNullOrWhiteSpace(testCase.TargetFormCode))
                     {
                         affectedForms.Add(testCase.TargetFormCode.Trim());
@@ -90,7 +107,11 @@ internal static class BlueprintAmendmentSimulationPipeline
         int? affectedParticipantCount = null;
         int? reconsentParticipantCount = null;
 
-        if (request.KernelProtocolVersionId is { } kernelVersionGuid && kernelVersionGuid != Guid.Empty)
+        if (scope.KernelProtocolVersionId is not { } kernelVersionGuid)
+        {
+            risks.Add(BlueprintEvidenceRisk.NotAssessed);
+        }
+        else
         {
             if (simulationEngine is null)
             {
@@ -116,6 +137,24 @@ internal static class BlueprintAmendmentSimulationPipeline
                 throw new BlueprintSimulationException(error.Code, error.HttpStatus, error.Message);
             }
 
+            // The engine reads any version in the tenant. A version of another study is answered like an unknown one, so
+            // the caller learns nothing about a study it was not authorized for.
+            if (simulation.Scope != NodeRef.For(kernelStudy))
+            {
+                throw new BlueprintSimulationException(
+                    SimulationErrors.VersionUnknown.Code,
+                    SimulationErrors.VersionUnknown.HttpStatus,
+                    SimulationErrors.VersionUnknown.Message);
+            }
+
+            Guid? comparedBaseline = scope.VerifyComparison(simulation, baselineVersion, targetVersion, risks);
+            BlueprintDesignElementIndex elements = await BlueprintDesignElementIndex.LoadAsync(
+                protocolVersions,
+                kernelTenant,
+                amendedVersionId,
+                comparedBaseline is { } baselineId ? ProtocolVersionId.FromGuid(baselineId) : null,
+                cancellationToken).ConfigureAwait(false);
+
             simulationResultHash = simulation.ResultHash;
             structuralDiffCount = simulation.StructuralDiff.Count;
             maskedDependentsCount = CountMaskedDependents(simulation.Dependents);
@@ -124,19 +163,19 @@ internal static class BlueprintAmendmentSimulationPipeline
 
             if (simulation.Masked.Count > 0 || simulation.OperationalImpact is { Hidden.MoreExist: true })
             {
-                hasMaskedOrHiddenEvidence = true;
+                risks.Add(BlueprintEvidenceRisk.EvidenceMasked);
             }
 
-            ApplySimulationFindings(
-                simulation,
-                affectedVisits,
-                affectedForms,
-                affectedChecks,
-                regressedRules,
-                ref destructiveKernelChange,
-                ref hasOpeningErrorFindings);
+            if (request.ValidAt < evaluatedAt || request.KnownAt < evaluatedAt)
+            {
+                risks.Add(BlueprintEvidenceRisk.HistoricalView);
+            }
 
-            if (amendmentImpact is not null)
+            BlueprintEvidenceRisk.AddFrom(simulation, risks);
+            ApplySimulationFindings(simulation, elements, affectedVisits, affectedForms, affectedChecks, regressedRules);
+
+            // A first version amends nothing, and Kernel has no impact to compute for it.
+            if (amendmentImpact is not null && comparedBaseline is not null)
             {
                 AmendmentImpact? lineageImpact = await amendmentImpact.ComputeAsync(
                     kernelTenant,
@@ -152,16 +191,22 @@ internal static class BlueprintAmendmentSimulationPipeline
                     maskedDependentsCount = Math.Max(maskedDependentsCount ?? 0, impactMasked);
                     if (lineageImpact.Hidden is { MoreExist: true })
                     {
-                        hasMaskedOrHiddenEvidence = true;
+                        risks.Add(BlueprintEvidenceRisk.EvidenceMasked);
                     }
 
-                    ApplyAmendmentImpactFindings(lineageImpact, affectedVisits, affectedForms, ref destructiveKernelChange);
+                    BlueprintEvidenceRisk.AddFrom(lineageImpact, risks);
+                    ApplyAmendmentImpactFindings(lineageImpact, elements, affectedVisits, affectedForms);
                 }
+            }
+
+            if (maskedDependentsCount > 0)
+            {
+                risks.Add(BlueprintEvidenceRisk.EvidenceMasked);
             }
 
             if (request.SaveSimulationReport)
             {
-                if (hasMaskedOrHiddenEvidence)
+                if (risks.Contains(BlueprintEvidenceRisk.EvidenceMasked))
                 {
                     throw new BlueprintSimulationException(
                         "K.Evidence.SimulationReportInvalid",
@@ -204,18 +249,12 @@ internal static class BlueprintAmendmentSimulationPipeline
             }
         }
 
-        bool preservesPriorEvidence = !removesBaselineVisits
-            && !removesBaselineForms
-            && !destructiveKernelChange
-            && !hasOpeningErrorFindings
-            && !hasMaskedOrHiddenEvidence;
-
         return new BlueprintAmendmentEvaluation(
             AffectedVisits: [.. affectedVisits.OrderBy(static v => v, StringComparer.Ordinal)],
             AffectedForms: [.. affectedForms.OrderBy(static f => f, StringComparer.Ordinal)],
             AffectedEditChecks: [.. affectedChecks.OrderBy(static r => r, StringComparer.Ordinal)],
             RegressedRuleIds: [.. regressedRules.OrderBy(static r => r, StringComparer.Ordinal)],
-            PreservesPriorEvidence: preservesPriorEvidence,
+            EvidenceRiskReasons: [.. risks],
             SimulationReportArtifactId: reportArtifactId,
             SimulationReportArtifactVersionId: reportArtifactVersionId,
             SimulationResultHash: simulationResultHash,
@@ -227,102 +266,89 @@ internal static class BlueprintAmendmentSimulationPipeline
 
     private static void ApplySimulationFindings(
         SimulationResult simulation,
+        BlueprintDesignElementIndex elements,
         HashSet<string> affectedVisits,
         HashSet<string> affectedForms,
         HashSet<string> affectedChecks,
-        HashSet<string> regressedRules,
-        ref bool destructiveKernelChange,
-        ref bool hasOpeningErrorFindings)
+        HashSet<string> regressedRules)
     {
         foreach (ScheduleChange scheduleChange in simulation.ScheduleChanges)
         {
             affectedVisits.Add(scheduleChange.ActivityId);
-            if (scheduleChange.Change == ElementChangeKind.Removed)
-            {
-                destructiveKernelChange = true;
-            }
         }
 
         foreach (ElementChange elementChange in simulation.StructuralDiff)
         {
-            if (elementChange.Change == ElementChangeKind.Removed)
-            {
-                destructiveKernelChange = true;
-            }
+            AddAffectedElement(elementChange.ElementId, elementChange.InstanceType, elements, affectedVisits, affectedForms);
+        }
 
-            if (string.Equals(elementChange.InstanceType, "CollectionSpec", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(elementChange.InstanceType, "CollectionItem", StringComparison.OrdinalIgnoreCase))
+        if (simulation.ValidationDelta is null)
+        {
+            return;
+        }
+
+        foreach (SimulatedValidationFinding opening in simulation.ValidationDelta.Opening)
+        {
+            affectedChecks.Add(opening.RuleId);
+            regressedRules.Add(opening.RuleId);
+            if (!string.IsNullOrWhiteSpace(opening.Dataset))
             {
-                affectedForms.Add(elementChange.ElementId);
-            }
-            else if (string.Equals(elementChange.InstanceType, "PlannedActivity", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(elementChange.InstanceType, "Epoch", StringComparison.OrdinalIgnoreCase))
-            {
-                affectedVisits.Add(elementChange.ElementId);
+                affectedForms.Add(opening.Dataset);
             }
         }
 
-        if (simulation.MatrixGaps is not null)
+        foreach (SimulatedValidationFinding resolving in simulation.ValidationDelta.Resolving)
         {
-            foreach (MatrixGapFinding gap in simulation.MatrixGaps)
-            {
-                if (gap.Severity == MatrixGapSeverity.Error)
-                {
-                    destructiveKernelChange = true;
-                }
-            }
-        }
-
-        if (simulation.ValidationDelta is not null)
-        {
-            foreach (SimulatedValidationFinding opening in simulation.ValidationDelta.Opening)
-            {
-                affectedChecks.Add(opening.RuleId);
-                regressedRules.Add(opening.RuleId);
-                if (!string.IsNullOrWhiteSpace(opening.Dataset))
-                {
-                    affectedForms.Add(opening.Dataset);
-                }
-
-                if (opening.Severity == ValidationSeverity.Error)
-                {
-                    hasOpeningErrorFindings = true;
-                }
-            }
-
-            foreach (SimulatedValidationFinding resolving in simulation.ValidationDelta.Resolving)
-            {
-                affectedChecks.Add(resolving.RuleId);
-            }
+            affectedChecks.Add(resolving.RuleId);
         }
     }
 
     private static void ApplyAmendmentImpactFindings(
         AmendmentImpact impact,
+        BlueprintDesignElementIndex elements,
         HashSet<string> affectedVisits,
-        HashSet<string> affectedForms,
-        ref bool destructiveKernelChange)
+        HashSet<string> affectedForms)
     {
-        if (impact.Schedule is not null)
+        foreach (string elementId in impact.Schedule?.ImpactedElements ?? [])
         {
-            foreach (string elementId in impact.Schedule.ImpactedElements)
+            if (!AddAffectedElement(elementId, null, elements, affectedVisits, affectedForms))
             {
+                // A schedule directive names an element the designs do not type; keep it visible with the visits.
                 affectedVisits.Add(elementId);
             }
         }
 
         foreach (ElementChange change in impact.ChangedElements)
         {
-            if (change.Change == ElementChangeKind.Removed)
-            {
-                destructiveKernelChange = true;
-            }
-
-            if (string.Equals(change.InstanceType, "CollectionSpec", StringComparison.OrdinalIgnoreCase))
-            {
-                affectedForms.Add(change.ElementId);
-            }
+            AddAffectedElement(change.ElementId, change.InstanceType, elements, affectedVisits, affectedForms);
         }
+    }
+
+    /// <summary>Lists one changed element with the visits or the forms, and says whether it was either.</summary>
+    private static bool AddAffectedElement(
+        string elementId,
+        string? instanceType,
+        BlueprintDesignElementIndex elements,
+        HashSet<string> affectedVisits,
+        HashSet<string> affectedForms)
+    {
+        if (elements.IsForm(elementId)
+            || string.Equals(instanceType, "CollectionSpec", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(instanceType, "CollectionItem", StringComparison.OrdinalIgnoreCase))
+        {
+            affectedForms.Add(elementId);
+            return true;
+        }
+
+        if (elements.IsVisit(elementId)
+            || string.Equals(instanceType, "PlannedActivity", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(instanceType, "Epoch", StringComparison.OrdinalIgnoreCase))
+        {
+            affectedVisits.Add(elementId);
+            return true;
+        }
+
+        return false;
     }
 
     private static int CountMaskedDependents(DependentsReport? report)

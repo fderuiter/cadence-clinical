@@ -2,11 +2,16 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
-import * as signatureVerification from "../../src/api/signatureVerification";
 import { trainingApi } from "../../src/api/training";
 import ProtocolTrainingConsole from "../../src/components/clinical/ProtocolTrainingConsole.vue";
 import { useAuthStore } from "../../src/stores/auth";
 import { signInAs } from "../helpers/signIn.js";
+import {
+  SIGNER_CODE,
+  SIGNER_PASSWORD,
+  mockStepUpRequiringCode,
+  submitSignatureModal,
+} from "../helpers/signatureModal";
 
 describe("ProtocolTrainingConsole.vue - Kernel Site-Grant Batch Assignment & Part 11 Qualification Filing", () => {
   const mockCurriculum = {
@@ -295,11 +300,7 @@ describe("ProtocolTrainingConsole.vue - Kernel Site-Grant Batch Assignment & Par
       ...pendingAssignment,
       curriculum: mockCurriculum,
     } as never);
-    vi.spyOn(signatureVerification, "requestStepUpSignature").mockResolvedValue(
-      {
-        sig_token: "step-up-trn-token",
-      }
-    );
+    const stepUp = mockStepUpRequiringCode("step-up-trn-token");
     vi.spyOn(trainingApi, "completeAssignment").mockResolvedValue({
       assignment: {
         ...pendingAssignment,
@@ -346,23 +347,29 @@ describe("ProtocolTrainingConsole.vue - Kernel Site-Grant Batch Assignment & Par
     await quizRadio.setValue(true);
     await flushPromises();
 
-    // Enter step-up credential and submit Part 11 attestation
-    await wrapper
-      .find("#training-attestation-credential")
-      .setValue("SecurePassword123!"); // pragma: allowlist secret
+    // Open the signing dialog; without the one-time code nothing is filed
     expect(
       wrapper.find("#btn-complete-training-assignment").attributes("disabled")
     ).toBeUndefined();
     await wrapper.find("#training-attestation-form").trigger("submit");
     await flushPromises();
-
-    expect(signatureVerification.requestStepUpSignature).toHaveBeenCalledWith(
-      expect.objectContaining({
-        password: "SecurePassword123!", // pragma: allowlist secret
-        action: "/api/v1/training/assignments/asn-pending-01/complete",
-        semanticAction: "training.assignment.complete",
-      })
+    await submitSignatureModal(wrapper);
+    expect(stepUp).toHaveBeenLastCalledWith(
+      expect.objectContaining({ totp: null })
     );
+    expect(trainingApi.completeAssignment).not.toHaveBeenCalled();
+    expect(wrapper.find("#sig-error-msg").text()).toContain(
+      "Identity verification failed"
+    );
+
+    await submitSignatureModal(wrapper, SIGNER_CODE);
+    expect(stepUp).toHaveBeenLastCalledWith({
+      username: "crc_jenkins",
+      password: SIGNER_PASSWORD,
+      totp: SIGNER_CODE,
+      action: "/api/v1/training/assignments/asn-pending-01/complete",
+      semanticAction: "training.assignment.complete",
+    });
     expect(trainingApi.completeAssignment).toHaveBeenCalledWith(
       "asn-pending-01",
       expect.objectContaining({

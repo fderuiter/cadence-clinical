@@ -1,19 +1,16 @@
 // Local security PIN that wraps the offline database master key in memory (ADR-2360),
 // with 5-attempt consecutive lockout cap and identity-verified OIDC reset.
-import { decryptAESGCM, deriveKeyFromPIN, encryptAESGCM } from "ui/signing";
+import { deriveKeyFromPIN, encryptAESGCM } from "ui/signing";
 import { useSignOutGuard } from "ui/composables";
 import { nextTick } from "vue";
 
 import { isAuthenticatedSession } from "../api/client.js";
 import { state } from "../stores/state.js";
 import {
-  clearPinLockoutState,
-  createNonExtractableCryptoKey,
   flagLockedEntriesForPinReset,
   getInMemorySessionKey,
   getWrappedMasterKeyConfig,
   saveWrappedMasterKeyConfig,
-  setInMemorySessionKey,
 } from "../sync-queue.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 import { logAuditRecord } from "./audit.js";
@@ -25,19 +22,36 @@ import {
 } from "./auth.js";
 import { hasMockStorageToken } from "./auth-storage.js";
 import {
+  activateMasterKeyInMemory,
+  clearFailedPinAttempts,
   consumePendingOidcResetFlag,
   hydrateEncryptedOfflineVault,
   hydratePersistedLockout,
-  persistPinLockoutAttempt,
+  markPendingOidcReset,
   PIN_LOCKOUT_MESSAGE,
+  recordFailedPinAttempt,
+  resetPinUnlockState,
+  unwrapMasterKeyWithPin,
 } from "./pin-vault.js";
 import { maskParticipantIdentifier } from "./site-support.js";
 import { syncOfflineQueue } from "./sync.js";
 import { checkOnline, refreshSyncViews } from "./sync-status.js";
 
 export const MIN_PIN_LENGTH = 6;
-export const MAX_PIN_UNLOCK_ATTEMPTS = 5;
+export { MAX_PIN_UNLOCK_ATTEMPTS } from "./pin-vault.js";
 export const PENDING_OIDC_PIN_RESET_KEY = "oidc_pending_pin_reset";
+
+function tabStorage() {
+  return typeof sessionStorage !== "undefined" ? sessionStorage : null;
+}
+
+function consumePendingReset() {
+  return consumePendingOidcResetFlag(
+    PENDING_OIDC_PIN_RESET_KEY,
+    tabStorage(),
+    state.session.userId
+  );
+}
 
 let pendingResetMasterKey = null;
 
@@ -46,19 +60,6 @@ export function clearPendingResetMasterKey() {
     pendingResetMasterKey.fill(0);
   }
   pendingResetMasterKey = null;
-}
-
-async function activateMasterKeyInMemory(rawMasterKey) {
-  let cryptoKey = null;
-  try {
-    cryptoKey = await createNonExtractableCryptoKey(rawMasterKey);
-  } finally {
-    if (rawMasterKey instanceof Uint8Array && cryptoKey !== rawMasterKey) {
-      rawMasterKey.fill(0);
-    }
-  }
-  setInMemorySessionKey(cryptoKey);
-  return cryptoKey;
 }
 
 export function hasVerifiedParticipantIdentity() {
@@ -70,30 +71,18 @@ export function hasVerifiedParticipantIdentity() {
   });
 }
 
-function ensurePinUnlockState() {
-  const unlock = state.pinUnlock;
-  if (typeof unlock.failedAttempts !== "number") unlock.failedAttempts = 0;
-  if (typeof unlock.maxAttempts !== "number")
-    unlock.maxAttempts = MAX_PIN_UNLOCK_ATTEMPTS;
-  if (typeof unlock.isLockedOut !== "boolean") unlock.isLockedOut = false;
-  if (typeof unlock.requiresReauth !== "boolean") unlock.requiresReauth = false;
-}
-
 export async function checkPINWrapper() {
-  ensurePinUnlockState();
-
+  const isVaultOpen = Boolean(getInMemorySessionKey());
   if (
     hasVerifiedParticipantIdentity() &&
-    consumePendingOidcResetFlag(
-      PENDING_OIDC_PIN_RESET_KEY,
-      typeof sessionStorage !== "undefined" ? sessionStorage : null
-    )
+    consumePendingReset() &&
+    !isVaultOpen
   ) {
     await confirmPINReset();
     return;
   }
 
-  if (getInMemorySessionKey()) {
+  if (isVaultOpen) {
     state.pinUnlock.isOpen = false;
     state.pinUnlock.confirmingReset = false;
     state.pinSetup.isOpen = false;
@@ -102,9 +91,7 @@ export async function checkPINWrapper() {
 
   const config = await getWrappedMasterKeyConfig();
   if (config.wrappedKey) {
-    await hydratePersistedLockout(
-      state.pinUnlock.maxAttempts || MAX_PIN_UNLOCK_ATTEMPTS
-    );
+    await hydratePersistedLockout();
     state.pinSetup.isOpen = false;
     state.pinUnlock.confirmingReset = false;
     state.pinUnlock.isOpen = true;
@@ -167,15 +154,11 @@ export async function handlePINSetupSubmit() {
       wrappedPayload.masterKey.fill(0);
     }
     await saveWrappedMasterKeyConfig(wrappedKeyStr, salt);
-    await clearPinLockoutState();
+    await clearFailedPinAttempts();
     pendingResetMasterKey = null;
     await activateMasterKeyInMemory(masterKey);
     state.pinSetup.isOpen = false;
     state.pinSetup.error = "";
-    ensurePinUnlockState();
-    state.pinUnlock.failedAttempts = 0;
-    state.pinUnlock.isLockedOut = false;
-    state.pinUnlock.requiresReauth = false;
     await hydrateEncryptedOfflineVault();
     await refreshSyncViews();
   } catch (err) {
@@ -190,22 +173,43 @@ export async function handlePINSetupSubmit() {
   }
 }
 
-export async function handlePINUnlockSubmit() {
-  ensurePinUnlockState();
+function showPinLockout() {
+  state.pinUnlock.isLockedOut = true;
+  state.pinUnlock.error = PIN_LOCKOUT_MESSAGE;
+  nextTick(() => {
+    const resetBtn = document.getElementById("btn-pin-unlock-reset");
+    if (resetBtn) resetBtn.focus();
+  });
+}
 
-  const maxAttempts = state.pinUnlock.maxAttempts || MAX_PIN_UNLOCK_ATTEMPTS;
-  if (
-    state.pinUnlock.isLockedOut ||
-    state.pinUnlock.failedAttempts >= maxAttempts
-  ) {
-    state.pinUnlock.isLockedOut = true;
+async function openVaultWithPin(pin, config) {
+  let masterKey;
+  try {
+    masterKey = await unwrapMasterKeyWithPin(pin, config);
+  } catch {
+    if (await recordFailedPinAttempt()) {
+      showPinLockout();
+    } else {
+      state.pinUnlock.error = "Incorrect security PIN. Access denied.";
+    }
+    return false;
+  }
+  await activateMasterKeyInMemory(masterKey);
+  await clearFailedPinAttempts();
+  // The participant remembered the PIN, so an earlier reset request is withdrawn.
+  consumePendingReset();
+  state.pinUnlock.isOpen = false;
+  state.pinUnlock.confirmingReset = false;
+  state.pinUnlock.error = "";
+  return true;
+}
+
+export async function handlePINUnlockSubmit() {
+  // Another tab, or an offline signature, may have used up attempts since.
+  await hydratePersistedLockout();
+  if (state.pinUnlock.isLockedOut) {
     state.pinUnlock.pin = "";
-    state.pinUnlock.error =
-      "Too many failed PIN attempts (5 of 5). PIN unlock is paused — please sign in to reset your PIN, sign out, or contact your study site.";
-    nextTick(() => {
-      const resetBtn = document.getElementById("btn-pin-unlock-reset");
-      if (resetBtn) resetBtn.focus();
-    });
+    showPinLockout();
     return;
   }
 
@@ -221,25 +225,9 @@ export async function handlePINUnlockSubmit() {
       state.pinUnlock.error = "No wrapped master key configured.";
       return;
     }
-    const kwk = await deriveKeyFromPIN(pin, config.salt);
-    let decrypted;
-    try {
-      decrypted = await decryptAESGCM(config.wrappedKey, kwk);
-    } finally {
-      kwk.fill(0);
+    if (!(await openVaultWithPin(pin, config))) {
+      return;
     }
-    const masterKey = new Uint8Array(decrypted.masterKey);
-    if (Array.isArray(decrypted.masterKey)) {
-      decrypted.masterKey.fill(0);
-    }
-    await activateMasterKeyInMemory(masterKey);
-    await clearPinLockoutState();
-    state.pinUnlock.failedAttempts = 0;
-    state.pinUnlock.isLockedOut = false;
-    state.pinUnlock.requiresReauth = false;
-    state.pinUnlock.isOpen = false;
-    state.pinUnlock.confirmingReset = false;
-    state.pinUnlock.error = "";
 
     await hydrateEncryptedOfflineVault();
     const unlockedSnapshot = await refreshSyncViews();
@@ -249,21 +237,12 @@ export async function handlePINUnlockSubmit() {
         initialSubmissions: unlockedSnapshot,
       });
     }
-  } catch {
-    state.pinUnlock.failedAttempts += 1;
-    const lockedOut = await persistPinLockoutAttempt(
-      state.pinUnlock.failedAttempts,
-      maxAttempts
-    );
-    if (lockedOut) {
-      state.pinUnlock.isLockedOut = true;
-      state.pinUnlock.error = PIN_LOCKOUT_MESSAGE;
-      nextTick(() => {
-        const resetBtn = document.getElementById("btn-pin-unlock-reset");
-        if (resetBtn) resetBtn.focus();
-      });
-    } else {
-      state.pinUnlock.error = "Incorrect security PIN. Access denied.";
+  } catch (err) {
+    // The PIN itself is judged in openVaultWithPin; anything else is not a wrong PIN.
+    console.warn("Could not finish unlocking the offline vault:", err);
+    if (!getInMemorySessionKey()) {
+      state.pinUnlock.error =
+        "We could not unlock your saved answers just now. Please try again.";
     }
   } finally {
     state.pinUnlock.pin = "";
@@ -273,7 +252,6 @@ export async function handlePINUnlockSubmit() {
 }
 
 export function requestPINReset() {
-  ensurePinUnlockState();
   state.pinUnlock.error = "";
   state.pinUnlock.confirmingReset = true;
   state.pinUnlock.requiresReauth = !hasVerifiedParticipantIdentity();
@@ -289,7 +267,7 @@ export function requestPINReset() {
 }
 
 export function cancelPINReset() {
-  ensurePinUnlockState();
+  consumePendingReset();
   state.pinUnlock.confirmingReset = false;
   state.pinUnlock.error = "";
   nextTick(() => {
@@ -302,26 +280,29 @@ export function cancelPINReset() {
 }
 
 export async function reauthenticateForPINReset() {
-  ensurePinUnlockState();
-  try {
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem(PENDING_OIDC_PIN_RESET_KEY, "true");
-    }
-  } catch {
-    // Ignore storage errors
-  }
+  const requestedBy = state.session.userId;
+  markPendingOidcReset(PENDING_OIDC_PIN_RESET_KEY, tabStorage(), requestedBy);
 
   await login();
 
-  if (hasVerifiedParticipantIdentity()) {
-    consumePendingOidcResetFlag();
-    await confirmPINReset();
+  if (!hasVerifiedParticipantIdentity()) {
+    // A sign-in that could not start must not leave a reset waiting.
+    if (state.authError) consumePendingReset();
+    return;
   }
+
+  consumePendingReset();
+  if (state.session.userId === requestedBy) {
+    await confirmPINReset();
+    return;
+  }
+
+  // Someone else signed in: their own saved answers were never up for reset.
+  resetPinUnlockState();
+  await checkPINWrapper();
 }
 
 export async function confirmPINReset() {
-  ensurePinUnlockState();
-
   if (!hasVerifiedParticipantIdentity()) {
     state.pinUnlock.requiresReauth = true;
     state.pinUnlock.error =
@@ -330,7 +311,7 @@ export async function confirmPINReset() {
     return;
   }
 
-  consumePendingOidcResetFlag();
+  consumePendingReset();
 
   const userId = state.session.userId;
   // Generate a fresh 256-bit local master key for the upcoming PIN setup
@@ -339,13 +320,7 @@ export async function confirmPINReset() {
 
   const { flaggedCount } = await flagLockedEntriesForPinReset(userId);
 
-  state.pinUnlock.pin = "";
-  state.pinUnlock.error = "";
-  state.pinUnlock.confirmingReset = false;
-  state.pinUnlock.failedAttempts = 0;
-  state.pinUnlock.isLockedOut = false;
-  state.pinUnlock.requiresReauth = false;
-  state.pinUnlock.isOpen = false;
+  resetPinUnlockState();
   state.draftPresence = {};
   for (const assign of state.assignments || []) {
     if (assign) assign.has_draft = false;

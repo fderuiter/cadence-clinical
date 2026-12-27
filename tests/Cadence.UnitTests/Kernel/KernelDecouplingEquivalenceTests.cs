@@ -133,7 +133,7 @@ public sealed class KernelDecouplingEquivalenceTests
         Assert.NotNull(classifierServiceType);
 
         Assert.Equal(6, services.Count(d => d.ServiceType == participantServiceType));
-        Assert.Equal(6, services.Count(d => d.ServiceType == ruleServiceType));
+        Assert.Equal(7, services.Count(d => d.ServiceType == ruleServiceType));
         Assert.Equal(1, services.Count(d => d.ServiceType == classifierServiceType));
     }
 
@@ -149,7 +149,7 @@ public sealed class KernelDecouplingEquivalenceTests
             .ThenBy(s => s.GetType().FullName, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(14, slices.Length);
+        Assert.Equal(15, slices.Length);
 
         var expectedDocuments = new[]
         {

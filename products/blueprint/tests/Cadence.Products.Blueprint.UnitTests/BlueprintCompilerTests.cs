@@ -226,7 +226,7 @@ public sealed class BlueprintCompilerTests
     [Fact]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-PROV-1")]
-    public async Task AnalyzeAmendmentImpact_IdentifiesBlastRadiusAndRegressions_WhilePreservingPriorEvidence()
+    public async Task AnalyzeAmendmentImpact_IdentifiesBlastRadiusAndRegressions_WithoutClaimingEvidenceIsPreserved()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         var (compiler, _, audit, db) = CreateSut();
@@ -259,7 +259,7 @@ public sealed class BlueprintCompilerTests
         report.AffectedForms.Should().Equal("AE", "LAB");
         report.AffectedEditChecks.Should().Equal("EC-002", "EC-003");
         report.RegressedRuleIds.Should().Equal("EC-002");
-        report.PreservesPriorEvidence.Should().BeTrue();
+        report.PreservesPriorEvidence.Should().BeFalse("no Kernel comparison ran and rule EC-002 regressed");
         report.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
         (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
     }
@@ -557,7 +557,11 @@ public sealed class BlueprintCompilerTests
 
     private sealed class ThrowingAccessibilityFormCompiler : IProtocolFormCompiler
     {
-        public CompiledProtocolForm? Compile(ProtocolDesign design, string studyIdentifier, string versionTag) =>
+        public CompiledProtocolForm? Compile(
+            ProtocolDesign design,
+            string studyIdentifier,
+            string versionTag,
+            IReadOnlyList<ProtocolFormCodelist>? codelists = null) =>
             throw new AccessibilityValidationException(new AccessibilityReport(
                 Status: AccessibilityStatus.Fail,
                 LayoutErrors: ["Missing accessible label on item.hr"]));

@@ -250,6 +250,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
       username: "subject_001",
     });
 
+    state.consentContent = { consent_revision: "v2.0" };
     // Suspend auto-sync and verify auto-sync does not run
     state.autoSyncSuspended = true;
     await nextTick();

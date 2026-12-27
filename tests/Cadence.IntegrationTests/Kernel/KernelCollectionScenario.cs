@@ -132,12 +132,18 @@ internal sealed class KernelCollectionScenario(KernelPostgresFixture fixture)
 
     /// <summary>
     /// Approves a version whose design collects systolic and diastolic pressure in mm[Hg] and a free-text comment, and makes
-    /// it effective study-wide on an ethics approval. Returns the version.
+    /// it effective study-wide on an ethics approval, from now or from <paramref name="effectiveFrom"/>. Returns the version.
     /// </summary>
-    public async Task<ProtocolVersionId> EffectiveVersionAsync(TenantId tenant, StudyId study, CancellationToken ct, bool requireDiastolic = true)
+    public async Task<ProtocolVersionId> EffectiveVersionAsync(
+        TenantId tenant,
+        StudyId study,
+        CancellationToken ct,
+        bool requireDiastolic = true,
+        ConceptRef? diastolicConcept = null,
+        DateTimeOffset? effectiveFrom = null)
     {
         var systolic = await DefineAsync(tenant, "Systolic blood pressure", ct);
-        var diastolic = await DefineAsync(tenant, "Diastolic blood pressure", ct);
+        var diastolic = diastolicConcept ?? await DefineAsync(tenant, "Diastolic blood pressure", ct);
         var design = ProtocolDesignSamples.MinimalDesign() with
         {
             Epochs = [new Epoch("ep.treatment", "Treatment", 1)],
@@ -166,12 +172,15 @@ internal sealed class KernelCollectionScenario(KernelPostgresFixture fixture)
         var signature = await Protocol.OkAsync(Protocol.AttestCommand(tenant, AttestationMeaning.Approved, KernelProtocolScenario.Target(inReview)), ct);
         await Protocol.OkAsync(new ApproveProtocolVersion(tenant, id, signature, KernelProtocolScenario.Key(), "Approved protocol"), ct);
 
+        // The clock moves on for each command, also when the effectivity starts earlier than it is recorded.
         var effectivity = EffectivityId.New();
+        var declaredAt = Tick();
         await Protocol.OkAsync(
-            new DeclareEffectivity(tenant, effectivity, id, EffectivityScope.Study(), Tick(), KernelProtocolScenario.Key(), "Study-wide"), ct);
+            new DeclareEffectivity(tenant, effectivity, id, EffectivityScope.Study(), effectiveFrom?.AddSeconds(-1) ?? declaredAt, KernelProtocolScenario.Key(), "Study-wide"), ct);
         var ethics = await EthicsApprovalAsync(tenant, study, ct);
+        var effectiveAt = Tick();
         await Protocol.OkAsync(
-            new ChangeEffectivityStatus(tenant, effectivity, EffectivityStatus.Effective, Tick(), [ethics], KernelProtocolScenario.Key(), "Ethics approval received"),
+            new ChangeEffectivityStatus(tenant, effectivity, EffectivityStatus.Effective, effectiveFrom ?? effectiveAt, [ethics], KernelProtocolScenario.Key(), "Ethics approval received"),
             ct);
         return id;
     }
@@ -258,7 +267,7 @@ internal sealed class KernelCollectionScenario(KernelPostgresFixture fixture)
         }
     }
 
-    private async Task<ConceptRef> DefineAsync(TenantId tenant, string label, CancellationToken ct) =>
+    public async Task<ConceptRef> DefineAsync(TenantId tenant, string label, CancellationToken ct) =>
         await Protocol.OkAsync(
             new DefineConcept(tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, ConceptKind.BiomedicalConcept, label, $"{label} (definition).", KernelProtocolScenario.Key(), "Defined for the form"),
             ct);

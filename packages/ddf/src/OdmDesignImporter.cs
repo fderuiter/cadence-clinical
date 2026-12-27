@@ -611,9 +611,9 @@ public static partial class OdmDesignImporter
             Unit: ucumUnit,
             Terminology: terminology,
             Required: required,
-            Purpose: null,
             ValueKind: valueKind,
-            Prompt: prompt);
+            Prompt: prompt,
+            Format: ItemDatatypes.FormatOf(Attr(itemDef, "DataType"), valueKind, m => notes.Add(new ProtocolImportNote($"{rawFormOid}/{itemOid}", m))));
     }
 
     private static ObservationValueKind? MapDataType(

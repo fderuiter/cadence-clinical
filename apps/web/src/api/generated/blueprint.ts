@@ -196,6 +196,7 @@ export interface components {
       affected_participant_count?: null | number | string;
       /** Format: int32 */
       reconsent_participant_count?: null | number | string;
+      evidence_risk_reasons?: null | string[];
     };
     Platform_AmendmentImpactRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
@@ -754,6 +755,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
       /** @description Service Unavailable */
       503: {
         headers: {
@@ -854,8 +864,26 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };

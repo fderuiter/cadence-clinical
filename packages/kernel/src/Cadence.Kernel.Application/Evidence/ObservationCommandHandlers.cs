@@ -21,8 +21,9 @@ namespace Cadence.Kernel.Application.Evidence;
 
 /// <summary>
 /// Handles <see cref="RecordObservation"/>: the participant and study come from the enrollment, no lock may cover
-/// the enrollment, its study site or its study (spec §10.5), and the participant may not be withdrawn
-/// (<see cref="CaptureConditions"/>).
+/// the enrollment, its study site or its study (spec §10.5), the participant may not be withdrawn
+/// (<see cref="CaptureConditions"/>), and the value must be of a type the governing protocol declares for the concept
+/// (<see cref="ConceptValueKinds"/>).
 /// </summary>
 internal sealed class RecordObservationHandler : ICommandHandler<RecordObservation, ObservationState>
 {
@@ -78,6 +79,12 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
             return recorded.Error!;
         }
 
+        if (await ConceptValueKinds.RefusalAsync(
+            context.Work, enrollment, observation.ConceptId, observation.Value, observation.ObservedAt, context.RecordedAt, cancellationToken).ConfigureAwait(false) is { } wrongKind)
+        {
+            return wrongKind;
+        }
+
         context.Work.Add(observation);
         context.Work.LinkInput(NodeRef.For(observation.Concept.ConceptId, observation.Concept.Version), LineageEdgeKind.DefinedBy);
         context.Work.Raise(
@@ -94,7 +101,8 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
 /// <summary>
 /// Handles <see cref="CorrectObservation"/> (ADR-2620, ADR-2621): under the observation's advisory lock, so corrections
 /// of one observation run one after another, and shared locks on the scopes that cover it, it reads the locks in force,
-/// then checks the expected version, then appends the revision. The version is also the commit-time concurrency token.
+/// then checks the expected version and that the value fits (the form item it was collected for, or the types its concept
+/// takes: <see cref="ConceptValueKinds"/>), then appends the revision. The version is also the commit-time concurrency token.
 /// A withdrawal does not refuse a correction: the observation was captured before it (<see cref="CaptureConditions"/>).
 /// </summary>
 internal sealed class CorrectObservationHandler(IConceptRegistry? concepts = null)
@@ -159,6 +167,13 @@ internal sealed class CorrectObservationHandler(IConceptRegistry? concepts = nul
                     },
                 };
             }
+        }
+
+        if (instance is null
+            && await ConceptValueKinds.RefusalAsync(
+                context.Work, enrollment, observation.ConceptId, command.Value, observation.ObservedAt, context.RecordedAt, cancellationToken).ConfigureAwait(false) is { } wrongKind)
+        {
+            return wrongKind;
         }
 
         var superseded = observation.Revision;

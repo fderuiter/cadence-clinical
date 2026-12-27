@@ -119,7 +119,11 @@ public interface IGxPMerkleAuditService
 public interface IGxPMerkleAuditService<TContext>
     where TContext : GxPModuleDbContext
 {
-    /// <summary>Asynchronously appends a new immutable audit entry to <typeparamref name="TContext"/>'s schema-local hash chain.</summary>
+    /// <summary>
+    /// Asynchronously appends a new immutable audit entry to <typeparamref name="TContext"/>'s schema-local hash chain and
+    /// commits it in its own transaction. Use only for a denial or failure that stores nothing: an entry that describes a
+    /// state change must use <see cref="StageAppendAsync"/> so both commit or roll back together.
+    /// </summary>
     Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -134,8 +138,7 @@ public interface IGxPMerkleAuditService<TContext>
     Task<GxPAuditChainEntry> StageAppendAsync(
         TContext db,
         GxPAuditEntryInput input,
-        CancellationToken cancellationToken = default) =>
-        AppendAsync(input, cancellationToken);
+        CancellationToken cancellationToken = default);
 
     /// <summary>Asynchronously returns the ordered audit chain entries in <typeparamref name="TContext"/> for <paramref name="tenantId"/>.</summary>
     Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
@@ -160,6 +163,12 @@ internal sealed class InMemoryGxPMerkleAuditService<TContext> : IGxPMerkleAuditS
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(_inner.Append(input));
     }
+
+    public Task<GxPAuditChainEntry> StageAppendAsync(
+        TContext db,
+        GxPAuditEntryInput input,
+        CancellationToken cancellationToken = default) =>
+        AppendAsync(input, cancellationToken);
 
     public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
         ClinicalTenantId tenantId,

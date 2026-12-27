@@ -18,6 +18,12 @@ namespace Cadence.Apps.Etmf.Infrastructure.Persistence;
 /// </summary>
 public sealed class EtmfDbContext(DbContextOptions<EtmfDbContext> options) : DbContext(options), ITenantScopedDbContext
 {
+    /// <summary>Until when a claimed outbox message belongs to one worker; null when nobody holds it.</summary>
+    public const string OutboxLeaseExpiresAt = "LeaseExpiresAt";
+
+    /// <summary>The earliest retry of an outbox message whose last delivery failed; null when it is due.</summary>
+    public const string OutboxNextAttemptAt = "NextAttemptAt";
+
     public Guid? ActiveInMemoryTenantFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantFilter(this);
 
     public string? ActiveInMemoryTenantStringFilter => StandaloneTenantModelExtensions.ResolveInMemoryTenantStringFilter(this);
@@ -49,5 +55,15 @@ public sealed class EtmfDbContext(DbContextOptions<EtmfDbContext> options) : DbC
             .HasIndex(StandaloneTenantModelExtensions.TenantPropertyName, nameof(TmfExportJob.CreatedAt))
             .HasDatabaseName("IX_tmf_export_jobs_queued_tenant_created")
             .HasFilter("\"Status\" = 'QUEUED'");
+
+        // Shadow properties: the message type and its base mapping are shared with every other service's outbox.
+        modelBuilder.Entity<TransactionalOutboxMessage>(outbox =>
+        {
+            outbox.Property<DateTimeOffset?>(OutboxLeaseExpiresAt);
+            outbox.Property<DateTimeOffset?>(OutboxNextAttemptAt);
+            outbox.HasIndex(StandaloneTenantModelExtensions.TenantPropertyName, nameof(TransactionalOutboxMessage.CreatedAt))
+                .HasDatabaseName("IX_transactional_outbox_pending_tenant_created")
+                .HasFilter("\"DispatchedAt\" IS NULL");
+        });
     }
 }

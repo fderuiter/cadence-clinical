@@ -9,6 +9,7 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Application.Simulation;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol.Design;
@@ -240,6 +241,38 @@ public sealed class ProtocolDesignTests
         var parsedUnsorted = ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(unsortedSubsetDesign));
         parsedUnsorted.IsValid.Should().BeFalse();
         parsedUnsorted.Problems.Should().Contain("item.position: terminology allowedCodes must be sorted in canonical ordinal order.");
+    }
+
+    /// <summary>An item's value format round-trips by name, is left out when unset, and must fit the item's value kind.</summary>
+    [Fact(DisplayName = "Read_ValidatesAndRoundTripsItemValueFormat")]
+    [KernelRule("K-PROT-1")]
+    public void ReadValidatesAndRoundTripsItemValueFormat()
+    {
+        var complete = Complete();
+        var spec = complete.CollectionSpecs[0];
+        ProtocolDesignRead ReadWith(ObservationValueKind? kind, ItemValueFormat? format) =>
+            ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(complete with
+            {
+                CollectionSpecs = [spec with { Items = [spec.Items[0] with { Unit = null, ValueKind = kind, Format = format }, .. spec.Items.Skip(1)] }],
+            }));
+
+        // 1. A format round-trips by name on the kind it refines.
+        var whole = ReadWith(ObservationValueKind.Quantity, ItemValueFormat.WholeNumber);
+        whole.Problems.Should().BeEmpty();
+        whole.Design!.CollectionSpecs[0].Items[0].Format.Should().Be(ItemValueFormat.WholeNumber);
+        ProtocolDesignDocument.Write(whole.Design).Should().Contain("\"format\":\"WholeNumber\"");
+        ReadWith(ObservationValueKind.DateTime, ItemValueFormat.Date).Problems.Should().BeEmpty();
+
+        // 2. No format leaves the document as it was before formats existed.
+        ProtocolDesignDocument.Write(complete).Should().NotContain("\"format\"");
+
+        // 3. A format that does not refine the item's kind, or is unknown, is refused.
+        var id = spec.Items[0].Id;
+        ReadWith(ObservationValueKind.Text, ItemValueFormat.WholeNumber).Problems.Should().Equal($"{id}: format WholeNumber needs value kind Quantity.");
+        ReadWith(ObservationValueKind.Quantity, ItemValueFormat.Date).Problems.Should().Equal($"{id}: format Date needs value kind DateTime.");
+        ReadWith(null, ItemValueFormat.WholeNumber).Problems.Should().Equal($"{id}: format WholeNumber needs value kind Quantity.");
+        ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(whole.Design).Replace("WholeNumber", "Fraction", StringComparison.Ordinal))
+            .Design.Should().BeNull();
     }
 
     /// <summary>ProtocolTerminologySubsetCheck verifies AllowedCodes membership in the bound codelist at submission time.</summary>

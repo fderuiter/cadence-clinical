@@ -78,15 +78,18 @@ public sealed class AtlasMonitoringService(
                 findings_count = findings.Length,
             });
 
-            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "SCHEDULE_MONITORING_VISIT",
-                "AtlasMonitoringVisitRecord",
-                visitId.ToString("D"),
-                trimmedReason,
-                payloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "SCHEDULE_MONITORING_VISIT",
+                    "AtlasMonitoringVisitRecord",
+                    visitId.ToString("D"),
+                    trimmedReason,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             var entity = new AtlasMonitoringVisitRecord
             {
@@ -154,15 +157,18 @@ public sealed class AtlasMonitoringService(
                 findings = normalizedFindings,
             });
 
-            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                tenantKey,
-                caller.ActorId,
-                "FILE_MONITORING_REPORT",
-                "AtlasMonitoringVisitRecord",
-                visitId.ToString("D"),
-                trimmedReason,
-                payloadJson,
-                completedAtUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    tenantKey,
+                    caller.ActorId,
+                    "FILE_MONITORING_REPORT",
+                    "AtlasMonitoringVisitRecord",
+                    visitId.ToString("D"),
+                    trimmedReason,
+                    payloadJson,
+                    completedAtUtc),
+                ct).ConfigureAwait(false);
 
             existing.Status = "Reported";
             existing.CompletedAtUtc = completedAtUtc;

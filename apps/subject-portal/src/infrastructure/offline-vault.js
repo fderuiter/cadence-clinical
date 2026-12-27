@@ -25,6 +25,58 @@ export async function decryptVaultItem(prefix, record, cryptoKey) {
   }
 }
 
+const submissionFieldAad = (field, sequenceNumber) =>
+  vaultEncoder.encode(`submission:${sequenceNumber}:${field}`);
+
+export function sealSubmissionField(field, sequenceNumber, value, cryptoKey) {
+  return encryptAESGCM(
+    value ?? null,
+    cryptoKey,
+    1,
+    submissionFieldAad(field, sequenceNumber)
+  );
+}
+
+export async function openSubmissionField(
+  field,
+  sequenceNumber,
+  sealed,
+  cryptoKey
+) {
+  if (typeof sealed !== "string") return null;
+  return decryptAESGCM(
+    sealed,
+    cryptoKey,
+    1,
+    submissionFieldAad(field, sequenceNumber)
+  );
+}
+
+/**
+ * Removes resolved answers that earlier builds wrote to `submissions` without
+ * encryption. The participant's own answers stay in the record, encrypted, and
+ * the server holds the resolved version. Never throws: a device that cannot be
+ * cleaned must still open its queue.
+ */
+export function scrubPlaintextResolvedAnswers(db) {
+  try {
+    const store = db
+      .transaction("submissions", "readwrite")
+      .objectStore("submissions");
+    const req = store.getAll();
+    req.onsuccess = () => {
+      for (const record of req.result) {
+        const { resolved_answers: resolved } = record;
+        if (resolved && typeof resolved === "object") {
+          store.put({ ...record, resolved_answers: null });
+        }
+      }
+    };
+  } catch (err) {
+    console.warn("Could not clean earlier resolved answers:", err);
+  }
+}
+
 export async function saveEncryptedVaultCollection(
   storeName,
   prefix,

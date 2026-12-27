@@ -191,15 +191,18 @@ public sealed partial class AtlasDelegationService(
                     signature_token_id = signature.SignatureTokenId,
                 });
 
-                GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                    request.TenantKey,
-                    caller.ActorId,
-                    "GRANT_DOA",
-                    "AtlasDoaAssignmentRecord",
-                    recordId.ToString("D"),
-                    reason,
-                    payloadJson,
-                    recordedAtUtc), ct).ConfigureAwait(false);
+                GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
+                    _db,
+                    new GxPAuditEntryInput(
+                        request.TenantKey,
+                        caller.ActorId,
+                        "GRANT_DOA",
+                        "AtlasDoaAssignmentRecord",
+                        recordId.ToString("D"),
+                        reason,
+                        payloadJson,
+                        recordedAtUtc),
+                    ct).ConfigureAwait(false);
 
                 var record = new AtlasDoaAssignmentRecord
                 {
@@ -362,15 +365,18 @@ public sealed partial class AtlasDelegationService(
                 signature_token_id = signature.SignatureTokenId,
             });
 
-            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "REVOKE_DOA",
-                "AtlasDoaAssignmentRecord",
-                recordId.ToString("D"),
-                reason,
-                payloadJson,
-                recordedAtUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "REVOKE_DOA",
+                    "AtlasDoaAssignmentRecord",
+                    recordId.ToString("D"),
+                    reason,
+                    payloadJson,
+                    recordedAtUtc),
+                ct).ConfigureAwait(false);
 
             var record = new AtlasDoaAssignmentRecord
             {

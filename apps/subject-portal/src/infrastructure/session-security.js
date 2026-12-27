@@ -10,10 +10,14 @@ export function registerLogoutHook(fn) {
   if (typeof fn === "function") logoutHooks.add(fn);
 }
 
-export function runLogoutHooks() {
+/**
+ * Runs the feature modules' clean-up. `signedOut` is false when the session was
+ * only locked, so the same participant may come back to an unfinished request.
+ */
+export function runLogoutHooks({ signedOut = true } = {}) {
   for (const fn of logoutHooks) {
     try {
-      fn();
+      fn({ signedOut });
     } catch (err) {
       console.warn("Logout hook failed:", err);
     }
@@ -51,6 +55,27 @@ export function allowStorageMockAuth(env) {
     resolvedEnv?.MODE === "test" ||
     Boolean(typeof window !== "undefined" && window.__MOCK_TEST_ENV__)
   );
+}
+
+const IDLE_LOCK_STORAGE_KEY = "cadence.portal.idleLocked";
+
+// Kept in the browser's local storage so that neither a reload nor a new tab gets
+// past the lock screen on the strength of a sign-in that the browser remembers.
+export function isIdleLockHeld(storage) {
+  try {
+    return storage?.getItem(IDLE_LOCK_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function setIdleLockHeld(storage, held) {
+  try {
+    if (held) storage?.setItem(IDLE_LOCK_STORAGE_KEY, "true");
+    else storage?.removeItem(IDLE_LOCK_STORAGE_KEY);
+  } catch {
+    // The lock screen in this tab still holds.
+  }
 }
 
 const IDLE_ACTIVITY_EVENTS = ["pointerdown", "keydown", "touchstart", "scroll"];

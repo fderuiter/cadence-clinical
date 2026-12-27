@@ -91,21 +91,18 @@
         <span class="tabular-num">{{ row.affected_forms.length }}</span>
       </template>
       <template #cell-affected_participants="{ row }">
-        <span class="tabular-num">{{
-          row.affected_participant_count ?? 0
-        }}</span>
+        <span class="tabular-num">{{ participantCount(row) }}</span>
       </template>
       <template #cell-preserves_prior_evidence="{ row }">
         <span
           class="clinical-badge"
-          :class="
-            row.preserves_prior_evidence
-              ? 'clinical-badge--verified'
-              : 'clinical-badge--alert'
-          "
+          :class="evidenceStates[evidenceState(row)].badgeClass"
         >
-          {{ row.preserves_prior_evidence ? "Preserved" : "Regression Risk" }}
+          {{ evidenceStates[evidenceState(row)].badge }}
         </span>
+        <small v-if="riskReasons(row)" class="blueprint-muted-note">
+          {{ riskReasons(row) }}
+        </small>
       </template>
       <template #cell-evaluated_at_utc="{ row }">
         <ClinicalTimestamp
@@ -143,6 +140,13 @@ import {
 } from "../../composables/useBlueprintQueries";
 import { useAuthStore } from "../../stores/auth";
 import { useToastStore } from "../../stores/toasts.js";
+import {
+  evidenceState,
+  evidenceStates,
+  participantCount,
+  riskReasonLabels,
+  riskReasons,
+} from "../../utils/amendmentEvidence";
 import { isUuidLike } from "../../utils/uuidScope";
 import BlueprintAmendmentDrawer from "./BlueprintAmendmentDrawer.vue";
 import "./productGovernancePanel.css";
@@ -181,29 +185,43 @@ const analyzeGateReason = computed<string>(() =>
     : "An active study key and tenant context are required to run amendment impact analysis."
 );
 
+// The service lists assessments oldest first.
+const latestImpact = computed<AmendmentBlastRadiusReport | undefined>(() =>
+  impacts.value.reduce<AmendmentBlastRadiusReport | undefined>(
+    (latest, impact) =>
+      !latest ||
+      Date.parse(impact.evaluated_at_utc) >= Date.parse(latest.evaluated_at_utc)
+        ? impact
+        : latest,
+    undefined
+  )
+);
+
 const bannerStatus = computed<"loading" | "ready" | "blocked">(() => {
   if (impactsQuery.isPending.value && resolvedStudyKey.value) return "loading";
-  const latest = impacts.value[0];
-  if (latest && !latest.preserves_prior_evidence) return "blocked";
+  const latest = latestImpact.value;
+  if (latest && evidenceState(latest) !== "preserved") return "blocked";
   return resolvedStudyKey.value ? "ready" : "blocked";
 });
 const bannerLabel = computed<string>(() => {
   if (!resolvedStudyKey.value) return "Scope Required";
-  const latest = impacts.value[0];
+  const latest = latestImpact.value;
   if (!latest) return "No Dry-Runs Yet";
-  return latest.preserves_prior_evidence
-    ? "Evidence Preserved"
-    : "Regression Alert";
+  return evidenceStates[evidenceState(latest)].banner;
 });
 const bannerSummary = computed<string>(() => {
   if (!resolvedStudyKey.value) {
     return "Resolve a study key to simulate amendment blast-radius in Cadence Blueprint.";
   }
-  const latest = impacts.value[0];
+  const latest = latestImpact.value;
   if (!latest) {
     return "Run a blast-radius dry-run to preview affected visits, forms, and subjects.";
   }
-  return `Latest assessment v${latest.baseline_version} → v${latest.target_version}: ${latest.affected_visits.length} visit(s), ${latest.affected_forms.length} form(s), ${latest.affected_participant_count ?? 0} participant(s).`;
+  const versions = `Latest assessment v${latest.baseline_version} → v${latest.target_version}`;
+  if (evidenceState(latest) === "not-assessed") {
+    return `${versions}: ${riskReasons(latest) || riskReasonLabels.not_assessed}.`;
+  }
+  return `${versions}: ${latest.affected_visits.length} visit(s), ${latest.affected_forms.length} form(s), ${latest.affected_participant_count ?? "unknown"} participant(s).`;
 });
 
 const columns = [

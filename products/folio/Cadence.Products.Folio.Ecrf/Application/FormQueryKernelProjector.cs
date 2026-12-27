@@ -9,24 +9,27 @@ using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Modules;
 using Cadence.Products.Folio.Ecrf.Domain;
 
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Cadence.Products.Folio.Ecrf.Application;
 
 /// <summary>
-/// Synchronously projects <see cref="FormQuery"/> assertion steps into <c>kernel.assertions</c> during query command
-/// execution so <c>LockReadinessEvaluator</c> and <c>KernelLockRecords</c> observe zero unmirrored query window before
-/// HTTP <c>200</c> or <c>201</c> is returned.
+/// States a <see cref="FormQuery"/> step in <c>kernel.assertions</c> inside the query command's own transaction, so
+/// <c>LockReadinessEvaluator</c> and <c>KernelLockRecords</c> never see a query the form does not hold, or miss one it does
+/// (ADR-KERNEL-20261227-query-assertions-join-the-module-command).
 /// </summary>
 internal interface IFormQueryKernelProjector
 {
+    /// <summary>
+    /// Takes the lock every step on a query of <paramref name="observationId"/> runs under. Call it before the command
+    /// reads the query it changes or shares a scope lock (K-TX-4).
+    /// </summary>
+    Task LockAsync(ICommandContext context, ObservationId observationId, CancellationToken cancellationToken);
+
+    /// <summary>Stages the assertions for <paramref name="steps"/>; nothing is saved until the query command commits.</summary>
+    /// <returns>Why the kernel refuses a step, or null when every step is staged.</returns>
     Task<KernelError?> ProjectAsync(
-        TenantId tenantId,
-        FormQueryId queryId,
-        EnrollmentId enrollmentId,
-        ObservationId observationId,
+        ICommandContext context,
+        FormQuery query,
         int revision,
-        FormQueryStatus status,
         string actorId,
         string reasonForChange,
         IReadOnlyList<KernelAssertionStep> steps,
@@ -34,11 +37,10 @@ internal interface IFormQueryKernelProjector
 }
 
 /// <summary>
-/// Opens an isolated <c>svc:execution-queries</c> command scope and dispatches deterministic idempotent kernel
-/// assertion commands (<see cref="RaiseQuery"/>, <see cref="AnswerQuery"/>, <see cref="RetractAssertion"/>) for each
-/// <see cref="KernelAssertionStep"/>.
+/// Stages <see cref="RaiseQuery"/>, <see cref="AnswerQuery"/> or <see cref="RetractAssertion"/> for each
+/// <see cref="KernelAssertionStep"/> as <c>svc:execution-queries</c>, through the kernel's <see cref="IQueryAssertionWriter"/>.
 /// </summary>
-internal sealed class FormQueryKernelProjector(IServiceScopeFactory scopes) : IFormQueryKernelProjector
+internal sealed class FormQueryKernelProjector(IQueryAssertionWriter assertions) : IFormQueryKernelProjector
 {
     public static string StepIdempotencyKey(KernelAssertionStep step)
     {
@@ -46,76 +48,55 @@ internal sealed class FormQueryKernelProjector(IServiceScopeFactory scopes) : IF
         return $"execution-queries:{step.Kind}:{step.AssertionId.Value:D}";
     }
 
+    public Task LockAsync(ICommandContext context, ObservationId observationId, CancellationToken cancellationToken) =>
+        assertions.LockObservationAsync(context, observationId, cancellationToken);
+
     public async Task<KernelError?> ProjectAsync(
-        TenantId tenantId,
-        FormQueryId queryId,
-        EnrollmentId enrollmentId,
-        ObservationId observationId,
+        ICommandContext context,
+        FormQuery query,
         int revision,
-        FormQueryStatus status,
         string actorId,
         string reasonForChange,
         IReadOnlyList<KernelAssertionStep> steps,
         CancellationToken cancellationToken)
     {
-        if (steps.Count == 0)
+        foreach (var step in steps)
         {
-            return null;
-        }
-
-        var reason = string.IsNullOrWhiteSpace(reasonForChange)
-            ? $"Execution query {queryId.Value:D} is {status.ToString().ToLowerInvariant()}"
-            : reasonForChange;
-
-        await using var scope = scopes.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<ModuleServiceActor>().ActAsServiceAccount(MirrorFormQueryToKernel.Name);
-        var sender = scope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
-
-        for (var i = 0; i < steps.Count; i++)
-        {
-            var step = steps[i];
             var key = StepIdempotencyKey(step);
-            var result = step.Kind switch
+            ICommand<AssertionState> command = step.Kind switch
             {
-                KernelAssertionStepKind.Raise => await sender.SendAsync(
-                    new RaiseQuery(
-                        tenantId,
-                        step.AssertionId,
-                        enrollmentId,
-                        observationId,
-                        step.Text!,
-                        key,
-                        reason,
-                        Revision: revision,
-                        AssertedBy: actorId),
-                    cancellationToken: cancellationToken).ConfigureAwait(false),
-                KernelAssertionStepKind.Answer => await sender.SendAsync(
-                    new AnswerQuery(
-                        tenantId,
-                        step.AssertionId,
-                        enrollmentId,
-                        step.TargetId!.Value,
-                        step.Text!,
-                        key,
-                        reason,
-                        Revision: revision,
-                        AssertedBy: actorId),
-                    cancellationToken: cancellationToken).ConfigureAwait(false),
-                _ => await sender.SendAsync(
-                    new RetractAssertion(
-                        tenantId,
-                        step.AssertionId,
-                        enrollmentId,
-                        step.TargetId!.Value,
-                        key,
-                        reason,
-                        AssertedBy: actorId),
-                    cancellationToken: cancellationToken).ConfigureAwait(false),
+                KernelAssertionStepKind.Raise => new RaiseQuery(
+                    context.TenantId,
+                    step.AssertionId,
+                    query.EnrollmentId,
+                    query.ObservationId,
+                    step.Text!,
+                    key,
+                    reasonForChange,
+                    Revision: revision,
+                    AssertedBy: actorId),
+                KernelAssertionStepKind.Answer => new AnswerQuery(
+                    context.TenantId,
+                    step.AssertionId,
+                    query.EnrollmentId,
+                    step.TargetId!.Value,
+                    step.Text!,
+                    key,
+                    reasonForChange,
+                    Revision: revision,
+                    AssertedBy: actorId),
+                _ => new RetractAssertion(
+                    context.TenantId,
+                    step.AssertionId,
+                    query.EnrollmentId,
+                    step.TargetId!.Value,
+                    key,
+                    reasonForChange,
+                    AssertedBy: actorId),
             };
-
-            if (result.Error is { } error && error.Code != KernelErrors.AlreadyExists.Code)
+            if (await assertions.StageAsync(context, MirrorFormQueryToKernel.Name, command, cancellationToken).ConfigureAwait(false) is { } refused)
             {
-                return error;
+                return refused;
             }
         }
 

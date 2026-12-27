@@ -81,6 +81,37 @@ async function handleConsentSignatureSubmission(ctx) {
   focusPasswordInput(passwordInput);
 }
 
+function closeForMissingSurvey(deps) {
+  deps.closeSignatureModal();
+  showToast("This survey is no longer active. Returning you to My Surveys.", {
+    variant: "error",
+  });
+  deps.showView("view-tasks");
+}
+
+// Keeps the signature modal open until the answers are safely in the queue.
+async function queueSignedDiary(ctx, submission) {
+  const { queueOfflineEproSubmission } =
+    await import("./epro-offline-queue.js");
+  state.signatureBusy = true;
+  let result;
+  try {
+    result = await queueOfflineEproSubmission({
+      ...submission,
+      cleanUsername: ctx.cleanUsername,
+      finalReason: ctx.finalReason,
+      onQueued: ctx.deps.closeSignatureModal,
+      deps: ctx.deps,
+    });
+  } finally {
+    state.signatureBusy = false;
+  }
+  if (!result.ok) {
+    displayModalOrToastError(ctx.errorBanner, result.message);
+    focusPasswordInput(ctx.passwordInput);
+  }
+}
+
 async function handleOnlineEproSubmission(ctx) {
   const {
     cleanUsername,
@@ -92,11 +123,7 @@ async function handleOnlineEproSubmission(ctx) {
   } = ctx;
   const active = state.activeQuestionnaire;
   if (!active?.assignment || !active?.instrument) {
-    deps.closeSignatureModal();
-    showToast("This survey is no longer active. Returning you to My Surveys.", {
-      variant: "error",
-    });
-    deps.showView("view-tasks");
+    closeForMissingSurvey(deps);
     return;
   }
   const rawAnswers = JSON.parse(JSON.stringify(active.answers));
@@ -127,8 +154,8 @@ async function handleOnlineEproSubmission(ctx) {
     focusPasswordInput(passwordInput);
     return;
   }
-  deps.closeSignatureModal();
   if (directOutcome.status === "CONFIRMED") {
+    deps.closeSignatureModal();
     await onlineEpro.finalizeConfirmedOnlineEpro({
       active,
       rawAnswers,
@@ -140,27 +167,21 @@ async function handleOnlineEproSubmission(ctx) {
     });
     return;
   }
-  await onlineEpro.queueOfflineEproSubmission({
+  await queueSignedDiary(ctx, {
     active,
     rawAnswers,
-    cleanUsername,
-    finalReason,
     toastMessage:
       "Connection interrupted — diary saved offline; will sync automatically when online.",
     attemptImmediateSync: false,
-    deps,
+    priorAttempt: {
+      idempotencyKey: directOutcome.idempotencyKey,
+      deviceTimestampUtc: directOutcome.deviceTimestampUtc,
+    },
   });
 }
 
 async function handleEproSignatureSubmission(ctx) {
-  const {
-    cleanUsername,
-    cleanPassword,
-    finalReason,
-    errorBanner,
-    passwordInput,
-    deps,
-  } = ctx;
+  const { cleanPassword, errorBanner, passwordInput, deps } = ctx;
   if (state.pendingReconsent) {
     displayModalOrToastError(errorBanner, deps.reconsentEproGateMessage);
     return;
@@ -169,32 +190,31 @@ async function handleEproSignatureSubmission(ctx) {
     await handleOnlineEproSubmission(ctx);
     return;
   }
-  const { verifyOfflinePinCredential, queueOfflineEproSubmission } =
+  const active = state.activeQuestionnaire;
+  if (!active?.assignment || !active?.instrument) {
+    closeForMissingSurvey(deps);
+    return;
+  }
+  const { verifyOfflinePinCredential } =
     await import("./epro-offline-queue.js");
-  const pinResult = await verifyOfflinePinCredential({ cleanPassword });
+  state.signatureBusy = true;
+  let pinResult;
+  try {
+    pinResult = await verifyOfflinePinCredential({ cleanPassword });
+  } finally {
+    state.signatureBusy = false;
+  }
   if (!pinResult.ok) {
     displayModalOrToastError(errorBanner, pinResult.message);
     focusPasswordInput(passwordInput);
     return;
   }
-  deps.closeSignatureModal();
-  const active = state.activeQuestionnaire;
-  if (!active?.assignment || !active?.instrument) {
-    showToast("This survey is no longer active. Returning you to My Surveys.", {
-      variant: "error",
-    });
-    deps.showView("view-tasks");
-    return;
-  }
-  await queueOfflineEproSubmission({
+  await queueSignedDiary(ctx, {
     active,
     rawAnswers: JSON.parse(JSON.stringify(active.answers)),
-    cleanUsername,
-    finalReason,
     toastMessage:
       "Diary signed and queued locally — pending server confirmation before completion.",
     attemptImmediateSync: true,
-    deps,
   });
 }
 

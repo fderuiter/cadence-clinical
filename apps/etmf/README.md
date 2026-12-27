@@ -32,6 +32,8 @@ eTMF routes need an `etmf_document` or `etmf_taxonomy` permission (`PermissionMa
 
 `AddCadencePostgresDbContext<EtmfDbContext>()` from [packages/database](../../packages/database/README.md) connects to the shared `cadence` database with its search path set to the `etmf` schema ([ADR-2447](../../docs/adr/2026-09-29-module-schemas-via-search-path-and-migration-deployment.md)). The connection string comes from `ConnectionStrings:cadence`, then `POSTGRES_CONNECTION_STRING`; there is no fallback in any environment, and startup fails when neither key is set ([ADR-2260](../../docs/adr/2026-09-29-no-default-credentials-and-fail-closed-secret-resolution.md)). `docker/docker-compose.yml` points it at the compose PostgreSQL and sets `Database__MigrateOnStartup=true`, so the service applies its migrations when it starts. `EtmfExportWorker` recovers pre-existing `QUEUED` jobs once on startup via the narrow `etmf.queued_export_tenant_ids()` directory function (backed by partial index `IX_tmf_export_jobs_queued_tenant_created`) and awaits `EtmfExportQueue` channel wakeups while idle without polling inactive or empty tenants.
 
+QC review and sign-off store their completeness message in `transactional_outbox` with the change they describe. The request then tries to deliver it, and `EtmfCompletenessOutboxDispatcher` delivers whatever is left. Every 5 seconds the dispatcher asks `etmf.pending_completeness_tenant_ids()` which tenants have work and drains each one in a scope bound to that tenant. A worker leases one message at a time (`LeaseExpiresAt`, 2 minutes) and never starts a second delivery for a study that has one in flight. A failed delivery waits for `NextAttemptAt`, from 5 seconds up to 15 minutes, for at most 12 attempts ([ADR-PLATFORM-20261227](../../docs/adr/platform/2026-12-27-lease-etmf-completeness-outbox-messages.md)). Staging, ingest, technical QC submission and taxonomy updates still call Atlas directly without a stored message.
+
 Regulated history is kept: `TmfDocumentQcTransition` and `TmfDocumentExpirationAlertState` rows reference their `TmfDocument` with `ON DELETE RESTRICT`, so deleting a parent that still has history fails instead of erasing it. Retire or soft-delete regulated records; never hard-delete them ([ADR-2258](../../docs/adr/2026-09-29-restrict-cascade-deletes-onto-audit-trails-and-regulated-children.md)).
 
 ## Key dependencies
@@ -41,6 +43,7 @@ Regulated history is kept: `TmfDocumentQcTransition` and `TmfDocumentExpirationA
 
 ## Tests
 
+- `tests/Cadence.IntegrationTests/Etmf/EtmfCompletenessOutboxPostgresTests.cs` runs this service on PostgreSQL as `cadence_app` and covers outbox delivery for every tenant, leases, crashes and outages. It needs `CADENCE_TEST_POSTGRES` or `CADENCE_TEST_DOCKER=1`.
 - `tests/Cadence.UnitTests/Audit/GxPAuditTrailGenerationTests.cs` checks that `EtmfDbContext` mutations produce hash-chained audit entries: `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --filter "FullyQualifiedName~Cadence.UnitTests.Audit"` (covers the CTMS, eTMF, quality and FileShare contexts).
 - Architecture rules (`tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`) scan this assembly: `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`.
 

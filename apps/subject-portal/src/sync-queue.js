@@ -5,8 +5,11 @@ import {
   destroyParticipantDatabaseImpl,
   getEncryptedVaultCollection,
   getEncryptedVaultRecord,
+  openSubmissionField,
   readPinLockoutState,
   saveEncryptedVaultCollection,
+  scrubPlaintextResolvedAnswers,
+  sealSubmissionField,
   writePinLockoutState,
 } from "./infrastructure/offline-vault.js";
 import {
@@ -60,18 +63,30 @@ function cloneStructuredValue(value) {
   return copy;
 }
 
-function cloneSubmissionProjection(record) {
-  if (!record || typeof record !== "object") {
-    return record;
-  }
-  const copy = { ...record };
-  if ("answers" in copy) {
-    copy.answers = cloneStructuredValue(copy.answers);
-  }
-  if ("resolved_answers" in copy) {
-    copy.resolved_answers = cloneStructuredValue(copy.resolved_answers);
-  }
-  return copy;
+// Everything in a queued submission that the participant wrote or that names them.
+const SEALED_SUBMISSION_FIELDS = [
+  "answers",
+  "subject_id",
+  "username",
+  "change_reason",
+  "resolved_answers",
+];
+
+function mapSealedFields(source) {
+  return Object.fromEntries(
+    SEALED_SUBMISSION_FIELDS.map((field) => [
+      field,
+      cloneStructuredValue(source[field]),
+    ])
+  );
+}
+
+function cacheDecryptedSubmission(dbName, record, plain, sessionKeyRef) {
+  getDbSubmissionCache(dbName, true).set(record.sequence_number, {
+    sessionKeyRef,
+    cipher: mapSealedFields(record),
+    plain: mapSealedFields(plain),
+  });
 }
 
 function clearDecryptedSubmissionCache(dbName = null) {
@@ -144,9 +159,7 @@ export async function clearSessionKeyFromDB(userId) {
 }
 
 export function clearSessionKey(userId) {
-  inMemorySessionKey = null;
-  inMemoryCryptoKeyCache = null;
-  clearDecryptedSubmissionCache();
+  clearInMemoryKey();
   clearSessionKeyFromDB(userId).catch((err) =>
     console.warn("Could not clear session_key from DB:", err)
   );
@@ -368,11 +381,14 @@ export function openDatabase(userId) {
           evictCachedDatabase(dbName, db);
         };
         openDbHandles.set(dbName, db);
-        pendingDbOpens.delete(dbName);
         console.log(
           `[IndexedDB] Opened ${dbName} at version ${db.version} containing stores:`,
           Array.from(db.objectStoreNames)
         );
+        // Earlier builds stored the server's merged answers unencrypted. IndexedDB
+        // runs this before any later transaction on the same store.
+        scrubPlaintextResolvedAnswers(db);
+        pendingDbOpens.delete(dbName);
         resolve(db);
       };
       /* v8 ignore start */
@@ -515,6 +531,11 @@ export async function getNextSequenceNumber() {
   });
 }
 
+/**
+ * Queues an encrypted ePRO submission. Pass `idempotency_key` and
+ * `device_timestamp` when the same signed answers were already sent once and the
+ * outcome is unknown, so the server can recognize the retry as a replay.
+ */
 export async function queueSubmission({
   subject_id,
   diary_id,
@@ -522,6 +543,8 @@ export async function queueSubmission({
   answers,
   change_reason,
   username,
+  idempotency_key: attemptedIdempotencyKey,
+  device_timestamp: attemptedDeviceTimestamp,
 }) {
   const sessionKeySnapshot = inMemorySessionKey;
   const cryptoKey = await getActiveCryptoKey();
@@ -541,8 +564,9 @@ export async function queueSubmission({
   const db = await openDatabase();
   const sequence_number = await getNextSequenceNumber();
   const client_id = await getClientId();
-  const idempotency_key = `epro-${client_id}-${sequence_number}`;
-  const device_timestamp = new Date().toISOString();
+  const idempotency_key =
+    attemptedIdempotencyKey || `epro-${client_id}-${sequence_number}`;
+  const device_timestamp = attemptedDeviceTimestamp || new Date().toISOString();
 
   const instrument = await getInstrumentFromDB(diary_id);
   const version_index =
@@ -553,6 +577,13 @@ export async function queueSubmission({
   const encAnswers = await encryptAESGCM(answers, cryptoKey);
   const encSubjectId = await encryptAESGCM(subject_id, cryptoKey);
   const encUsername = await encryptAESGCM(username, cryptoKey);
+  // The signing reason can hold the participant's own free text.
+  const encChangeReason = await sealSubmissionField(
+    "change_reason",
+    sequence_number,
+    change_reason,
+    cryptoKey
+  );
 
   const submission = {
     sequence_number,
@@ -564,7 +595,8 @@ export async function queueSubmission({
     assignment_id,
     device_timestamp,
     answers: encAnswers,
-    change_reason,
+    change_reason: encChangeReason,
+    change_reason_encrypted: true,
     username: encUsername,
     status: "QUEUED",
     resolved_answers: null,
@@ -579,28 +611,18 @@ export async function queueSubmission({
     tx.oncomplete = () => {
       hasPotentialUnsyncedLocalRecords = true;
       if (inMemorySessionKey === sessionKeySnapshot && inMemorySessionKey) {
-        const dbCache = getDbSubmissionCache(db.name, true);
-        const normalizedAnswers =
-          answers === undefined
-            ? undefined
-            : JSON.parse(JSON.stringify(answers));
-        const normalizedSubjectId =
-          subject_id === undefined
-            ? undefined
-            : JSON.parse(JSON.stringify(subject_id));
-        const normalizedUsername =
-          username === undefined
-            ? undefined
-            : JSON.parse(JSON.stringify(username));
-        dbCache.set(sequence_number, {
-          sessionKeyRef: sessionKeySnapshot,
-          answersCipher: encAnswers,
-          subjectIdCipher: encSubjectId,
-          usernameCipher: encUsername,
-          decryptedAnswers: normalizedAnswers,
-          decryptedSubjectId: normalizedSubjectId,
-          decryptedUsername: normalizedUsername,
-        });
+        cacheDecryptedSubmission(
+          db.name,
+          submission,
+          {
+            answers,
+            subject_id,
+            username,
+            change_reason,
+            resolved_answers: null,
+          },
+          sessionKeySnapshot
+        );
       }
       resolve({ ...submission });
     };
@@ -612,12 +634,7 @@ export async function queueSubmission({
   });
 }
 
-function projectLockedRecord(
-  record,
-  errorMessage,
-  markUnrecoverable = false,
-  stripResolvedAnswers = false
-) {
+function projectLockedRecord(record, errorMessage, markUnrecoverable = false) {
   const locked = { ...record };
   locked.status = "DECRYPTION_ERROR";
   locked.locked = true;
@@ -628,10 +645,30 @@ function projectLockedRecord(
   delete locked.answers;
   delete locked.subject_id;
   delete locked.username;
-  if (stripResolvedAnswers) {
-    delete locked.resolved_answers;
+  delete locked.resolved_answers;
+  if (record.change_reason_encrypted) {
+    delete locked.change_reason;
   }
   return locked;
+}
+
+function openStoredField(field, record, cryptoKey) {
+  const stored = record[field];
+  if (
+    field === "resolved_answers" ||
+    (field === "change_reason" && record.change_reason_encrypted)
+  ) {
+    return openSubmissionField(
+      field,
+      record.sequence_number,
+      stored,
+      cryptoKey
+    );
+  }
+  // Records queued by earlier builds hold the signing reason unencrypted.
+  return field !== "change_reason" && typeof stored === "string"
+    ? decryptAESGCM(stored, cryptoKey)
+    : stored;
 }
 
 async function decryptRecordForDb(dbName, record) {
@@ -647,7 +684,6 @@ async function decryptRecordForDb(dbName, record) {
       record,
       record.error ||
         "Locked — enter your security PIN to decrypt queued answers.",
-      true,
       true
     );
   }
@@ -665,34 +701,23 @@ async function decryptRecordForDb(dbName, record) {
     ? getDbSubmissionCache(dbName, false)?.get(seq)
     : null;
   if (
-    existingCache &&
-    existingCache.sessionKeyRef === sessionKeySnapshot &&
-    existingCache.answersCipher === record.answers &&
-    existingCache.subjectIdCipher === record.subject_id &&
-    existingCache.usernameCipher === record.username
+    existingCache?.sessionKeyRef === sessionKeySnapshot &&
+    SEALED_SUBMISSION_FIELDS.every(
+      (field) => existingCache.cipher[field] === record[field]
+    )
   ) {
-    return cloneSubmissionProjection({
+    return {
       ...record,
-      answers: existingCache.decryptedAnswers,
-      subject_id: existingCache.decryptedSubjectId,
-      username: existingCache.decryptedUsername,
+      ...mapSealedFields(existingCache.plain),
       locked: false,
-    });
+    };
   }
 
   try {
-    const decAnswers =
-      typeof record.answers === "string"
-        ? await decryptAESGCM(record.answers, cryptoKey)
-        : record.answers;
-    const decSubjectId =
-      typeof record.subject_id === "string"
-        ? await decryptAESGCM(record.subject_id, cryptoKey)
-        : record.subject_id;
-    const decUsername =
-      typeof record.username === "string"
-        ? await decryptAESGCM(record.username, cryptoKey)
-        : record.username;
+    const plain = {};
+    for (const field of SEALED_SUBMISSION_FIELDS) {
+      plain[field] = await openStoredField(field, record, cryptoKey);
+    }
 
     if (inMemorySessionKey !== sessionKeySnapshot || !inMemorySessionKey) {
       return projectLockedRecord(
@@ -702,25 +727,10 @@ async function decryptRecordForDb(dbName, record) {
     }
 
     if (hasSeq) {
-      const dbCache = getDbSubmissionCache(dbName, true);
-      dbCache.set(seq, {
-        sessionKeyRef: sessionKeySnapshot,
-        answersCipher: record.answers,
-        subjectIdCipher: record.subject_id,
-        usernameCipher: record.username,
-        decryptedAnswers: cloneStructuredValue(decAnswers),
-        decryptedSubjectId: cloneStructuredValue(decSubjectId),
-        decryptedUsername: cloneStructuredValue(decUsername),
-      });
+      cacheDecryptedSubmission(dbName, record, plain, sessionKeySnapshot);
     }
 
-    return cloneSubmissionProjection({
-      ...record,
-      answers: decAnswers,
-      subject_id: decSubjectId,
-      username: decUsername,
-      locked: false,
-    });
+    return { ...record, ...plain, locked: false };
   } catch (err) {
     if (hasSeq) {
       getDbSubmissionCache(dbName, false)?.delete(seq);
@@ -766,14 +776,51 @@ export async function getAllSubmissions() {
   return decryptedAll;
 }
 
-function applySafeStatusMutation(sub, status, additionalFields = {}) {
+// Encrypts the resolved answers before the IndexedDB transaction opens, because
+// Web Crypto calls would let the transaction commit early. A locked vault has no
+// key, so the resolved answers are left out rather than written in the clear.
+async function sealStatusFields(sequence_number, additionalFields = {}) {
+  const fields = { ...additionalFields };
+  for (const field of [
+    ...SEALED_SUBMISSION_FIELDS,
+    "change_reason_encrypted",
+  ]) {
+    delete fields[field];
+  }
+  const resolvedAnswers = additionalFields.resolved_answers;
+  if (resolvedAnswers === undefined) return { fields };
+
+  const sessionKeyRef = inMemorySessionKey;
+  const cryptoKey = await getActiveCryptoKey();
+  fields.resolved_answers =
+    cryptoKey && resolvedAnswers !== null
+      ? await sealSubmissionField(
+          "resolved_answers",
+          sequence_number,
+          resolvedAnswers,
+          cryptoKey
+        )
+      : null;
+  return {
+    fields,
+    sessionKeyRef,
+    resolvedAnswers: fields.resolved_answers ? resolvedAnswers : null,
+  };
+}
+
+function applySealedStatusMutation(dbName, sub, status, sealed) {
   sub.status = status;
   sub.resolved_at = new Date().toISOString();
-  const safeFields = { ...additionalFields };
-  delete safeFields.answers;
-  delete safeFields.subject_id;
-  delete safeFields.username;
-  Object.assign(sub, safeFields);
+  Object.assign(sub, sealed.fields);
+
+  // Keep the in-memory projection in step, so this record isn't decrypted again.
+  const cached = getDbSubmissionCache(dbName)?.get(sub.sequence_number);
+  if (cached && cached.sessionKeyRef === sealed.sessionKeyRef) {
+    cached.cipher.resolved_answers = sub.resolved_answers;
+    cached.plain.resolved_answers = cloneStructuredValue(
+      sealed.resolvedAnswers
+    );
+  }
 }
 
 export async function updateSubmissionStatus(
@@ -781,51 +828,32 @@ export async function updateSubmissionStatus(
   status,
   additionalFields = {}
 ) {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("submissions", "readwrite");
-    const store = tx.objectStore("submissions");
-    const getReq = store.get(sequence_number);
-    getReq.onsuccess = () => {
-      const sub = getReq.result;
-      if (!sub) {
-        reject(new Error(`Submission ${sequence_number} not found`));
-        return;
-      }
-      applySafeStatusMutation(sub, status, additionalFields);
-      const putReq = store.put(sub);
-      putReq.onsuccess = async () => {
-        const decryptedSub = await decryptRecordForDb(db.name, sub);
-        resolve(decryptedSub);
-      };
-      /* v8 ignore start */
-      putReq.onerror = () => {
-        reject(putReq.error);
-      };
-      /* v8 ignore stop */
-    };
-    /* v8 ignore start */
-    getReq.onerror = () => {
-      reject(getReq.error);
-    };
-    /* v8 ignore stop */
-  });
+  const [updated] = await bulkUpdateSubmissionStatuses([
+    { sequence_number, status, additionalFields },
+  ]);
+  return updated;
 }
 
 export async function bulkUpdateSubmissionStatuses(updates) {
+  const sealedUpdates = await Promise.all(
+    updates.map(async ({ sequence_number, status, additionalFields }) => ({
+      sequence_number,
+      status,
+      sealed: await sealStatusFields(sequence_number, additionalFields),
+    }))
+  );
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction("submissions", "readwrite");
     const store = tx.objectStore("submissions");
     const subsToDecrypt = [];
 
-    if (updates.length === 0) {
+    if (sealedUpdates.length === 0) {
       resolve([]);
       return;
     }
 
-    for (const update of updates) {
-      const { sequence_number, status, additionalFields = {} } = update;
+    for (const { sequence_number, status, sealed } of sealedUpdates) {
       const getReq = store.get(sequence_number);
 
       getReq.onsuccess = () => {
@@ -835,7 +863,7 @@ export async function bulkUpdateSubmissionStatuses(updates) {
           reject(new Error(`Submission ${sequence_number} not found`));
           return;
         }
-        applySafeStatusMutation(sub, status, additionalFields);
+        applySealedStatusMutation(db.name, sub, status, sealed);
 
         const putReq = store.put(sub);
         putReq.onsuccess = () => {
@@ -1069,6 +1097,8 @@ export async function flagLockedEntriesForPinReset(userId) {
         delete sub.subject_id;
         delete sub.username;
         delete sub.resolved_answers;
+        delete sub.change_reason;
+        delete sub.change_reason_encrypted;
         if (wasUnsynced) {
           sub.status = "DECRYPTION_ERROR";
           sub.locked = true;

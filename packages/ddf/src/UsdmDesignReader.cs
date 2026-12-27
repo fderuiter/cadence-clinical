@@ -858,6 +858,7 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
         var valueKind = terminology is not null
             ? ObservationValueKind.Coded
             : MapUsdmDatatype(rawDatatype, unit, itemId);
+        var format = ItemDatatypes.FormatOf(rawDatatype, valueKind, message => _notes.Add(new UsdmImportNote(itemId, message)));
 
         if (primaryProp is { } selectedPrimary)
         {
@@ -880,7 +881,8 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
             Terminology: terminology,
             Required: required,
             Purpose: null,
-            ValueKind: valueKind);
+            ValueKind: valueKind,
+            Format: format);
     }
 
     private static JsonElement? SelectPrimaryProperty(IReadOnlyList<JsonElement> enabledProps, string bcCode)

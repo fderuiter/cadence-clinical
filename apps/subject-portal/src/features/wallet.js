@@ -24,7 +24,13 @@ export function resetWalletHydrationAttempt() {
   lastHydratedAttemptKey = "";
 }
 
-registerLogoutHook(resetWalletHydrationAttempt);
+registerLogoutHook(({ signedOut }) => {
+  resetWalletHydrationAttempt();
+  // A lock keeps the keys, so the same participant can't repeat a payout.
+  if (!signedOut) return;
+  clearStoredIdempotencyRecord(EXPENSE_IDEM_STORAGE_KEY);
+  clearStoredIdempotencyRecord(DISBURSE_IDEM_STORAGE_KEY);
+});
 
 function generateIdempotencyKey(prefix = "idem") {
   if (isDemoModeActive()) {
@@ -49,10 +55,8 @@ function readStoredIdempotencyRecord(storageKey) {
 
 function writeStoredIdempotencyRecord(storageKey, fingerprint, key) {
   try {
-    globalThis.sessionStorage?.setItem(
-      storageKey,
-      JSON.stringify({ fingerprint, key })
-    );
+    const record = JSON.stringify({ fingerprint, key });
+    globalThis.sessionStorage?.setItem(storageKey, record);
   } catch {
     // Ignore storage write errors in restricted contexts
   }
@@ -72,13 +76,10 @@ function resolveIdempotencyKey({
   fingerprint,
   explicitKey,
 }) {
-  if (typeof explicitKey === "string" && explicitKey.trim()) {
-    return explicitKey.trim();
-  }
+  const explicit = typeof explicitKey === "string" && explicitKey.trim();
+  if (explicit) return explicit;
   const stored = readStoredIdempotencyRecord(storageKey);
-  if (stored && stored.fingerprint === fingerprint) {
-    return stored.key;
-  }
+  if (stored?.fingerprint === fingerprint) return stored.key;
   const nextKey = generateIdempotencyKey(prefix);
   writeStoredIdempotencyRecord(storageKey, fingerprint, nextKey);
   return nextKey;

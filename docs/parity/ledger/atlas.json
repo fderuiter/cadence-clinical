@@ -1395,6 +1395,7 @@
       "platform/core/Cadence.Core.GxP/Security/GxPSecurity.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Etmf/EtmfCompletenessOutboxPostgresTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfTaxonomyCompletenessSignOffAndOutboxTests.cs"
     ],
@@ -1945,6 +1946,7 @@
       "apps/web/src/views/DocumentManagerView.vue"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Etmf/EtmfCompletenessOutboxPostgresTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasGreenlightHttpEndpointTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDocumentTaxonomyCompletenessTests.cs",

@@ -22,6 +22,7 @@ import { isDemoModeActive } from "../utils/demoMode.js";
 import { logAuditRecord } from "./audit.js";
 import { renderCompliance } from "./compliance.js";
 import { resolveConsentStudyKey } from "./consent-edge.js";
+import { resolveActiveConsentRevision } from "./consent-revision.js";
 import { humanizeValidationError } from "./site-support.js";
 import {
   checkOnline,
@@ -79,7 +80,7 @@ async function computePayloadSha256Hex(serialized) {
   ).join("");
 }
 
-function buildSingleSubmissionPayload(item) {
+function buildSingleSubmissionPayload(item, consentRevision) {
   const idempotencyKey = resolveStableItemIdempotencyKey(item);
   if (!idempotencyKey || !hasValidDeviceTimestamp(item)) {
     throw new Error("Invalid sync item");
@@ -88,8 +89,7 @@ function buildSingleSubmissionPayload(item) {
     participantKey: item.subject_id || state.session.userId,
     diaryId: item.diary_id,
     idempotencyKey,
-    consentRevision:
-      item.consent_revision || state.consentContent?.consent_revision || "v1.0",
+    consentRevision,
     deviceTimestampUtc: item.device_timestamp.trim(),
     answersJson: JSON.stringify(item.answers ?? {}),
     offlineSyncMarkersJson: JSON.stringify({
@@ -100,8 +100,13 @@ function buildSingleSubmissionPayload(item) {
   };
 }
 
-async function buildOfflineSubmissionEnvelope(validSubmissions) {
-  const submissions = validSubmissions.map(buildSingleSubmissionPayload);
+async function buildOfflineSubmissionEnvelope(
+  validSubmissions,
+  consentRevision
+) {
+  const submissions = validSubmissions.map((item) =>
+    buildSingleSubmissionPayload(item, consentRevision)
+  );
   const first = submissions[0];
   const keys = submissions.map((s) => s.idempotencyKey);
   return {
@@ -109,7 +114,7 @@ async function buildOfflineSubmissionEnvelope(validSubmissions) {
       keys.length === 1
         ? `offline-${keys[0]}`
         : `offline-${validSubmissions[0].client_id || "portal"}-${keys.join("+")}`,
-    consentRevision: first.consentRevision,
+    consentRevision,
     participantKey: first.participantKey,
     capturedAtUtc: first.deviceTimestampUtc,
     payloadHash: `sha256:${await computePayloadSha256Hex(JSON.stringify(submissions))}`,
@@ -267,7 +272,8 @@ function pushAcceptedOfflineReceipt(updates, items, res) {
 
 async function isolateSubmissionsIndividually(
   validSubmissions,
-  offlineEndpoint
+  offlineEndpoint,
+  consentRevision
 ) {
   const updates = [];
   let hasQuarantined = false;
@@ -281,7 +287,7 @@ async function isolateSubmissionsIndividually(
     try {
       const singleRes = await postJson(
         eproSubmitEndpoint,
-        buildSingleSubmissionPayload(item),
+        buildSingleSubmissionPayload(item, consentRevision),
         reason
       );
 
@@ -319,7 +325,7 @@ async function isolateSubmissionsIndividually(
         try {
           const res = await postJson(
             offlineEndpoint,
-            await buildOfflineSubmissionEnvelope([item]),
+            await buildOfflineSubmissionEnvelope([item], consentRevision),
             reason
           );
           if (res?.accepted) pushAcceptedOfflineReceipt(updates, [item], res);
@@ -384,9 +390,7 @@ function scheduleExponentialRetry({
           attempt: currentAttempt + 1,
         });
       }, nextDelay);
-      if (timer && typeof timer.unref === "function") {
-        timer.unref();
-      }
+      timer?.unref?.();
       state.__syncRetryTimer = timer;
     }
   } else {
@@ -556,9 +560,21 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
   const offlineSubmissionsEndpoint = resolveParticipantEndpoint(
     "offline-submissions"
   );
-  const payload = await buildOfflineSubmissionEnvelope(validSubmissions);
 
   try {
+    const consentRevision = await resolveActiveConsentRevision(
+      resolveConsentStudyKey(),
+      dispatchApi
+    );
+    if (!consentRevision && isAuthenticatedSession()) {
+      // Try again later: a guessed revision would misstate the consent, and an
+      // empty one would be refused and set the survey aside.
+      throw new Error("Your signed study consent could not be confirmed.");
+    }
+    const payload = await buildOfflineSubmissionEnvelope(
+      validSubmissions,
+      consentRevision
+    );
     let updates = [];
     let hasQuarantined = false;
     let isolatedQuarantinedCount = 0;
@@ -572,15 +588,22 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
       );
 
       if (response && response.results) {
-        const hasKeys = response.results.some((res) => {
-          return (
-            (res.offline_sync_markers?.sequence_number !== undefined &&
-              res.offline_sync_markers?.client_id !== undefined) ||
-            (res.sequence_number !== undefined && res.client_id !== undefined)
-          );
-        });
-
-        const recordBatchSubmissionResult = (item, res) => {
+        const keyedResults = response.results.map((res) => ({
+          res,
+          seq: res.offline_sync_markers?.sequence_number ?? res.sequence_number,
+          clientId: res.offline_sync_markers?.client_id ?? res.client_id,
+        }));
+        // Results that carry no keys are matched by their position.
+        const hasKeys = keyedResults.some(
+          ({ seq, clientId }) => seq !== undefined && clientId !== undefined
+        );
+        keyedResults.forEach(({ res, seq, clientId }, index) => {
+          const item = hasKeys
+            ? validSubmissions.find(
+                (q) => q.sequence_number === seq && q.client_id === clientId
+              )
+            : validSubmissions[index];
+          if (!item) return;
           const isQuar = res.status === "QUARANTINED";
           if (isQuar) hasQuarantined = true;
           updates.push(
@@ -592,31 +615,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
               isQuar ? QUARANTINE_VERSION_MSG : null
             )
           );
-        };
-
-        if (hasKeys) {
-          for (const res of response.results) {
-            const resSeq =
-              res.offline_sync_markers?.sequence_number ?? res.sequence_number;
-            const resClientId =
-              res.offline_sync_markers?.client_id ?? res.client_id;
-            const item = validSubmissions.find(
-              (q) => q.sequence_number === resSeq && q.client_id === resClientId
-            );
-            if (item) {
-              recordBatchSubmissionResult(item, res);
-            }
-          }
-        } else {
-          // Graceful fallback to index matching
-          for (let i = 0; i < validSubmissions.length; i++) {
-            const item = validSubmissions[i];
-            const res = response.results[i];
-            if (res) {
-              recordBatchSubmissionResult(item, res);
-            }
-          }
-        }
+        });
       } else if (response && response.accepted) {
         pushAcceptedOfflineReceipt(updates, validSubmissions, response);
       }
@@ -632,7 +631,8 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
         transientError: transientFallbackError,
       } = await isolateSubmissionsIndividually(
         validSubmissions,
-        offlineSubmissionsEndpoint
+        offlineSubmissionsEndpoint,
+        consentRevision
       ));
     }
 

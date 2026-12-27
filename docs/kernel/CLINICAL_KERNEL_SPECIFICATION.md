@@ -285,8 +285,10 @@ Command → Authenticate → Resolve Actor → Authorize (§9.3) → Check conse
 ```
 
 - **K-TX-1** One command changes **one aggregate**, or the member Observations of one CollectionInstance (K-FACT-6)
-  under that instance's exclusive lock and the shared scope locks that cover it (§10.5). Other multi-aggregate
-  processes are sagas driven by events (ADR-2622).
+  under that instance's exclusive lock and the shared scope locks that cover it (§10.5). A module command that changes
+  one module aggregate may also add the one query Assertion that states the change
+  (ADR-KERNEL-20261227-query-assertions-join-the-module-command). Other multi-aggregate processes are sagas driven by
+  events (ADR-2622).
 - **K-TX-2** Events, audit, provenance, lineage and outbox rows are written in the same transaction as the
   state change, or the change does not happen.
 - **K-TX-3** Commands carry an idempotency key and a reason for change (mutations). Replaying a key with the
@@ -724,7 +726,9 @@ from the governing item. Participant-level reconsent to an earlier version is no
 **Implemented** (ADR-2623, #5363): an Observation's value is a typed `ObservationValue` (`Quantity` with a UCUM unit,
 the entered precision and an optional comparator, `Coded` naming its code-system version, `DateTime` at its ISO 8601
 precision, `Text`, `Boolean`, `Missing` with a null flavor and optional detail). A `CollectionItem` admits only the
-values it can hold, and a mapping writes `Missing` as `--STAT = NOT DONE` with `--REASND` (K-FACT-3). Derived
+values it can hold; an observation recorded outside a form takes only the value types the governing protocol version
+declares for its concept, when it declares any. A mapping writes `Missing` as `--STAT = NOT DONE` with `--REASND`
+(K-FACT-3). Derived
 normalisation, reference-range flags and toxicity grades (the rest of K-FACT-2) are not implemented yet.
 
 ### 8.2 Assertion
