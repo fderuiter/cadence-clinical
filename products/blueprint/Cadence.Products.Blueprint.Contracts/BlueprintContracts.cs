@@ -137,6 +137,7 @@ public sealed record AmendmentImpactRequest(
 /// <param name="StructuralDiffCount">Count of structural protocol element changes reported by Kernel simulation.</param>
 /// <param name="AffectedParticipantCount">Count of visible participants impacted by the simulated amendment.</param>
 /// <param name="ReconsentParticipantCount">Count of visible participants requiring re-consent under the simulated amendment.</param>
+/// <param name="EvidenceRiskReasons">Why prior evidence is not reported as preserved, as sorted reason codes; empty when it is.</param>
 public sealed record AmendmentBlastRadiusReport(
     Guid AssessmentId,
     ClinicalTenantId TenantKey,
@@ -156,4 +157,5 @@ public sealed record AmendmentBlastRadiusReport(
     int? MaskedDependentsCount = null,
     int? StructuralDiffCount = null,
     int? AffectedParticipantCount = null,
-    int? ReconsentParticipantCount = null);
+    int? ReconsentParticipantCount = null,
+    IReadOnlyList<string>? EvidenceRiskReasons = null);

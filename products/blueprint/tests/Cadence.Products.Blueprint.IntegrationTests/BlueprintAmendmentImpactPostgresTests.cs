@@ -80,6 +80,8 @@ public sealed class BlueprintAmendmentImpactPostgresTests(ThrowawayPostgresDatab
         report.SimulationResultHash.Should().NotBeNullOrWhiteSpace();
         report.PreservesPriorEvidence.Should().BeFalse("a saved heart rate depends on the item the amendment changes");
         (await ReadRiskReasonsAsync(database.AdminDatabaseConnectionString!, tenant)).Should().Equal("collected_evidence_affected");
+        report.EvidenceRiskReasons.Should().Equal("collected_evidence_affected");
+        (await ListAsync(client, study)).Should().ContainSingle().Which.EvidenceRiskReasons.Should().Equal("collected_evidence_affected");
         report.AffectedForms.Should().Contain("ACT_VITALS.BC_HR");
         report.AffectedVisits.Should().NotContain("ACT_VITALS.BC_HR", "a form item is not a visit");
     }
@@ -126,7 +128,7 @@ public sealed class BlueprintAmendmentImpactPostgresTests(ThrowawayPostgresDatab
         report.AffectedVisits.Should().Contain("SAI_2").And.NotContain("ACT_TEMP");
         report.PreservesPriorEvidence.Should().BeTrue("the amendment only adds a visit and its form");
         (await ReadRiskReasonsAsync(database.AdminDatabaseConnectionString!, tenant)).Should().BeEmpty();
-        (await ListAsync(client, study)).Should().ContainSingle(r => r.PreservesPriorEvidence);
+        (await ListAsync(client, study)).Should().ContainSingle(r => r.PreservesPriorEvidence && r.EvidenceRiskReasons!.Count == 0);
     }
 
     [Fact]

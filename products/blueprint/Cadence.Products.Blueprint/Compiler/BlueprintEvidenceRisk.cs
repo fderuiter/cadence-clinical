@@ -20,6 +20,9 @@ internal static class BlueprintEvidenceRisk
     /// <summary>No Kernel version of the amended protocol was compared, so nothing collected was examined.</summary>
     public const string NotAssessed = "not_assessed";
 
+    /// <summary>The assessment was saved before these reasons were recorded, so its verdict followed a weaker rule.</summary>
+    public const string EarlierRule = "earlier_rule";
+
     /// <summary>The amended version is a first version, or its parent may not be disclosed.</summary>
     public const string NoBaseline = "no_baseline";
 

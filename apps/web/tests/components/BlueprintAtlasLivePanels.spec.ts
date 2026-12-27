@@ -149,8 +149,9 @@ describe("Blueprint & Atlas Live Governance Panels", () => {
         affected_visits: [],
         affected_forms: ["ECG"],
         affected_participant_count: 3,
-        preserves_prior_evidence: true,
+        preserves_prior_evidence: false,
         simulation_result_hash: "sha256:compared",
+        evidence_risk_reasons: ["collected_evidence_affected"],
         evaluated_at_utc: "2026-12-01T12:00:00Z",
       },
       {
@@ -179,6 +180,8 @@ describe("Blueprint & Atlas Live Governance Panels", () => {
     const unassessed = rows.find((row) => row.text().includes("v2.0 → v3.0"));
     expect(unassessed?.text()).toContain("Not assessed");
     expect(unassessed?.text()).not.toContain("Preserved");
+    const atRisk = rows.find((row) => row.text().includes("v1.0 → v2.0"));
+    expect(atRisk?.text()).toContain("collected data depends on the change");
   });
 
   it("renders Atlas essential documents, completeness banner, and Part 11 signature evidence", async () => {

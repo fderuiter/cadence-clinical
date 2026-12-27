@@ -575,9 +575,11 @@ public sealed class BlueprintArtifactAndPromotionTests
         (await compiler.ListAmendmentImpactsAsync(tenantKey, studyKey, ct)).Should().ContainSingle();
     }
 
-    [Fact]
+    [Theory]
     [KernelRule("K-PROT-2")]
-    public async Task ListAmendmentImpacts_RowSavedWithoutAComparison_NeverReadsAsPreserved()
+    [InlineData(null, "not_assessed")]
+    [InlineData("sha256:compared-under-the-earlier-rule", "earlier_rule")]
+    public async Task ListAmendmentImpacts_RowSavedBeforeReasonsWereRecorded_SaysWhyItIsNotPreserved(string? resultHash, string expected)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         var (compiler, _, _, _, db) = CreateSut();
@@ -592,6 +594,7 @@ public sealed class BlueprintArtifactAndPromotionTests
             BaselineVersion = "v1.0",
             TargetVersion = "v2.0",
             PreservesPriorEvidence = true,
+            SimulationResultHash = resultHash,
             AuditBlockHash = "sha256:saved-before-the-rule",
             CreatedBy = "designer",
             ReasonForChange = "Saved before a comparison was required",
@@ -600,7 +603,9 @@ public sealed class BlueprintArtifactAndPromotionTests
 
         IReadOnlyList<AmendmentBlastRadiusReport> listed = await compiler.ListAmendmentImpactsAsync(tenantKey, studyKey, ct);
 
-        listed.Should().ContainSingle().Which.PreservesPriorEvidence.Should().BeFalse();
+        AmendmentBlastRadiusReport report = listed.Should().ContainSingle().Subject;
+        report.PreservesPriorEvidence.Should().BeFalse();
+        report.EvidenceRiskReasons.Should().Equal(expected);
     }
 
     /// <summary>

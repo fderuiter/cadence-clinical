@@ -341,7 +341,8 @@ public sealed partial class BlueprintCompilerService(
             MaskedDependentsCount: evaluation.MaskedDependentsCount,
             StructuralDiffCount: evaluation.StructuralDiffCount,
             AffectedParticipantCount: evaluation.AffectedParticipantCount,
-            ReconsentParticipantCount: evaluation.ReconsentParticipantCount);
+            ReconsentParticipantCount: evaluation.ReconsentParticipantCount,
+            EvidenceRiskReasons: evaluation.EvidenceRiskReasons);
     }
 
     /// <inheritdoc />
@@ -364,7 +365,12 @@ public sealed partial class BlueprintCompilerService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return [.. rows.Select(static row => new AmendmentBlastRadiusReport(
+        Dictionary<string, IReadOnlyList<string>> recordedReasons = await ReadRecordedRiskReasonsAsync(tenantKey, rows, cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(row => ToReport(row, RiskReasonsOf(row, recordedReasons)))];
+    }
+
+    private static AmendmentBlastRadiusReport ToReport(BlueprintAmendmentImpact row, IReadOnlyList<string> riskReasons) =>
+        new(
             row.Id,
             row.TenantId,
             row.StudyKey,
@@ -374,8 +380,7 @@ public sealed partial class BlueprintCompilerService(
             DeserializeStringList(row.AffectedFormsJson),
             DeserializeStringList(row.AffectedEditChecksJson),
             DeserializeStringList(row.RegressedRuleIdsJson),
-            // Rows saved before a comparison was required claimed preservation with nothing examined; never repeat that.
-            row.PreservesPriorEvidence && row.SimulationResultHash is not null,
+            row.PreservesPriorEvidence && riskReasons.Count == 0,
             row.AuditBlockHash,
             row.EvaluatedAtUtc,
             SimulationReportArtifactId: row.SimulationReportArtifactId,
@@ -384,8 +389,8 @@ public sealed partial class BlueprintCompilerService(
             MaskedDependentsCount: row.MaskedDependentsCount,
             StructuralDiffCount: row.StructuralDiffCount,
             AffectedParticipantCount: row.AffectedParticipantCount,
-            ReconsentParticipantCount: row.ReconsentParticipantCount))];
-    }
+            ReconsentParticipantCount: row.ReconsentParticipantCount,
+            EvidenceRiskReasons: riskReasons);
 
     private static IReadOnlyList<string> DeserializeStringList(string json) =>
         string.IsNullOrWhiteSpace(json)

@@ -100,6 +100,9 @@
         >
           {{ evidenceStates[evidenceState(row)].badge }}
         </span>
+        <small v-if="riskReasons(row)" class="blueprint-muted-note">
+          {{ riskReasons(row) }}
+        </small>
       </template>
       <template #cell-evaluated_at_utc="{ row }">
         <ClinicalTimestamp
@@ -198,8 +201,36 @@ const evidenceStates: Record<
     banner: "Evidence Not Assessed",
   },
 };
+const riskReasonLabels: Record<string, string> = {
+  not_assessed: "nothing was compared; promote both versions and run it again",
+  earlier_rule: "assessed under an earlier rule; run it again",
+  no_baseline: "no earlier version to compare with",
+  baseline_unverified: "the baseline version was never promoted",
+  target_unverified: "the target version was never promoted",
+  historical_view: "assessed as of an earlier time",
+  assessment_incomplete: "the comparison was incomplete",
+  evidence_masked: "some affected evidence is hidden from you",
+  visit_removed: "a visit is removed",
+  form_removed: "a form is removed",
+  element_removed: "part of the design is removed",
+  collected_evidence_affected: "collected data depends on the change",
+  design_gap: "the amended design has an error",
+  projection_affected: "dataset records change",
+  validation_error_opened: "collected data now fails a check",
+  edit_check_regressed: "an edit check behaves differently",
+};
+function riskReasons(report: AmendmentBlastRadiusReport): string {
+  return (report.evidence_risk_reasons ?? [])
+    .map((reason) => riskReasonLabels[reason] ?? reason.replaceAll("_", " "))
+    .join("; ");
+}
 function evidenceState(report: AmendmentBlastRadiusReport): EvidenceState {
-  if (!report.simulation_result_hash) return "not-assessed";
+  if (
+    !report.simulation_result_hash ||
+    report.evidence_risk_reasons?.includes("earlier_rule")
+  ) {
+    return "not-assessed";
+  }
   return report.preserves_prior_evidence ? "preserved" : "at-risk";
 }
 function participantCount(report: AmendmentBlastRadiusReport): string {
@@ -240,7 +271,7 @@ const bannerSummary = computed<string>(() => {
   }
   const versions = `Latest assessment v${latest.baseline_version} → v${latest.target_version}`;
   if (evidenceState(latest) === "not-assessed") {
-    return `${versions}: collected evidence was not examined. Promote both versions, then run the dry-run again.`;
+    return `${versions}: ${riskReasons(latest) || riskReasonLabels.not_assessed}.`;
   }
   return `${versions}: ${latest.affected_visits.length} visit(s), ${latest.affected_forms.length} form(s), ${latest.affected_participant_count ?? "unknown"} participant(s).`;
 });

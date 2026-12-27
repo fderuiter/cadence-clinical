@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Database.Tenancy;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Products.Blueprint.Persistence;
 
@@ -127,5 +129,54 @@ public sealed partial class BlueprintCompilerService
             requested,
             promoted.Where(b => b.ProtocolVersion == baselineVersion).Select(b => b.KernelVersionId).ToHashSet(),
             targets.ToHashSet());
+    }
+
+    /// <summary>Reads each assessment's reasons from the audit entry it committed with, keyed by block hash.</summary>
+    private async Task<Dictionary<string, IReadOnlyList<string>>> ReadRecordedRiskReasonsAsync(
+        ClinicalTenantId tenantKey,
+        List<BlueprintAmendmentImpact> rows,
+        CancellationToken cancellationToken)
+    {
+        string[] hashes = [.. rows.Select(static r => r.AuditBlockHash)];
+        var entries = await _db.AuditLogEntries
+            .AsNoTracking()
+            .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == tenantKey
+                && hashes.Contains(e.BlockHash))
+            .Select(e => new { e.BlockHash, e.ChangesJson })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var reasons = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.ChangesJson))
+            {
+                continue;
+            }
+
+            using JsonDocument payload = JsonDocument.Parse(entry.ChangesJson);
+            if (payload.RootElement.TryGetProperty("evidence_risk_reasons", out JsonElement recorded))
+            {
+                reasons[entry.BlockHash] = recorded.Deserialize<string[]>() ?? [];
+            }
+        }
+
+        return reasons;
+    }
+
+    /// <summary>
+    /// The reasons recorded with an assessment. One saved before reasons were recorded may have claimed preservation
+    /// with nothing examined, or with collected values depending on the change, so its verdict is never repeated.
+    /// </summary>
+    private static IReadOnlyList<string> RiskReasonsOf(
+        BlueprintAmendmentImpact row,
+        Dictionary<string, IReadOnlyList<string>> recordedReasons)
+    {
+        if (recordedReasons.TryGetValue(row.AuditBlockHash, out IReadOnlyList<string>? recorded))
+        {
+            return recorded;
+        }
+
+        return row.SimulationResultHash is null ? [BlueprintEvidenceRisk.NotAssessed] : [BlueprintEvidenceRisk.EarlierRule];
     }
 }

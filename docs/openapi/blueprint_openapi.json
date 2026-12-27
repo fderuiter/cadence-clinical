@@ -990,6 +990,15 @@
               "string"
             ],
             "format": "int32"
+          },
+          "evidence_risk_reasons": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
