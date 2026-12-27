@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { signIn } from "../src/features/auth.js";
+import { login, signIn } from "../src/features/auth.js";
 import { verifyOfflinePinCredential } from "../src/features/epro-offline-queue.js";
 import {
   cancelPINReset,
@@ -131,6 +131,7 @@ describe("Offline vault, PIN lockout and idle lock (CAD-3319)", () => {
 
   afterEach(() => {
     unmountApp();
+    window.history.replaceState(null, "", "/");
     window.__MOCK_TEST_ENV__ = true;
     delete window.Keycloak;
     delete window.keycloakInstance;
@@ -483,6 +484,17 @@ describe("Offline vault, PIN lockout and idle lock (CAD-3319)", () => {
       actAs(PARTICIPANT);
       await initializeApp();
       fillStores();
+      // Views stay mounted, so what was drawn into them is still in the page.
+      const drawnByHand = [
+        "questionnaire-form-container",
+        "consent-clauses-container",
+        "consent-questions-container",
+        "compliance-rate-pct",
+        "portal-ledger-timeline",
+      ];
+      for (const id of drawnByHand) {
+        document.getElementById(id).innerHTML = `<p>${FREE_TEXT}</p>`;
+      }
 
       await handlePortalIdleLock();
 
@@ -543,6 +555,32 @@ describe("Offline vault, PIN lockout and idle lock (CAD-3319)", () => {
       expect(initCalls).toHaveLength(1);
       expect(state.session.token).toBeNull();
       expect(state.session.userId).toBeNull();
+    });
+
+    it("signing in again comes back to the portal, not to the notice shown while signed out", async () => {
+      window.keycloakInstance = { login: vi.fn() };
+      const loginOptions = window.keycloakInstance.login.mock.calls;
+      const search = "?studyId=CADENCE-101&screen=consent";
+
+      actAs(PARTICIPANT);
+      await handlePortalIdleLock();
+      // The locked portal is opened again in a new tab.
+      sessionStorage.clear();
+      delete window.__MOCK_TEST_ENV__;
+      window.history.replaceState(null, "", `/unavailable${search}`);
+      await login();
+
+      expect(loginOptions).toHaveLength(1);
+      expect(loginOptions[0][0].prompt).toBe("login");
+      console.error(
+        "DBG",
+        loginOptions[0][0],
+        JSON.stringify({ ...sessionStorage }),
+        location.href
+      );
+      const comesBackTo = new URL(loginOptions[0][0].redirectUri);
+      expect(comesBackTo.pathname).not.toContain("unavailable");
+      expect(comesBackTo.search).toBe(search);
     });
 
     it("forgets wallet request keys on sign-out, and keeps them when the session only locked", async () => {

@@ -48,6 +48,7 @@ import {
   readStoredScopeIds,
 } from "./auth-storage.js";
 import { renderCompliance } from "./compliance.js";
+import { clearHandDrawnViews } from "./hand-drawn-views.js";
 import { renderInbox } from "./inbox.js";
 import { checkPINWrapper, clearPendingResetMasterKey } from "./pin.js";
 import { resetPinUnlockState } from "./pin-vault.js";
@@ -190,8 +191,10 @@ function getPortalCurrentReturnUrl() {
   if (typeof window === "undefined" || !window.location) {
     return null;
   }
-  const defaultBase = import.meta.env?.BASE_URL || "/subject-portal/";
-  return `${window.location.pathname || defaultBase}${window.location.search || ""}${window.location.hash || ""}`;
+  const { pathname, search, hash } = window.location;
+  const path = pathname || import.meta.env?.BASE_URL || "/subject-portal/";
+  // Signing in opens the screens, so come back to the start, not to the notice.
+  return `${path.replace(/\/unavailable$/, "/")}${search || ""}${hash || ""}`;
 }
 
 function applyRestoredReturnUrl(savedReturnUrl) {
@@ -720,14 +723,13 @@ function clearPortalStorageOnLogout() {
   }
 }
 
-// Empties the stores and the views that the feature modules draw by hand.
+// Empties the stores and the page.
 function clearParticipantWorkspace({ signedOut }) {
   resetSyncRetryInfo();
   clearPendingResetMasterKey();
   clearInMemoryKey();
   resetAllParticipantStores();
-  const surveyForm = document.getElementById("questionnaire-form-container");
-  if (surveyForm) surveyForm.innerHTML = "";
+  clearHandDrawnViews();
   void renderSyncQueueList([]);
   setActiveUserId(null);
   renderTasks();

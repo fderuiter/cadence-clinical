@@ -112,7 +112,7 @@ test.describe("Idle lock on the deployed portal build", () => {
         async login(options) {
           sessionStorage.setItem("idp_login", JSON.stringify(options));
           sessionStorage.setItem("idp_returning", "1");
-          window.location.reload();
+          window.location.assign(options.redirectUri);
         }
         async updateToken() {
           return false;
