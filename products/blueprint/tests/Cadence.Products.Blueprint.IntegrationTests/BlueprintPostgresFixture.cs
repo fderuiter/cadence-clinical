@@ -144,9 +144,20 @@ public sealed class BlueprintPostgresFixture : ProductSchemaPostgresFixture<Blue
                             }
                         });
                 });
+                // This host has no Kernel lock ledger, and without one every study reads as locked. Tests of the lock
+                // itself replace this again.
+                builder.ConfigureServices(static services =>
+                    services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, WritableStudies>()));
                 configure?.Invoke(builder);
             },
             cancellationToken);
+
+    /// <summary>Reports every study as open for clinical writes.</summary>
+    internal sealed class WritableStudies : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
 
     /// <summary>Grants all Blueprint read/write/amendment capabilities for <paramref name="studyKey"/>.</summary>
     public static void GrantBlueprintAuthorities(
