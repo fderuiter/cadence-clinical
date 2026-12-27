@@ -1869,18 +1869,22 @@
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Evidence/CollectionCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ConceptValueKinds.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs"
     ],
     "test_evidence": [
       "apps/web/tests/views/ObservationView.spec.ts",
       "tests/Cadence.IntegrationTests/Kernel/KernelCollectionPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelObservationDatatypePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-2623"
+    ],
     "amb_refs": [],
-    "gap_summary": "Typed values round trip. Prove missing required concept datatype rejects capture on every admitted path.",
+    "gap_summary": "Direct, corrected and form capture reject a value of another type than the governing protocol declares for the concept. A concept the protocol does not collect has no declared datatype, because the Concept Registry holds none.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -1915,9 +1919,11 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-2624"
+    ],
     "amb_refs": [],
-    "gap_summary": "Collection validation exists. Prove absolute bounds reject direct and grouped values before durable recording.",
+    "gap_summary": "No absolute bounds are modelled on concepts or collection items. Refusing a numeric value on a bound conflicts with kernel specification section 10.2 and ADR-2624, which record it and raise a finding, so the disposition needs a decision.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

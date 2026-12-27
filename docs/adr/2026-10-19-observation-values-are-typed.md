@@ -2,7 +2,7 @@
 
 - **ID:** ADR-2623
 - **Date:** 2026-10-19
-- **Last-Revised:** 2026-12-01
+- **Last-Revised:** 2026-12-27
 - **Status:** Accepted
 - **Category:** legacy
 - **Scope:** Folio
@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** ADR-2463, ADR-2620
 - **Related-ADRs:** None
-- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs
+- **Enforced-By:** tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs, tests/Cadence.IntegrationTests/Kernel/KernelObservationDatatypePostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter (accepted the recommended options on 2026-10-19)
 - **Issue:** #5363 (gate 3 of #5310, under #4719)
@@ -126,3 +126,11 @@ Mapping specifications gain the optional `status` and `reasonNotDone` result var
 - **Verification Plan:** `ObservationValueTests` (JSON shape and round trips, validation, `Admits`, mapping),
   `KernelObservationPostgresTests` (jsonb round trip and correcting a missing value) and
   `KernelObservationHostPostgresTests` (HTTP and browser-to-database correction of a quantity).
+
+## Amendment (2026-12-27)
+
+The kind check of §4.2 also covers an observation that belongs to no form. `RecordObservation`, and `CorrectObservation`
+of such an observation, refuse a value with `K.Observation.ValueInvalid` (422) when the protocol version governing the
+enrollment at the observed time collects the concept and no item collecting it takes the value's kind. Only the kind is
+checked: the value carries its own unit and code system, a `missing` value fits every concept, and a concept the governing
+version does not collect has no declared kind. Ranges stay edit checks that never refuse a fact (ADR-2624).
