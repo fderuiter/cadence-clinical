@@ -246,7 +246,8 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
 
     private static WebhookDeliveryResult ClassifyHttpFailure(int statusCode)
     {
-        if (statusCode is >= 500 or 408 or 429)
+        // 409 is Atlas losing a concurrent update or a study lock being active; both can clear on their own.
+        if (statusCode is >= 500 or 408 or 409 or 429)
         {
             return WebhookDeliveryResult.Transient($"HTTP {statusCode}");
         }

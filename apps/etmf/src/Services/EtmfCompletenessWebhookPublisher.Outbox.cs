@@ -9,6 +9,7 @@ using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Core.Domain;
 using Cadence.Database;
 using Cadence.Database.Audit;
+using Cadence.Database.Concurrency;
 using Cadence.Kernel.Tenancy;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
@@ -21,7 +22,24 @@ namespace Cadence.Apps.Etmf.Services;
 public sealed partial class HttpEtmfCompletenessWebhookPublisher
 {
     public const string OutboxEventType = "etmf.completeness.webhook";
-    public const int MaxDeliveryAttempts = 5;
+
+    /// <summary>
+    /// Attempts before a message is left for an operator. With <see cref="RetryDelay"/> the attempts span a little
+    /// over an hour of failures. <c>etmf.pending_completeness_tenant_ids()</c> holds the same number in SQL, so a
+    /// change here needs a migration.
+    /// </summary>
+    public const int MaxDeliveryAttempts = 12;
+
+    /// <summary>
+    /// How long a claimed message stays invisible to other workers. It outlasts <see cref="DeliveryTimeout"/>, so a
+    /// live worker finishes before its lease ends and only a dead worker's message is claimed again.
+    /// </summary>
+    private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(2);
+
+    private static readonly TimeSpan DeliveryTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan BaseRetryDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(15);
+    private const int MaxMessagesPerPass = 25;
 
     private static readonly JsonSerializerOptions OutboxJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -85,119 +103,271 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
         dbContext.TransactionalOutbox.Add(outboxMessage);
     }
 
+    /// <summary>
+    /// Delivers due messages of the tenant bound to <paramref name="dbContext"/>, one at a time: claim a lease,
+    /// call Atlas with no transaction open, then record the outcome. The pass ends at the first failure that will
+    /// be retried, so an Atlas outage costs one attempt per pass instead of one for every queued message.
+    /// </summary>
     public async Task<int> DispatchPendingOutboxMessagesAsync(
         EtmfDbContext dbContext,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
 
-        List<TransactionalOutboxMessage> pending = await dbContext.TransactionalOutbox
-            .Where(m => m.EventType == OutboxEventType
-                        && m.DispatchedAt == null
-                        && m.Attempts < MaxDeliveryAttempts)
-            .OrderBy(m => m.CreatedAt)
-            .Take(25)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        if (pending.Count == 0)
-        {
-            return 0;
-        }
+        using IDisposable actor = AmbientAuditActorScope.BeginScope(
+            "svc:etmf-outbox-dispatcher",
+            "Dispatch eTMF completeness webhook outbox");
 
         int deliveredCount = 0;
-        foreach (TransactionalOutboxMessage message in pending)
+        for (int i = 0; i < MaxMessagesPerPass; i++)
         {
-            ct.ThrowIfCancellationRequested();
-
-            CompletenessOutboxEnvelope? envelope;
-            try
+            ClaimedMessage? claimed = await ClaimNextAsync(dbContext, ct).ConfigureAwait(false);
+            if (claimed is null)
             {
-                envelope = JsonSerializer.Deserialize<CompletenessOutboxEnvelope>(message.Payload, OutboxJsonOptions);
+                break;
             }
-            catch (JsonException ex)
+
+            WebhookDeliveryResult outcome = await DeliverClaimedAsync(dbContext, claimed, ct).ConfigureAwait(false);
+            if (!await RecordOutcomeAsync(dbContext, claimed, outcome, ct).ConfigureAwait(false))
             {
-                message.Attempts = MaxDeliveryAttempts;
-                message.LastError = TruncateError($"DEAD_LETTER: Malformed outbox payload ({ex.Message})");
-                logger.LogError(
-                    ex,
-                    "Dead-lettering eTMF completeness outbox message {OutboxId} due to malformed JSON payload.",
-                    message.Id);
+                logger.LogWarning(
+                    "eTMF completeness outbox message {OutboxId} was claimed by another worker before attempt {Attempt} finished; its outcome was discarded.",
+                    claimed.Id,
+                    claimed.Attempt);
                 continue;
             }
 
-            if (envelope is null || string.IsNullOrWhiteSpace(envelope.StudyCode))
+            if (outcome.Kind is WebhookDeliveryOutcomeKind.Delivered or WebhookDeliveryOutcomeKind.NoOp)
             {
-                message.Attempts = MaxDeliveryAttempts;
-                message.LastError = "DEAD_LETTER: Missing study_id in outbox payload.";
-                logger.LogError(
-                    "Dead-lettering eTMF completeness outbox message {OutboxId}: missing study_id.",
-                    message.Id);
-                continue;
+                deliveredCount++;
             }
+            else if (outcome.Kind == WebhookDeliveryOutcomeKind.TransientFailure)
+            {
+                break;
+            }
+        }
 
-            EtmfArtifactTaxonomy? previousTaxonomy =
-                !string.IsNullOrWhiteSpace(envelope.PreviousArtifactType)
-                || !string.IsNullOrWhiteSpace(envelope.PreviousArtifactCode)
-                    ? new EtmfArtifactTaxonomy(envelope.PreviousArtifactType, envelope.PreviousArtifactCode)
-                    : null;
+        return deliveredCount;
+    }
 
-            EtmfDocumentReviewContext? reviewContext =
-                !string.IsNullOrWhiteSpace(envelope.CurrentArtifactType)
-                || !string.IsNullOrWhiteSpace(envelope.CurrentArtifactCode)
-                    ? new EtmfDocumentReviewContext(
-                        Current: new EtmfArtifactTaxonomy(envelope.CurrentArtifactType, envelope.CurrentArtifactCode),
-                        Previous: previousTaxonomy)
-                    : null;
+    /// <summary>The wait after failed attempt number <paramref name="attempt"/>: 5 seconds, doubling up to 15 minutes.</summary>
+    private static TimeSpan RetryDelay(int attempt) =>
+        TimeSpan.FromSeconds(Math.Min(
+            BaseRetryDelay.TotalSeconds * Math.Pow(2, Math.Max(attempt, 1) - 1),
+            MaxRetryDelay.TotalSeconds));
 
-            WebhookDeliveryResult outcome = await DeliverSiteActivationCompletenessAsync(
+    /// <summary>
+    /// Leases the oldest due message of a study with no other delivery in flight. Two deliveries for one study could
+    /// otherwise reach Atlas in the wrong order and leave its activation gate on the older result. The transaction
+    /// lock makes claims of one tenant take turns, so two workers cannot both find the same study free.
+    /// </summary>
+    private async Task<ClaimedMessage?> ClaimNextAsync(EtmfDbContext dbContext, CancellationToken ct)
+    {
+        // A copy tracked since it was enqueued or last claimed would hide what other workers wrote to the row.
+        DetachOutboxMessages(dbContext);
+        try
+        {
+            TransactionalOutboxMessage? claimed = await dbContext.PersistAuditedChangesAsync(
+                async token =>
+                {
+                    if (dbContext.Database.IsNpgsql())
+                    {
+                        await dbContext.Database
+                            .ExecuteSqlAsync(
+                                $"SELECT pg_advisory_xact_lock(hashtextextended('etmf.completeness_outbox|' || current_setting('cadence.tenant_id', true), 0))",
+                                token)
+                            .ConfigureAwait(false);
+                    }
+
+                    DateTimeOffset now = clock.UtcNow;
+                    TransactionalOutboxMessage? next = await dbContext.TransactionalOutbox
+                        .Where(m => m.EventType == OutboxEventType
+                                    && m.DispatchedAt == null
+                                    && m.Attempts < MaxDeliveryAttempts
+                                    && (EF.Property<DateTimeOffset?>(m, EtmfDbContext.OutboxNextAttemptAt) == null
+                                        || EF.Property<DateTimeOffset?>(m, EtmfDbContext.OutboxNextAttemptAt) <= now)
+                                    && !dbContext.TransactionalOutbox.Any(o =>
+                                        o.EventType == OutboxEventType
+                                        && o.AggregateId == m.AggregateId
+                                        && o.DispatchedAt == null
+                                        && EF.Property<DateTimeOffset?>(o, EtmfDbContext.OutboxLeaseExpiresAt) > now))
+                        .OrderBy(m => m.CreatedAt)
+                        .ThenBy(m => m.Id)
+                        .FirstOrDefaultAsync(token)
+                        .ConfigureAwait(false);
+                    if (next is null)
+                    {
+                        return null;
+                    }
+
+                    // The attempt counts from here, so a message that kills its worker still runs out of attempts.
+                    next.Attempts++;
+                    next.LastError = $"Attempt {next.Attempts} started; no outcome recorded.";
+                    dbContext.Entry(next).Property<DateTimeOffset?>(EtmfDbContext.OutboxLeaseExpiresAt).CurrentValue = now + LeaseDuration;
+                    dbContext.Entry(next).Property<DateTimeOffset?>(EtmfDbContext.OutboxNextAttemptAt).CurrentValue = null;
+                    return next;
+                },
+                ct).ConfigureAwait(false);
+
+            return claimed is null
+                ? null
+                : new ClaimedMessage(claimed.Id, claimed.Payload, claimed.Attempts, ReadVersion(dbContext, claimed));
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The previous holder recorded its outcome between the read and the write. The next pass sees the result.
+            return null;
+        }
+        finally
+        {
+            DetachOutboxMessages(dbContext);
+        }
+    }
+
+    private async Task<WebhookDeliveryResult> DeliverClaimedAsync(
+        EtmfDbContext dbContext,
+        ClaimedMessage claimed,
+        CancellationToken ct)
+    {
+        CompletenessOutboxEnvelope? envelope;
+        try
+        {
+            envelope = JsonSerializer.Deserialize<CompletenessOutboxEnvelope>(claimed.Payload, OutboxJsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return WebhookDeliveryResult.Terminal($"Malformed outbox payload ({ex.Message})");
+        }
+
+        if (envelope is null || string.IsNullOrWhiteSpace(envelope.StudyCode))
+        {
+            return WebhookDeliveryResult.Terminal("Missing study_id in outbox payload.");
+        }
+
+        EtmfArtifactTaxonomy? previousTaxonomy =
+            !string.IsNullOrWhiteSpace(envelope.PreviousArtifactType)
+            || !string.IsNullOrWhiteSpace(envelope.PreviousArtifactCode)
+                ? new EtmfArtifactTaxonomy(envelope.PreviousArtifactType, envelope.PreviousArtifactCode)
+                : null;
+
+        EtmfDocumentReviewContext? reviewContext =
+            !string.IsNullOrWhiteSpace(envelope.CurrentArtifactType)
+            || !string.IsNullOrWhiteSpace(envelope.CurrentArtifactCode)
+                ? new EtmfDocumentReviewContext(
+                    Current: new EtmfArtifactTaxonomy(envelope.CurrentArtifactType, envelope.CurrentArtifactCode),
+                    Previous: previousTaxonomy)
+                : null;
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(DeliveryTimeout);
+        try
+        {
+            return await DeliverSiteActivationCompletenessAsync(
                 dbContext,
                 envelope.StudyCode,
                 envelope.SiteCode,
                 envelope.TenantCode,
                 envelope.ReasonForChange,
                 reviewContext,
-                ct).ConfigureAwait(false);
+                deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return WebhookDeliveryResult.Transient($"Timeout: no answer within {DeliveryTimeout.TotalSeconds:F0} seconds.");
+        }
+    }
 
-            if (outcome.Kind is WebhookDeliveryOutcomeKind.Delivered or WebhookDeliveryOutcomeKind.NoOp)
-            {
+    /// <summary>
+    /// Records what happened and gives up the lease. The row version read at the claim must still be current: if the
+    /// lease ran out and another worker claimed the row, this worker's outcome is dropped and the method returns false.
+    /// </summary>
+    private async Task<bool> RecordOutcomeAsync(
+        EtmfDbContext dbContext,
+        ClaimedMessage claimed,
+        WebhookDeliveryResult outcome,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await dbContext.PersistAuditedChangesAsync(
+                async token =>
+                {
+                    TransactionalOutboxMessage? message = await dbContext.TransactionalOutbox
+                        .SingleOrDefaultAsync(
+                            m => m.Id == claimed.Id
+                                 && EF.Property<long>(m, StandaloneConcurrencyTokenInterceptor.ShadowVersionPropertyName) == claimed.Version,
+                            token)
+                        .ConfigureAwait(false);
+                    if (message is null)
+                    {
+                        return false;
+                    }
+
+                    dbContext.Entry(message).Property<DateTimeOffset?>(EtmfDbContext.OutboxLeaseExpiresAt).CurrentValue = null;
+                    ApplyOutcome(dbContext, message, outcome);
+                    return true;
+                },
+                ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+        finally
+        {
+            DetachOutboxMessages(dbContext);
+        }
+    }
+
+    private void ApplyOutcome(EtmfDbContext dbContext, TransactionalOutboxMessage message, WebhookDeliveryResult outcome)
+    {
+        switch (outcome.Kind)
+        {
+            case WebhookDeliveryOutcomeKind.Delivered:
+            case WebhookDeliveryOutcomeKind.NoOp:
                 message.DispatchedAt = clock.UtcNow;
                 message.LastError = null;
-                deliveredCount++;
-            }
-            else if (outcome.Kind == WebhookDeliveryOutcomeKind.TerminalFailure)
-            {
+                break;
+
+            case WebhookDeliveryOutcomeKind.TerminalFailure:
                 message.Attempts = MaxDeliveryAttempts;
                 message.LastError = TruncateError($"DEAD_LETTER: {outcome.ErrorDetail}");
                 logger.LogError(
-                    "Dead-lettering eTMF completeness outbox message {OutboxId} for study {StudyId} site {SiteId}: {ErrorDetail}",
+                    "Dead-lettering eTMF completeness outbox message {OutboxId} for study {StudyId}: {ErrorDetail}",
                     message.Id,
-                    envelope.StudyCode,
-                    envelope.SiteCode ?? "<study-batch>",
+                    message.AggregateId,
                     outcome.ErrorDetail);
-            }
-            else
-            {
-                message.Attempts++;
+                break;
+
+            default:
                 message.LastError = TruncateError(outcome.ErrorDetail);
+                dbContext.Entry(message).Property<DateTimeOffset?>(EtmfDbContext.OutboxNextAttemptAt).CurrentValue =
+                    clock.UtcNow + RetryDelay(message.Attempts);
                 if (message.Attempts >= MaxDeliveryAttempts)
                 {
                     logger.LogError(
                         "eTMF completeness outbox message {OutboxId} for study {StudyId} exhausted {MaxAttempts} attempts: {ErrorDetail}",
                         message.Id,
-                        envelope.StudyCode,
+                        message.AggregateId,
                         MaxDeliveryAttempts,
                         outcome.ErrorDetail);
                 }
-            }
-        }
 
-        using (AmbientAuditActorScope.BeginScope("svc:etmf-outbox-dispatcher", "Dispatch eTMF completeness webhook outbox"))
+                break;
+        }
+    }
+
+    private static long ReadVersion(EtmfDbContext dbContext, TransactionalOutboxMessage message) =>
+        dbContext.Entry(message).Property<long>(StandaloneConcurrencyTokenInterceptor.ShadowVersionPropertyName).CurrentValue;
+
+    private static void DetachOutboxMessages(EtmfDbContext dbContext)
+    {
+        foreach (var entry in dbContext.ChangeTracker.Entries<TransactionalOutboxMessage>()
+                     .Where(e => e.State is EntityState.Unchanged or EntityState.Modified)
+                     .ToList())
         {
-            await dbContext.PersistAuditedChangesAsync(_ => Task.FromResult(0), ct).ConfigureAwait(false);
+            entry.State = EntityState.Detached;
         }
-
-        return deliveredCount;
     }
 
     private async Task<WebhookDeliveryResult> DeliverSiteActivationCompletenessAsync(
@@ -325,6 +495,9 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
         string? CurrentArtifactCode,
         string? PreviousArtifactType,
         string? PreviousArtifactCode);
+
+    /// <summary>A leased message. <paramref name="Version"/> is the row version the claim wrote.</summary>
+    private sealed record ClaimedMessage(Guid Id, string Payload, int Attempt, long Version);
 
     internal enum WebhookDeliveryOutcomeKind
     {

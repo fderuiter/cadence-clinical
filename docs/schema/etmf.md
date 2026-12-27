@@ -409,6 +409,8 @@ Entity: `TransactionalOutboxMessage`
 | `EventId` | `uuid` | no |  |  |
 | `EventType` | `character varying(255)` | no |  |  |
 | `LastError` | `character varying(2000)` | yes |  |  |
+| `LeaseExpiresAt` | `timestamp with time zone` | yes |  |  |
+| `NextAttemptAt` | `timestamp with time zone` | yes |  |  |
 | `Payload` | `text` | no |  |  |
 | `_version` | `bigint` | no | `0` |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -417,4 +419,5 @@ Indexes:
 
 - `IX_transactional_outbox_CreatedAt_DispatchedAt`: (`CreatedAt`, `DispatchedAt`)
 - `IX_transactional_outbox_EventId`: (`EventId`)
+- `IX_transactional_outbox_pending_tenant_created`: (`tenant_id`, `CreatedAt`) where `"DispatchedAt" IS NULL`
 - `IX_transactional_outbox_tenant_id`: (`tenant_id`)
