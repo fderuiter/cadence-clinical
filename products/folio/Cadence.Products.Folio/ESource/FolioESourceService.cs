@@ -131,15 +131,18 @@ public sealed class FolioESourceService(
                     signature_receipt_id = receipt.SignatureId,
                 });
 
-                GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                    request.TenantKey,
-                    actorId,
-                    "ATTEST_ESOURCE",
-                    "FolioESourceAttestation",
-                    attestationId.ToString("D"),
-                    reasonForChange,
-                    payloadJson,
-                    nowUtc), ct).ConfigureAwait(false);
+                GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(
+                    _db,
+                    new GxPAuditEntryInput(
+                        request.TenantKey,
+                        actorId,
+                        "ATTEST_ESOURCE",
+                        "FolioESourceAttestation",
+                        attestationId.ToString("D"),
+                        reasonForChange,
+                        payloadJson,
+                        nowUtc),
+                    ct).ConfigureAwait(false);
 
                 var entity = new FolioESourceAttestation
                 {

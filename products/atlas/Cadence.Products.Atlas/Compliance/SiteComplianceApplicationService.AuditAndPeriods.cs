@@ -133,7 +133,8 @@ public sealed partial class SiteComplianceApplicationService
         }
 
         string payloadJson = string.IsNullOrWhiteSpace(changesJson) ? "{}" : changesJson;
-        GxPAuditChainEntry chainEntry = await auditService.AppendAsync(
+        GxPAuditChainEntry chainEntry = await auditService.StageAppendAsync(
+            db,
             new GxPAuditEntryInput(
                 caller.TenantId,
                 caller.ActorId,

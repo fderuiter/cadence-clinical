@@ -188,15 +188,18 @@ public sealed class AtlasSiteStartupService(
                 unfulfilled_facets = verified.UnfulfilledFacets,
             });
 
-            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                request.TenantKey,
-                caller.ActorId,
-                "EVALUATE_GREENLIGHT",
-                "AtlasSiteGreenlightRecord",
-                $"{request.StudyKey.Value:D}:{request.SiteKey.Value:D}",
-                trimmedReason,
-                payloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "EVALUATE_GREENLIGHT",
+                    "AtlasSiteGreenlightRecord",
+                    $"{request.StudyKey.Value:D}:{request.SiteKey.Value:D}",
+                    trimmedReason,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             AtlasSiteGreenlightRecord entity;
             if (existing is not null)
@@ -374,15 +377,18 @@ public sealed class AtlasSiteStartupService(
                 unfulfilled_facets = Array.Empty<string>(),
             });
 
-            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
-                existing.TenantId,
-                caller.ActorId,
-                "CERTIFY_GREENLIGHT",
-                "AtlasSiteGreenlightRecord",
-                $"{existing.StudyKey.Value:D}:{existing.SiteKey.Value:D}",
-                trimmedReason,
-                payloadJson,
-                nowUtc), ct).ConfigureAwait(false);
+            GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
+                _db,
+                new GxPAuditEntryInput(
+                    existing.TenantId,
+                    caller.ActorId,
+                    "CERTIFY_GREENLIGHT",
+                    "AtlasSiteGreenlightRecord",
+                    $"{existing.StudyKey.Value:D}:{existing.SiteKey.Value:D}",
+                    trimmedReason,
+                    payloadJson,
+                    nowUtc),
+                ct).ConfigureAwait(false);
 
             existing.EssentialDocumentsFiled = verified.EssentialDocumentsFiled;
             existing.StaffDelegated = verified.StaffDelegated;
