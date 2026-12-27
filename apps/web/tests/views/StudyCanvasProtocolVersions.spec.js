@@ -752,6 +752,53 @@ describe("Clinical Canvas protocol versions and amendment impact (ADR-2540, K-PR
     expect(wrapper.find("#canvas-inspector-title").text()).toBe("Version 1");
   });
 
+  it("sends the revision on screen, and shows the version as it is now when someone else changed it first", async () => {
+    const auth = useAuthStore();
+    auth.isAuthenticated = true;
+    auth.user = { username: "designer.lead", fullName: "Dr. Elena Vance" };
+    auth.rawRoles = ["Sponsor Designer"];
+    const refusal =
+      "Protocol version 2 is at revision 5, but this change was made from revision 4. Load it again and repeat the change.";
+    let listed = [{ ...AMENDMENT, revision: 4 }, FIRST];
+    vi.mocked(kernelApi.listProtocolVersions).mockImplementation(async () => [
+      ...listed,
+    ]);
+    vi.mocked(
+      kernelGovernanceApi.submitProtocolVersionForReview
+    ).mockImplementation(async () => {
+      listed = [
+        {
+          ...AMENDMENT,
+          status: "InReview",
+          content_hash: "sha256:bb",
+          revision: 5,
+        },
+        FIRST,
+      ];
+      throw new ApiError(refusal, 409, "Conflict", {
+        code: "K.Aggregate.ConcurrencyConflict",
+        detail: refusal,
+      });
+    });
+
+    await open(`/studies/CAD-101?section=protocol-versions&node=${V2}`);
+    await wrapper
+      .find("#protocol-governance-reason")
+      .setValue("Freeze amendment v2 for QA review");
+    await wrapper.find("#btn-submit-protocol-review").trigger("click");
+    await flushPromises();
+
+    expect(
+      kernelGovernanceApi.submitProtocolVersionForReview
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ versionRef: `protocol_version:${V2_ID}@4` })
+    );
+    const section = wrapper.find("#protocol-versions-section");
+    expect(section.text()).toContain(refusal);
+    expect(section.findAll("tbody tr")[0].text()).toContain("InReview");
+    expect(wrapper.find("#btn-submit-protocol-review").exists()).toBe(false);
+  });
+
   it("drives Draft -> InReview -> Part 11 Approved -> Artifact registration -> Effectivity Effective and refreshes study schedule options", async () => {
     const auth = useAuthStore();
     auth.isAuthenticated = true;

@@ -438,7 +438,8 @@ public static partial class KernelStudyImportEndpoints
                 stagedConcepts,
                 idempotencyKey,
                 reason,
-                requestFingerprint),
+                requestFingerprint,
+                ExpectedVersion: parsedPayload.ExpectedVersion ?? plan.Basis),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!persistResult.IsSuccess || persistResult.Value is null)
         {

@@ -49,10 +49,6 @@ public static class KernelProtocolGovernanceEndpoints
     /// <summary>Canonical qualification code gating protocol capture capabilities across approved protocol versions.</summary>
     public const string DefaultProtocolQualificationCode = "protocol_training";
 
-    private static readonly Capability ApproveProtocolVersionCapability = new("protocol.approve", VerbClass.Approve);
-    private static readonly Capability WithdrawProtocolVersionCapability = new("protocol.withdraw", VerbClass.Approve);
-    private static readonly Capability DefineQualificationRequirementCapability = new("qualification_requirement.define", VerbClass.Approve);
-
     private static readonly string[] CaptureGatedCapabilities =
     [
         "participant.screen",
@@ -250,7 +246,7 @@ public static class KernelProtocolGovernanceEndpoints
         IKernelChangeReason changeReason,
         CancellationToken cancellationToken)
     {
-        if (!TryParseProtocolVersion(versionRef, out var versionId))
+        if (!TryParseProtocolVersion(versionRef, out var versionId, out var expectedRevision))
         {
             return KernelProblems.BadRequest("Invalid NodeRef", $"'{versionRef}' is not a protocol_version NodeRef (protocol_version:<uuid>).");
         }
@@ -264,7 +260,7 @@ public static class KernelProtocolGovernanceEndpoints
         var tenant = KernelRequestTenant.Get(context);
 
         var result = await sender.SendAsync(
-            new SubmitProtocolVersionForReview(tenant, versionId, idempotencyKey, reason),
+            new SubmitProtocolVersionForReview(tenant, versionId, idempotencyKey, reason, expectedRevision),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -283,7 +279,7 @@ public static class KernelProtocolGovernanceEndpoints
         IKernelChangeReason changeReason,
         CancellationToken cancellationToken)
     {
-        if (!TryParseProtocolVersion(versionRef, out var versionId))
+        if (!TryParseProtocolVersion(versionRef, out var versionId, out var expectedRevision))
         {
             return KernelProblems.BadRequest("Invalid NodeRef", $"'{versionRef}' is not a protocol_version NodeRef (protocol_version:<uuid>).");
         }
@@ -296,7 +292,7 @@ public static class KernelProtocolGovernanceEndpoints
 
         var tenant = KernelRequestTenant.Get(context);
         var result = await sender.SendAsync(
-            new ReturnProtocolVersionToDraft(tenant, versionId, idempotencyKey, reason),
+            new ReturnProtocolVersionToDraft(tenant, versionId, idempotencyKey, reason, expectedRevision),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -313,7 +309,6 @@ public static class KernelProtocolGovernanceEndpoints
         HttpContext context,
         IProtocolVersionReader versions,
         IKernelCommandSender sender,
-        IAuthorizationProbe probe,
         IKernelChangeReason changeReason,
         CancellationToken cancellationToken)
     {
@@ -325,7 +320,7 @@ public static class KernelProtocolGovernanceEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        if (!TryParseProtocolVersion(versionRef, out var versionId))
+        if (!TryParseProtocolVersion(versionRef, out var versionId, out var expectedRevision))
         {
             return KernelProblems.BadRequest("Invalid NodeRef", $"'{versionRef}' is not a protocol_version NodeRef (protocol_version:<uuid>).");
         }
@@ -383,114 +378,27 @@ public static class KernelProtocolGovernanceEndpoints
             reviewAttestationId = parsedReviewAttestationId;
         }
 
-        var canApprove = await probe.CanIAsync(tenant, ApproveProtocolVersionCapability, NodeRef.For(versionId), cancellationToken).ConfigureAwait(false);
-        if (canApprove.Permitted)
-        {
-            if (existing.Status != ProtocolVersionStatus.InReview || string.IsNullOrWhiteSpace(existing.ContentHash))
-            {
-                return KernelErrorEndpoints.Problem(ProtocolErrors.InvalidTransition);
-            }
-
-            if (!string.IsNullOrWhiteSpace(request?.ExpectedContentHash))
-            {
-                var normalizedExpected = NormalizeSha256(request.ExpectedContentHash);
-                if (!string.Equals(normalizedExpected, existing.ContentHash, StringComparison.Ordinal))
-                {
-                    return KernelErrorEndpoints.Problem(TrustErrors.TargetContentChanged);
-                }
-            }
-
-            Actor actor;
-            if (context.RequestServices.GetService<ICurrentActor>()?.Actor is { } resolvedActor
-                && !string.IsNullOrWhiteSpace(resolvedActor.Id))
-            {
-                actor = resolvedActor;
-            }
-            else if (!string.IsNullOrWhiteSpace(sigToken.Subject))
-            {
-                actor = Actor.Person(sigToken.Subject);
-            }
-            else
-            {
-                return KernelErrorEndpoints.Problem(KernelErrors.ActorUnresolved);
-            }
-
-            if (existing.ParentVersionId is not null
-                && context.RequestServices.GetService<IKernelUnitOfWorkFactory>() is { } unitOfWorkFactory
-                && context.RequestServices.GetService<IAttestationVerifier>() is { } verifier)
-            {
-                var clock = context.RequestServices.GetService<IClock>() ?? SystemClock.Instance;
-                var precheck = await ProtocolApprovalSimulationGate.CheckAsync(
-                    tenant,
-                    unitOfWorkFactory,
-                    verifier,
-                    actor,
-                    clock.UtcNow,
-                    versionId,
-                    reviewAttestationId,
-                    cancellationToken).ConfigureAwait(false);
-                if (precheck is not null)
-                {
-                    return KernelErrorEndpoints.Problem(precheck);
-                }
-            }
-
-            var attestResult = await sender.SendAsync(
-                new Attest(
-                    tenant,
-                    attestationId,
-                    AttestationMeaning.Approved,
-                    new AttestationTarget(AttestationTarget.ProtocolVersionKind, versionId.Value, existing.ContentHash),
-                    new DateTimeOffset(sigToken.IssuedAt, TimeSpan.Zero),
-                    KernelLockEndpoints.StepUpMethod,
-                    $"{idempotencyKey}:attest",
-                    reason),
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (!attestResult.IsSuccess && attestResult.Error?.Code != KernelErrors.AlreadyExists.Code)
-            {
-                return KernelErrorEndpoints.Problem(attestResult.Error!);
-            }
-        }
-
+        // One command, one transaction: the signature, the approval, its published forms and the capture requirements are
+        // saved together or not at all, and a retry of the same request finds nothing half done.
         var approveResult = await sender.SendAsync(
-            new ApproveProtocolVersion(tenant, versionId, attestationId, idempotencyKey, reason, reviewAttestationId),
+            new ApproveProtocolVersion(
+                tenant,
+                versionId,
+                attestationId,
+                idempotencyKey,
+                reason,
+                reviewAttestationId,
+                Signature: SignatureOf(sigToken),
+                ExpectedRevision: expectedRevision,
+                ExpectedContentHash: ExpectedHash(request?.ExpectedContentHash),
+                CaptureRequirements: [.. CaptureGatedCapabilities.Select(capability => new ProtocolCaptureRequirement(
+                    QualificationRequirementId.FromGuid(DeriveGuid(tenant, "protocol-qualification-requirement", $"{versionId.Value:D}:{capability}")),
+                    capability,
+                    DefaultProtocolQualificationCode))]),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!approveResult.IsSuccess)
         {
             return KernelErrorEndpoints.Problem(approveResult.Error!);
-        }
-
-        var canDefineRequirements = await probe.CanIAsync(
-            tenant,
-            DefineQualificationRequirementCapability,
-            NodeRef.For(existing.StudyId),
-            cancellationToken).ConfigureAwait(false);
-        if (canDefineRequirements.Permitted)
-        {
-            foreach (string gatedCapability in CaptureGatedCapabilities)
-            {
-                var reqId = QualificationRequirementId.FromGuid(
-                    DeriveGuid(tenant, "protocol-qualification-requirement", $"{versionId.Value:D}:{gatedCapability}"));
-                var reqResult = await sender.SendAsync(
-                    new DefineQualificationRequirement(
-                        tenant,
-                        reqId,
-                        gatedCapability,
-                        DefaultProtocolQualificationCode,
-                        versionId,
-                        AuthorityScope.Study(existing.StudyId),
-                        DateTimeOffset.UnixEpoch,
-                        null,
-                        $"{idempotencyKey}:qual-req:{gatedCapability}",
-                        reason),
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-                if (!reqResult.IsSuccess
-                    && reqResult.Error?.Code != KernelErrors.AlreadyExists.Code
-                    && reqResult.Error?.Code != KernelErrors.IdempotencyConflict.Code)
-                {
-                    return KernelErrorEndpoints.Problem(reqResult.Error!);
-                }
-            }
         }
 
         var updated = await versions.GetAsync(tenant, versionId, cancellationToken).ConfigureAwait(false);
@@ -745,7 +653,6 @@ public static class KernelProtocolGovernanceEndpoints
         HttpContext context,
         IProtocolVersionReader versions,
         IKernelCommandSender sender,
-        IAuthorizationProbe probe,
         IKernelChangeReason changeReason,
         CancellationToken cancellationToken)
     {
@@ -757,7 +664,7 @@ public static class KernelProtocolGovernanceEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        if (!TryParseProtocolVersion(versionRef, out var versionId))
+        if (!TryParseProtocolVersion(versionRef, out var versionId, out var expectedRevision))
         {
             return KernelProblems.BadRequest("Invalid NodeRef", $"'{versionRef}' is not a protocol_version NodeRef (protocol_version:<uuid>).");
         }
@@ -802,44 +709,16 @@ public static class KernelProtocolGovernanceEndpoints
             ? AttestationId.FromGuid(given)
             : AttestationId.FromGuid(DeriveGuid(tenant, "withdraw-protocol-version-attest", idempotencyKey));
 
-        var canWithdraw = await probe.CanIAsync(tenant, WithdrawProtocolVersionCapability, NodeRef.For(versionId), cancellationToken).ConfigureAwait(false);
-        if (canWithdraw.Permitted)
-        {
-            if (existing.Status is not (ProtocolVersionStatus.InReview or ProtocolVersionStatus.Approved)
-                || string.IsNullOrWhiteSpace(existing.ContentHash))
-            {
-                return KernelErrorEndpoints.Problem(ProtocolErrors.InvalidTransition);
-            }
-
-            if (!string.IsNullOrWhiteSpace(request?.ExpectedContentHash))
-            {
-                var normalizedExpected = NormalizeSha256(request.ExpectedContentHash);
-                if (!string.Equals(normalizedExpected, existing.ContentHash, StringComparison.Ordinal))
-                {
-                    return KernelErrorEndpoints.Problem(TrustErrors.TargetContentChanged);
-                }
-            }
-
-            var attestResult = await sender.SendAsync(
-                new Attest(
-                    tenant,
-                    attestationId,
-                    AttestationMeaning.Withdrawn,
-                    new AttestationTarget(AttestationTarget.ProtocolVersionKind, versionId.Value, existing.ContentHash),
-                    new DateTimeOffset(sigToken.IssuedAt, TimeSpan.Zero),
-                    KernelLockEndpoints.StepUpMethod,
-                    $"{idempotencyKey}:attest",
-                    reason,
-                    Scope: NodeRef.For(existing.StudyId)),
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (!attestResult.IsSuccess && attestResult.Error?.Code != KernelErrors.AlreadyExists.Code)
-            {
-                return KernelErrorEndpoints.Problem(attestResult.Error!);
-            }
-        }
-
         var withdrawResult = await sender.SendAsync(
-            new WithdrawProtocolVersion(tenant, versionId, attestationId, idempotencyKey, reason),
+            new WithdrawProtocolVersion(
+                tenant,
+                versionId,
+                attestationId,
+                idempotencyKey,
+                reason,
+                SignatureOf(sigToken),
+                expectedRevision,
+                ExpectedHash(request?.ExpectedContentHash)),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!withdrawResult.IsSuccess)
         {
@@ -1285,10 +1164,23 @@ public static class KernelProtocolGovernanceEndpoints
             statusCode: StatusCodes.Status404NotFound));
     }
 
-    private static bool TryParseProtocolVersion(string raw, out ProtocolVersionId id)
+    private static ProtocolDecisionSignature SignatureOf(System.IdentityModel.Tokens.Jwt.JwtSecurityToken sigToken) =>
+        new(new DateTimeOffset(sigToken.IssuedAt, TimeSpan.Zero), KernelLockEndpoints.StepUpMethod);
+
+    private static string? ExpectedHash(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : NormalizeSha256(raw);
+
+    private static bool TryParseProtocolVersion(string raw, out ProtocolVersionId id) => TryParseProtocolVersion(raw, out id, out _);
+
+    /// <summary>
+    /// Reads a protocol version reference. One pinned to a revision (<c>protocol_version:&lt;uuid&gt;@&lt;revision&gt;</c>)
+    /// says which revision the caller had loaded, and the command is refused when the version has moved since.
+    /// </summary>
+    private static bool TryParseProtocolVersion(string raw, out ProtocolVersionId id, out long? revision)
     {
+        revision = null;
         if (NodeRef.TryParse(raw, out var parsed) && parsed is not null && parsed.TryGetId(out id))
         {
+            revision = parsed.Version;
             return true;
         }
 

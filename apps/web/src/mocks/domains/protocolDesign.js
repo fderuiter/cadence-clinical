@@ -16,15 +16,16 @@ import {
   makeUuidFromIndex,
   resolveEnrollmentByIdOrCode,
 } from "./shared.js";
+import {
+  buildSeededStudyVersions,
+  protocolVersion,
+  refusal,
+  revisionConflict,
+  unpinRef,
+} from "./protocolVersions.js";
 
 function createInitialSoaProjection() {
   return buildUsdmSoaSchedule(["ACT-DEM", "ACT-VS"]);
-}
-
-function unpinRef(ref) {
-  return String(ref || "")
-    .trim()
-    .split("@")[0];
 }
 
 const DEMO_CONCEPT_NODE_REFS = {
@@ -58,36 +59,6 @@ function demoElementRef(elementId, versionNumber = 1) {
       ? 2
       : 1;
   return `protocol_element:${uuid}@${ver}`;
-}
-
-function buildSeededStudyVersions(studyRef) {
-  const cleanStudyRef = unpinRef(studyRef) || STUDY_REF;
-  return [
-    {
-      ref: VERSION_V2_REF,
-      study: cleanStudyRef,
-      number: 2,
-      parent_version: VERSION_V1_REF,
-      status: "Approved",
-      content_hash: "sha256-demo-v2",
-      amendment_intent: "Added Week 4 cardiometabolic biomarker panel",
-      approval_attestation: "attestation:00000000-0000-0000-0000-000000000802", // deid-ignore
-      withdrawal_reason: null,
-      mask: null,
-    },
-    {
-      ref: VERSION_V1_REF,
-      study: cleanStudyRef,
-      number: 1,
-      parent_version: null,
-      status: "Approved",
-      content_hash: "sha256-demo-v1",
-      amendment_intent: null,
-      approval_attestation: "attestation:00000000-0000-0000-0000-000000000801", // deid-ignore
-      withdrawal_reason: null,
-      mask: null,
-    },
-  ];
 }
 
 export function createProtocolDesignDomain(ctx) {
@@ -209,30 +180,22 @@ export function createProtocolDesignDomain(ctx) {
   ) {
     const found = findMutableProtocolVersion(versionRef);
     if (!found) {
-      return {
-        error: {
-          status: 404,
-          problem: {
-            title: "Protocol version not found",
-            status: 404,
-            code: "K.Protocol.VersionNotFound",
-          },
-        },
-      };
+      return refusal(
+        404,
+        "K.Protocol.VersionNotFound",
+        "Protocol version not found"
+      );
     }
+    const conflict = revisionConflict(versionRef, found.version);
+    if (conflict) return conflict;
     const lower = String(found.version.status).toLowerCase();
     if (!allowedStatuses.includes(lower)) {
-      return {
-        error: {
-          status: 409,
-          problem: {
-            title: "Invalid protocol version transition",
-            status: 409,
-            code: "K.Protocol.InvalidTransition",
-            detail,
-          },
-        },
-      };
+      return refusal(
+        409,
+        "K.Protocol.InvalidTransition",
+        "Invalid protocol version transition",
+        detail
+      );
     }
     return found;
   }
@@ -245,6 +208,11 @@ export function createProtocolDesignDomain(ctx) {
       versions.find((v) => unpinRef(v.ref) === unpinRef(versionRef)) ||
         versions[0]
     );
+  }
+
+  function recordVersionChange(version) {
+    version.revision += 1;
+    syncSummaryVersionSnapshot(version);
   }
 
   function syncSummaryVersionSnapshot(version) {
@@ -320,18 +288,12 @@ export function createProtocolDesignDomain(ctx) {
       { reason = "", idempotencyKey = "" } = {}
     ) {
       if (!String(reason || "").trim()) {
-        return {
-          error: {
-            status: 400,
-            problem: {
-              title: "Missing X-Change-Reason",
-              status: 400,
-              code: "Kernel.Audit.MissingReasonForChange",
-              detail:
-                "Header 'X-Change-Reason' is required when importing a protocol draft.",
-            },
-          },
-        };
+        return refusal(
+          400,
+          "Kernel.Audit.MissingReasonForChange",
+          "Missing X-Change-Reason",
+          "Header 'X-Change-Reason' is required when importing a protocol draft."
+        );
       }
       if (
         idempotencyKey &&
@@ -355,17 +317,12 @@ export function createProtocolDesignDomain(ctx) {
         }
       }
       if (!foundStudy) {
-        return {
-          error: {
-            status: 404,
-            problem: {
-              title: "Study not found",
-              status: 404,
-              code: "Kernel.Study.NotFound",
-              detail: `Study '${rawRef}' was not found in the active tenant.`,
-            },
-          },
-        };
+        return refusal(
+          404,
+          "Kernel.Study.NotFound",
+          "Study not found",
+          `Study '${rawRef}' was not found in the active tenant.`
+        );
       }
 
       const built = buildImportedDraftDesign(parsedRequest);
@@ -377,6 +334,12 @@ export function createProtocolDesignDomain(ctx) {
       const existingDraft = records.find(
         (v) => String(v.status).toLowerCase() === "draft"
       );
+      const expectedRef = parsedRequest.expectedVersionRef;
+      const conflict = revisionConflict(
+        expectedRef,
+        records.find((v) => unpinRef(v.ref) === unpinRef(expectedRef))
+      );
+      if (conflict) return conflict;
 
       let mergedForms = built.forms;
       let mergedNotes = built.importNotes;
@@ -409,19 +372,16 @@ export function createProtocolDesignDomain(ctx) {
           return upper === "APPROVED" || upper === "PUBLISHED";
         });
         const vIdx = nextCounter();
-        targetVersion = {
+        targetVersion = protocolVersion({
           ref: `protocol_version:${makeUuidFromIndex("00000150", vIdx)}@1`,
           study: foundStudy.ref,
           number: maxNum + 1,
           parent_version: parent ? parent.ref : null,
-          status: "Draft",
-          content_hash: null,
           amendment_intent: parent ? "Protocol design import" : null,
-          approval_attestation: null,
-          withdrawal_reason: null,
-          mask: null,
-        };
+        });
         records.unshift(targetVersion);
+      } else {
+        targetVersion.revision += 1;
       }
 
       const prevSummaryForAmendment = state.protocolDesignSummaries.get(
@@ -487,62 +447,39 @@ export function createProtocolDesignDomain(ctx) {
       }
       const found = findMutableProtocolVersion(parentVersionRef);
       if (!found) {
-        return {
-          error: {
-            status: 404,
-            problem: {
-              title: "Protocol version not found",
-              status: 404,
-              code: "K.Protocol.VersionNotFound",
-              detail: `Protocol version '${parentVersionRef}' was not found.`,
-            },
-          },
-        };
+        return refusal(
+          404,
+          "K.Protocol.VersionNotFound",
+          "Protocol version not found",
+          `Protocol version '${parentVersionRef}' was not found.`
+        );
       }
       const { study, records, version: parent } = found;
       if (String(parent.status).toLowerCase() !== "approved") {
-        return {
-          error: {
-            status: 409,
-            problem: {
-              title: "Fork requires an Approved parent version",
-              status: 409,
-              code: "K.Protocol.ForkRequiresApprovedParent",
-              detail:
-                "Only an Approved protocol version may be forked into an amendment draft.",
-            },
-          },
-        };
+        return refusal(
+          409,
+          "K.Protocol.ForkRequiresApprovedParent",
+          "Fork requires an Approved parent version",
+          "Only an Approved protocol version may be forked into an amendment draft."
+        );
       }
       if (records.some((v) => String(v.status).toLowerCase() === "draft")) {
-        return {
-          error: {
-            status: 409,
-            problem: {
-              title: "Active Draft already exists",
-              status: 409,
-              code: "K.Protocol.ActiveDraftExists",
-              detail:
-                "Submit or withdraw the active Draft protocol version before forking another amendment.",
-            },
-          },
-        };
+        return refusal(
+          409,
+          "K.Protocol.ActiveDraftExists",
+          "Active Draft already exists",
+          "Submit or withdraw the active Draft protocol version before forking another amendment."
+        );
       }
       const intent = String(body?.intent || "").trim();
       const rationale = String(body?.rationale || "").trim();
       if (!intent || !rationale) {
-        return {
-          error: {
-            status: 400,
-            problem: {
-              title: "Amendment intent and rationale required",
-              status: 400,
-              code: "K.Protocol.AmendmentDetailsRequired",
-              detail:
-                "Forking an amendment requires non-empty intent and rationale.",
-            },
-          },
-        };
+        return refusal(
+          400,
+          "K.Protocol.AmendmentDetailsRequired",
+          "Amendment intent and rationale required",
+          "Forking an amendment requires non-empty intent and rationale."
+        );
       }
       const classification = body?.classification || "Substantial";
       const transitionPolicy = body?.transition_policy || "RequiresReconsent";
@@ -555,18 +492,13 @@ export function createProtocolDesignDomain(ctx) {
       const createdRef = customId
         ? `protocol_version:${customId}@1`
         : `protocol_version:${makeUuidFromIndex("00000150", vIdx)}@1`;
-      const created = {
+      const created = protocolVersion({
         ref: createdRef,
         study: unpinRef(study.ref),
         number: maxNum + 1,
         parent_version: unpinRef(parent.ref),
-        status: "Draft",
-        content_hash: null,
         amendment_intent: intent,
-        approval_attestation: null,
-        withdrawal_reason: null,
-        mask: null,
-      };
+      });
       records.unshift(created);
 
       const parentSummary = methods.getProtocolDesignSummary(parent.ref);
@@ -631,7 +563,7 @@ export function createProtocolDesignDomain(ctx) {
       version.status = "InReview";
       version.content_hash =
         version.content_hash || `sha256-demo-v${version.number}-frozen`;
-      syncSummaryVersionSnapshot(version);
+      recordVersionChange(version);
       ctx.recordActivity(
         "kernel.protocol.submit_for_review",
         "protocol",
@@ -652,7 +584,7 @@ export function createProtocolDesignDomain(ctx) {
       const { version } = checked;
       version.status = "Draft";
       version.content_hash = null;
-      syncSummaryVersionSnapshot(version);
+      recordVersionChange(version);
       ctx.recordActivity(
         "kernel.protocol.return_to_draft",
         "protocol",
@@ -896,18 +828,12 @@ export function createProtocolDesignDomain(ctx) {
       const cleanStudyRef = unpinRef(study?.ref || studyRef || STUDY_REF);
       const simResult = body?.result || {};
       if (Array.isArray(simResult?.masked) && simResult.masked.length > 0) {
-        return {
-          error: {
-            status: 409,
-            problem: {
-              title: "Masked simulation cannot be saved",
-              status: 409,
-              code: "K.Simulation.MaskedNotAttestable",
-              detail:
-                "Simulation results containing withheld parts cannot be persisted as attestable evidence.",
-            },
-          },
-        };
+        return refusal(
+          409,
+          "K.Simulation.MaskedNotAttestable",
+          "Masked simulation cannot be saved",
+          "Simulation results containing withheld parts cannot be persisted as attestable evidence."
+        );
       }
       const idx = nextCounter();
       const artifactId =
@@ -966,18 +892,12 @@ export function createProtocolDesignDomain(ctx) {
       { sigToken = "" } = {}
     ) {
       if (!String(sigToken || "").trim()) {
-        return {
-          error: {
-            status: 401,
-            problem: {
-              title: "Step-up signature token required",
-              status: 401,
-              code: "Auth.SignatureTokenRequired",
-              detail:
-                "Header 'X-Sig-Token' is required to sign a 21 CFR Part 11 Reviewed attestation.",
-            },
-          },
-        };
+        return refusal(
+          401,
+          "Auth.SignatureTokenRequired",
+          "Step-up signature token required",
+          "Header 'X-Sig-Token' is required to sign a 21 CFR Part 11 Reviewed attestation."
+        );
       }
       const cleanArtifactVerRef = unpinRef(artifactVersionRef);
       let matchedArtifact = null;
@@ -991,34 +911,23 @@ export function createProtocolDesignDomain(ctx) {
         }
       }
       if (!matchedArtifact) {
-        return {
-          error: {
-            status: 404,
-            problem: {
-              title: "Artifact version not found",
-              status: 404,
-              code: "K.Artifact.VersionNotFound",
-              detail: `Artifact version '${artifactVersionRef}' was not found.`,
-            },
-          },
-        };
+        return refusal(
+          404,
+          "K.Artifact.VersionNotFound",
+          "Artifact version not found",
+          `Artifact version '${artifactVersionRef}' was not found.`
+        );
       }
       if (
         body?.expected_content_hash &&
         body.expected_content_hash !== matchedArtifact.content_hash
       ) {
-        return {
-          error: {
-            status: 409,
-            problem: {
-              title: "Artifact content hash mismatch",
-              status: 409,
-              code: "K.Evidence.ContentHashMismatch",
-              detail:
-                "Artifact content digest does not match expected_content_hash.",
-            },
-          },
-        };
+        return refusal(
+          409,
+          "K.Evidence.ContentHashMismatch",
+          "Artifact content hash mismatch",
+          "Artifact content digest does not match expected_content_hash."
+        );
       }
       const idx = nextCounter();
       const attestationId =
@@ -1050,17 +959,12 @@ export function createProtocolDesignDomain(ctx) {
     getProtocolApprovalReadiness(versionRef) {
       const found = findMutableProtocolVersion(versionRef);
       if (!found) {
-        return {
-          error: {
-            status: 404,
-            problem: {
-              title: "Protocol version not found",
-              status: 404,
-              code: "K.Protocol.VersionNotFound",
-              detail: `Protocol version '${versionRef}' was not found.`,
-            },
-          },
-        };
+        return refusal(
+          404,
+          "K.Protocol.VersionNotFound",
+          "Protocol version not found",
+          `Protocol version '${versionRef}' was not found.`
+        );
       }
       const { version } = found;
       const cleanVersionRef = unpinRef(version.ref);
@@ -1241,18 +1145,12 @@ export function createProtocolDesignDomain(ctx) {
 
     approveProtocolVersion(versionRef, body = {}, { sigToken = "" } = {}) {
       if (!String(sigToken || "").trim()) {
-        return {
-          error: {
-            status: 401,
-            problem: {
-              title: "Step-up signature token required",
-              status: 401,
-              code: "Auth.SignatureTokenRequired",
-              detail:
-                "Header 'X-Sig-Token' is required to approve a protocol version.",
-            },
-          },
-        };
+        return refusal(
+          401,
+          "Auth.SignatureTokenRequired",
+          "Step-up signature token required",
+          "Header 'X-Sig-Token' is required to approve a protocol version."
+        );
       }
       const checked = requireMutableProtocolVersionInStatus(
         versionRef,
@@ -1285,7 +1183,7 @@ export function createProtocolDesignDomain(ctx) {
         makeUuidFromIndex("00000800", idx);
       version.status = "Approved";
       version.approval_attestation = `attestation:${attestationId}`;
-      syncSummaryVersionSnapshot(version);
+      recordVersionChange(version);
       ctx.recordActivity(
         "kernel.protocol.approve",
         "protocol",
@@ -1302,18 +1200,12 @@ export function createProtocolDesignDomain(ctx) {
       { reason = "", sigToken = "" } = {}
     ) {
       if (!String(sigToken || "").trim()) {
-        return {
-          error: {
-            status: 401,
-            problem: {
-              title: "Step-up signature token required",
-              status: 401,
-              code: "Auth.SignatureTokenRequired",
-              detail:
-                "Header 'X-Sig-Token' is required to withdraw an InReview or Approved protocol version.",
-            },
-          },
-        };
+        return refusal(
+          401,
+          "Auth.SignatureTokenRequired",
+          "Step-up signature token required",
+          "Header 'X-Sig-Token' is required to withdraw an InReview or Approved protocol version."
+        );
       }
       const checked = requireMutableProtocolVersionInStatus(
         versionRef,
@@ -1324,7 +1216,15 @@ export function createProtocolDesignDomain(ctx) {
       const { version } = checked;
       version.status = "Withdrawn";
       version.withdrawal_reason = reason || "Withdrawn in demo session";
-      syncSummaryVersionSnapshot(version);
+      for (const effectivity of [...state.studyEffectivities.values()].flat()) {
+        if (
+          unpinRef(effectivity.protocol_version_ref) === unpinRef(version.ref)
+        ) {
+          effectivity.status = "Withdrawn";
+          effectivity.status_since = demoNowIso(nextCounter());
+        }
+      }
+      recordVersionChange(version);
       ctx.recordActivity(
         "kernel.protocol.withdraw",
         "protocol",
@@ -1384,16 +1284,11 @@ export function createProtocolDesignDomain(ctx) {
     declareProtocolEffectivity(versionRef, body = {}) {
       const found = findMutableProtocolVersion(versionRef);
       if (!found) {
-        return {
-          error: {
-            status: 404,
-            problem: {
-              title: "Protocol version not found",
-              status: 404,
-              code: "K.Protocol.VersionNotFound",
-            },
-          },
-        };
+        return refusal(
+          404,
+          "K.Protocol.VersionNotFound",
+          "Protocol version not found"
+        );
       }
       const { study, version } = found;
       const codeKey = String(study?.code || "DEMO-01").toUpperCase();
@@ -1436,16 +1331,7 @@ export function createProtocolDesignDomain(ctx) {
           return { data: cloneJson(hit) };
         }
       }
-      return {
-        error: {
-          status: 404,
-          problem: {
-            title: "Effectivity not found",
-            status: 404,
-            code: "K.Effectivity.NotFound",
-          },
-        },
-      };
+      return refusal(404, "K.Effectivity.NotFound", "Effectivity not found");
     },
 
     activateKernelStudySite(studySiteRef) {
@@ -1462,16 +1348,7 @@ export function createProtocolDesignDomain(ctx) {
           }
         }
       }
-      return {
-        error: {
-          status: 404,
-          problem: {
-            title: "Study site not found",
-            status: 404,
-            code: "K.StudySite.NotFound",
-          },
-        },
-      };
+      return refusal(404, "K.StudySite.NotFound", "Study site not found");
     },
 
     getScheduleOfActivities(versionRef) {

@@ -1864,6 +1864,7 @@ export interface components {
         | components["schemas"]["Kernel_KernelTemplateActivityAssignmentRequest"][];
       amendment_classification?: null | string;
       transition_policy?: null | string;
+      expected_version_ref?: null | string;
     };
     Kernel_KernelLegalHoldResponse: {
       /** Format: uuid */
@@ -2199,6 +2200,8 @@ export interface components {
       approval_attestation: null | string;
       withdrawal_reason: null | string;
       mask: null | string;
+      /** Format: int64 */
+      revision?: null | number | string;
     };
     Kernel_KernelReleaseLegalHoldRequest: {
       reason?: null | string;

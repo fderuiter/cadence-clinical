@@ -227,7 +227,7 @@ export const kernelGovernanceApi = {
       governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/submit-for-review",
         {
-          params: { path: { versionRef: unversioned(versionRef) } },
+          params: { path: { versionRef } },
           headers: buildMutationHeaders(reason, idempotencyKey),
         }
       )
@@ -244,7 +244,7 @@ export const kernelGovernanceApi = {
       governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/return-to-draft",
         {
-          params: { path: { versionRef: unversioned(versionRef) } },
+          params: { path: { versionRef } },
           headers: buildMutationHeaders(reason, idempotencyKey),
         }
       )
@@ -266,7 +266,7 @@ export const kernelGovernanceApi = {
       governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/approve",
         {
-          params: { path: { versionRef: unversioned(versionRef) } },
+          params: { path: { versionRef } },
           body: {
             meaning,
             ...(expectedContentHash
@@ -297,7 +297,7 @@ export const kernelGovernanceApi = {
       governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/withdraw",
         {
-          params: { path: { versionRef: unversioned(versionRef) } },
+          params: { path: { versionRef } },
           body: {
             meaning,
             ...(expectedContentHash

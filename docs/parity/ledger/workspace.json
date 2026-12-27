@@ -1229,7 +1229,8 @@
       "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs"
     ],
     "test_evidence": [
-      "apps/web/tests/views/StudyCanvasProtocolVersions.spec.js"
+      "apps/web/tests/views/StudyCanvasProtocolVersions.spec.js",
+      "tests/Cadence.IntegrationTests/Kernel/KernelFormLifecycleGuardPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1262,7 +1263,8 @@
       "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs"
     ],
     "test_evidence": [
-      "apps/web/tests/views/StudyCanvasProtocolVersions.spec.js"
+      "apps/web/tests/views/StudyCanvasProtocolVersions.spec.js",
+      "tests/Cadence.IntegrationTests/Kernel/KernelFormLifecycleGuardPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

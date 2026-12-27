@@ -580,6 +580,7 @@ import {
 } from "../../canvas/nodeResolver";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
 import { demoRandomToken, isDemoBuild } from "../../utils/demoMode";
+import { formatFileSize } from "../../utils/formatFileSize";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import NodeRefChip from "./NodeRefChip.vue";
 
@@ -590,6 +591,7 @@ const props = withDefaults(
     studyRef: string;
     studyCode: string;
     selectedVersionRef?: string;
+    expectedVersionRef?: string;
     idPrefix?: string;
     canGovern?: boolean;
   }>(),
@@ -602,6 +604,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   imported: [summary: KernelProtocolDraftSummary];
+  failed: [error: unknown];
 }>();
 
 const { scopedStudyLocation } = useScopedNavigation(() => props.studyCode);
@@ -763,12 +766,6 @@ const canSubmit = computed(
     changeReason.value.trim().length > 0 &&
     (Boolean(selectedFile.value) || selectedTemplateIds.value.length > 0)
 );
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 function openFilePicker() {
   errorMessage.value = "";
@@ -1004,6 +1001,7 @@ async function submitImport() {
       replaceForms: replaceForms.value,
       amendmentClassification: amendmentClassification.value || null,
       transitionPolicy: transitionPolicy.value || null,
+      expectedVersionRef: props.expectedVersionRef || null,
       reason,
       idempotencyKey: pendingIdempotencyKey.value,
     });
@@ -1032,6 +1030,7 @@ async function submitImport() {
     ]);
   } catch (err) {
     errorMessage.value = describeKernelError(err);
+    emit("failed", err);
   } finally {
     importing.value = false;
   }

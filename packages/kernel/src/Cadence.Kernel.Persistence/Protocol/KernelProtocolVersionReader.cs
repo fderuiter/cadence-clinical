@@ -236,5 +236,6 @@ internal sealed class KernelProtocolVersionReader(
             version.ContentHash,
             version.Amendment?.Intent,
             version.ApprovalAttestationId,
-            version.WithdrawalReason);
+            version.WithdrawalReason,
+            version.VersionIndex);
 }

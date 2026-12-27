@@ -78,7 +78,7 @@ public sealed class KernelReadPortsPostgresTests(KernelPostgresFixture fixture) 
 
     /// <summary>
     /// Validates the protocol version reader: a study's versions come newest first with their lineage, status, hash,
-    /// amendment intent and approval; one version reads by id; another tenant sees neither.
+    /// amendment intent, approval and revision; one version reads by id; another tenant sees neither.
     /// </summary>
     [Fact(DisplayName = "ProtocolVersionReader_ListsNewestFirst_WithinTheTenant")]
     public async Task ProtocolVersionReaderListsNewestFirstWithinTheTenant()
@@ -95,8 +95,8 @@ public sealed class KernelReadPortsPostgresTests(KernelPostgresFixture fixture) 
         var versions = await reader.ListForStudyAsync(tenant, study, ct);
 
         versions.Should().Equal(
-            new ProtocolVersionSummary(forkId, study, 2, first.ProtocolVersionId, ProtocolVersionStatus.Draft, null, KernelProtocolScenario.Amendment.Intent, null, null),
-            new ProtocolVersionSummary(first.ProtocolVersionId, study, 1, null, ProtocolVersionStatus.Approved, first.ContentHash, null, attestation, null));
+            new ProtocolVersionSummary(forkId, study, 2, first.ProtocolVersionId, ProtocolVersionStatus.Draft, null, KernelProtocolScenario.Amendment.Intent, null, null, Revision: 1),
+            new ProtocolVersionSummary(first.ProtocolVersionId, study, 1, null, ProtocolVersionStatus.Approved, first.ContentHash, null, attestation, null, Revision: 3));
         (await reader.GetAsync(tenant, forkId, ct)).Should().Be(versions[0]);
         (await reader.GetAsync(tenant, ProtocolVersionId.New(), ct)).Should().BeNull();
         (await reader.ListForStudyAsync(tenant, StudyId.New(), ct)).Should().BeEmpty();

@@ -150,7 +150,8 @@ public static partial class KernelStudyImportEndpoints
                 ExistingAmendment: existingAmendment,
                 CreatedNewVersion: false,
                 AmendmentIntent: openDraft.AmendmentIntent ?? existingAmendment?.Intent,
-                Problem: null);
+                Problem: null,
+                Basis: BasisOf(openDraft));
         }
 
         if (ordered.FirstOrDefault(v => v.Status == ProtocolVersionStatus.InReview) is { } inReview)
@@ -179,7 +180,8 @@ public static partial class KernelStudyImportEndpoints
                 ExistingAmendment: reviewAmendment,
                 CreatedNewVersion: false,
                 AmendmentIntent: inReview.AmendmentIntent ?? reviewAmendment?.Intent,
-                Problem: null);
+                Problem: null,
+                Basis: BasisOf(inReview));
         }
 
         if (ordered.FirstOrDefault(v => v.Status == ProtocolVersionStatus.Approved) is { } approved)
@@ -204,7 +206,8 @@ public static partial class KernelStudyImportEndpoints
                 ExistingAmendment: null,
                 CreatedNewVersion: true,
                 AmendmentIntent: "Protocol design import",
-                Problem: null);
+                Problem: null,
+                Basis: BasisOf(approved));
         }
 
         // All existing versions are terminal (Withdrawn and/or Superseded): create a recovery Draft at max(Number) + 1.
@@ -228,6 +231,13 @@ public static partial class KernelStudyImportEndpoints
             AmendmentIntent: null,
             Problem: null);
     }
+
+    /// <summary>
+    /// The version the plan was made from, pinned to the revision that was read before its design, so a change committed
+    /// after that read is refused instead of overwritten.
+    /// </summary>
+    private static NodeRef? BasisOf(ProtocolVersionSummary version) =>
+        version.Revision is { } revision ? NodeRef.For(version.Id, revision) : null;
 
     private static async Task<(ProtocolDesign? Design, string? Content)> LoadDesignAndContentAsync(
         TenantId tenant,
@@ -396,10 +406,11 @@ public static partial class KernelStudyImportEndpoints
         IReadOnlyList<TemplateActivityAssignment>? TemplateAssignments,
         AmendmentClassification? AmendmentClassification,
         TransitionPolicy? TransitionPolicy,
+        NodeRef? ExpectedVersion,
         ProblemHttpResult? Problem)
     {
         public static ParsedImportInput Fail(ProblemHttpResult problem) =>
-            new(null, null, ProtocolImportFormat.Auto, null, false, null, null, null, problem);
+            new(null, null, ProtocolImportFormat.Auto, null, false, null, null, null, null, problem);
     }
 
     private sealed record StagedCodeSystem(
@@ -425,7 +436,8 @@ public static partial class KernelStudyImportEndpoints
         ProtocolAmendment? ExistingAmendment,
         bool CreatedNewVersion,
         string? AmendmentIntent,
-        ProblemHttpResult? Problem)
+        ProblemHttpResult? Problem,
+        NodeRef? Basis = null)
     {
         public static DraftMutationPlan Fail(ProblemHttpResult problem) =>
             new(ProtocolDraftImportMode.CreateDraft, default, null, null, null, null, false, null, problem);

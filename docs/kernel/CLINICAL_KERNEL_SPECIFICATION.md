@@ -442,7 +442,13 @@ ProtocolVersion contains:
   - `Superseded` is set only when a later version is effective everywhere it will ever be. Approved
     versions legitimately coexist.
   - `Withdrawn` (from `InReview` or `Approved`) is terminal and requires a reason and an Attestation with
-    meaning `Withdrawn`.
+    meaning `Withdrawn`. Every Effectivity of the version ends with it, at the withdrawal's recorded time (§7.1).
+  - An approval or withdrawal commits in one transaction with its Attestation and its consequences: the published form
+    snapshots and capture qualification requirements of an approval, the ended Effectivities of a withdrawal. This is
+    the only other set of aggregates that one command changes under K-TX-1
+    (ADR-KERNEL-20261227-protocol-decisions-commit-as-one).
+  - A change names the revision of the version it was made from. One made from an older revision is refused, so no edit
+    or decision overwrites another.
   - A database trigger repeats the state machine and the content freeze for every database user (`KA002`).
 - **Amendment**: intent, rationale, classification (substantial / non-substantial / urgent safety measure),
   summary of changes, **impacted elements** and a TransitionPolicy (§7.5). It is a value carried by the
@@ -562,7 +568,8 @@ Scopes resolve most-specific-first: `StudySite → Country → Study`.
   an artifact, so the evidence cannot change after the fact). `DeclareEffectivity` starts it `Pending`;
   `ChangeEffectivityStatus` moves it, accepting an ethics approval for `EthicsApproved`, a regulatory approval or CTA
   acknowledgement for `RegulatoryApproved`, and any of them for `Effective` (K-TIME-5), which also needs an approved
-  version. `ActivateStudySite` refuses a site where no version is in force (K-TIME-4). `IEffectivityReader` resolves
+  version. Withdrawing a version moves its effectivities to `Withdrawn`, so it is in force up to that instant and not
+  after it. `ActivateStudySite` refuses a site where no version is in force (K-TIME-4). `IEffectivityReader` resolves
   the versions in force at a study site as of any valid and known time. The other start-up conditions are not yet
   checked.
 

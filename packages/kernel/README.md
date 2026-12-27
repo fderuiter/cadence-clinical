@@ -131,9 +131,13 @@ A study's protocol is a series of numbered `ProtocolVersion`s (spec §6.2). Each
 ```csharp
 var draft = await sender.SendAsync(new CreateProtocolDraft(tenant, study, versionId, ProtocolDesignDocument.Write(design), key1, "First draft"), cancellationToken: ct);
 var review = await sender.SendAsync(new SubmitProtocolVersionForReview(tenant, versionId, key2, "Ready for review"), cancellationToken: ct);
-var target = new AttestationTarget(AttestationTarget.ProtocolVersionKind, versionId.Value, review.Value!.ContentHash!);
-var signature = await sender.SendAsync(new Attest(tenant, AttestationId.New(), AttestationMeaning.Approved, target, authTime, "pwd+otp", key3, "Approve v1"), cancellationToken: ct);
-await sender.SendAsync(new ApproveProtocolVersion(tenant, versionId, signature.Value, key4, "Approved by sponsor"), cancellationToken: ct);
+await sender.SendAsync(
+    new ApproveProtocolVersion(
+        tenant, versionId, AttestationId.New(), key3, "Approved by sponsor",
+        Signature: new ProtocolDecisionSignature(authTime, "pwd+otp"),
+        ExpectedRevision: loaded.Revision,
+        ExpectedContentHash: review.Value!.ContentHash),
+    cancellationToken: ct);
 ```
 
 - **Freezing.** `SubmitProtocolVersionForReview` freezes the content and sets `ContentHash`: `sha256:` and lower-case
@@ -150,6 +154,14 @@ await sender.SendAsync(new ApproveProtocolVersion(tenant, versionId, signature.V
   tenant; `AddKernelPersistence` registers it, and standards governance uses the same verifier. The verifier's
   contract is in the module SDK (`Cadence.Kernel.Modules`), so module handlers require signatures the same way
   (ADR-2631).
+- **One transaction for a decision (ADR-KERNEL-20261227-protocol-decisions-commit-as-one).** With a `Signature`, the command
+  records the attestation itself, so the signature, the decision and what follows from it are saved together or not at
+  all: the form snapshots and `CaptureRequirements` of an approval, the ended effectivities of a withdrawal. The signer
+  needs `attestation.sign` as well. Without one, the command verifies an attestation recorded earlier with `Attest`.
+- **Revision guard.** `ProtocolVersionSummary.Revision` rises with every change. A command that names the revision it was
+  made from (`ExpectedRevision`, or `ExpectedVersion` on `ImportProtocolDraft`) is refused with
+  `K.Aggregate.ConcurrencyConflict` when the version has moved since. Over HTTP the caller pins it on the reference
+  (`protocol_version:<uuid>@<revision>`, `expected_version_ref` on an import).
 - **Forks.** `ForkProtocolVersion` starts an amended draft from an approved version, numbered after every version in
   the study and carrying a `ProtocolAmendment`. The parent stays approved; `Superseded` is left to Effectivity (#4777).
 - **Database guards.**
@@ -160,7 +172,7 @@ await sender.SendAsync(new ApproveProtocolVersion(tenant, versionId, signature.V
     - deletes.
   - `attestations` is insert-only (`KA001`).
 - **Reading versions.** `IProtocolVersionReader` lists a study's versions newest first, or reads one, as
-  `ProtocolVersionSummary` (lineage, status, hash, amendment intent, approval, withdrawal reason; no content). It
+  `ProtocolVersionSummary` (lineage, status, hash, amendment intent, approval, withdrawal reason, revision; no content). It
   reads under the tenant's RLS and does not authorize the actor: the host checks the read with `CanI` first.
 - **Reading other aggregates.** A handler that needs another aggregate to decide (a parent version, the study's
   versions) reads it with `IKernelUnitOfWork.ReadAsync`/`ReadAllAsync`. These neither track nor claim it, so the
@@ -813,7 +825,9 @@ scope of its study, and `ActivateStudySite` checks it.
   at most one effectivity per scope.
 - **Lifecycle.** `DeclareEffectivity` starts it `Pending`. `ChangeEffectivityStatus` moves it to
   `RegulatoryApproved`, `EthicsApproved`, `Effective` or `Withdrawn` (terminal), from `EffectiveAt` in valid time.
-  An `Effective` status is only left by withdrawal.
+  An `Effective` status is only left by withdrawal. Withdrawing the protocol version withdraws all its effectivities
+  at the same instant: it opens no new form and activates no site from then on, while a form already open stays open and
+  a visit made before the withdrawal can still be entered.
 - **Evidence (K-TIME-5).** Each move names `ArtifactVersionId`s. `EthicsApproved` takes an ethics approval,
   `RegulatoryApproved` a regulatory approval or CTA acknowledgement, and `Effective` needs at least one of the three
   and an approved version. Evidence must belong to the version's study or be tenant-wide.

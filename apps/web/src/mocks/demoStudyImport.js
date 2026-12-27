@@ -666,10 +666,7 @@ export async function parseDemoProtocolImportRequest(request) {
       .filter(Boolean);
     const replaceForms =
       String(formData.get("replace_forms") || "").toLowerCase() === "true";
-    const amendmentClassification =
-      String(formData.get("amendment_classification") || "").trim() || null;
-    const transitionPolicy =
-      String(formData.get("transition_policy") || "").trim() || null;
+    const textOf = (name) => String(formData.get(name) || "").trim() || null;
 
     let fileName = "";
     let content = null;
@@ -686,8 +683,9 @@ export async function parseDemoProtocolImportRequest(request) {
       byteLength,
       templateIds,
       replaceForms,
-      amendmentClassification,
-      transitionPolicy,
+      amendmentClassification: textOf("amendment_classification"),
+      transitionPolicy: textOf("transition_policy"),
+      expectedVersionRef: textOf("expected_version_ref"),
     };
   }
 
@@ -707,6 +705,7 @@ export async function parseDemoProtocolImportRequest(request) {
     replaceForms: Boolean(body?.replace_forms),
     amendmentClassification: body?.amendment_classification || null,
     transitionPolicy: body?.transition_policy || null,
+    expectedVersionRef: body?.expected_version_ref || null,
   };
 }
 

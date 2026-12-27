@@ -1031,7 +1031,6 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
             httpContext,
             _store,
             scope.ServiceProvider.GetRequiredService<IKernelCommandSender>(),
-            new PermittedAuthorizationProbe(),
             new FixedKernelChangeReason("Attempt approval with unresolved actor"),
             ct);
 
@@ -1579,22 +1578,6 @@ public sealed class KernelProtocolGovernanceEndpointsTests : IDisposable
     private sealed class FixedKernelChangeReason(string reason) : IKernelChangeReason
     {
         public string? Read(Microsoft.AspNetCore.Http.HttpContext context) => reason;
-    }
-
-    private sealed class PermittedAuthorizationProbe : IAuthorizationProbe
-    {
-        public ValueTask<AuthorizationDecision> CanIAsync(
-            TenantId tenant,
-            Capability capability,
-            NodeRef resource,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromResult(AuthorizationDecision.Permit());
-
-        public ValueTask<IReadOnlyList<CommandAvailability>> GetCommandsAsync(
-            TenantId tenant,
-            NodeRef resource,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromResult<IReadOnlyList<CommandAvailability>>([]);
     }
 
     private WebApplicationFactory<Cadence.Kernel.Host.Program> CreateFactory() =>
