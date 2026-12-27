@@ -228,6 +228,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/rule-packs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Drafts a versioned RulePack library item from a JSON pack with required SHA-256 verification (library_item.draft).
+     * @description Validates the JSON rule pack with the rule-pack reader, verifies 'expected_sha256' against the UTF-8 content bytes before writing anything, records the SHA-256 digest, actor, and reason in the audit trail in one transaction, replays identical content idempotently, and creates a new Draft version when content changes without altering approved versions.
+     */
+    post: operations["KernelDraftRulePack"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/work-queues": {
     parameters: {
       query?: never;
@@ -331,6 +351,28 @@ export interface components {
       source: null | string;
       /** Format: uuid */
       work_queue_definition_id?: null | string;
+    };
+    Kernel_KernelDraftRulePackRequest: {
+      key: string;
+      content: string;
+      expected_sha256: string;
+      title?: null | string;
+      standard_version_refs?: null | string[];
+    };
+    Kernel_KernelDraftRulePackResponse: {
+      ref: string;
+      key: string;
+      /** Format: int32 */
+      version: number | string;
+      title: string;
+      description: null | string;
+      status: string;
+      content_hash: string;
+      source_sha256: string;
+      /** Format: int32 */
+      rule_count: number | string;
+      rules: components["schemas"]["Kernel_KernelRuleSummaryResponse"][];
+      replayed: boolean;
     };
     Kernel_KernelExplainFindingRequest: {
       explanation: string;
@@ -1571,6 +1613,103 @@ export interface operations {
       };
       /** @description Service Unavailable. Kernel errors: `K.Protocol.ConformanceIndeterminate`. */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelDraftRulePack: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelDraftRulePackRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelDraftRulePackResponse"];
+        };
+      };
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelDraftRulePackResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Standards.StandardVersionUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Payload Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Standards.ContentHashMismatch`, `K.Standards.LibraryItemInvalid`. */
+      422: {
         headers: {
           [name: string]: unknown;
         };

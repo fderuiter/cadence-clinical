@@ -5,6 +5,7 @@ Generated from `docs/openapi/kernel_validation_openapi.json` by `pnpm cadence ge
 | Method | Path | Operation | Summary |
 | ------ | ---- | --------- | ------- |
 | `POST` | `/api/v1/kernel/library-items/{itemRef}/approve` | KernelApproveLibraryItem | Approves a draft library item version with an Approved attestation (library_item.approve). |
+| `POST` | `/api/v1/kernel/rule-packs` | KernelDraftRulePack | Drafts a versioned RulePack library item from a JSON pack with required SHA-256 verification (library_item.draft). |
 | `GET` | `/api/v1/kernel/studies/{studyRef}/attention` | KernelGetStudyAttention | Lists a study's open proposals and active (Open or Investigating) validation findings in one attention read. |
 | `GET` | `/api/v1/kernel/studies/{studyRef}/rule-packs` | KernelListStudyRulePacks | Lists rule-pack library items in the tenant and indicates which versions are pinned on the study. |
 | `POST` | `/api/v1/kernel/studies/{studyRef}/rule-packs/{itemRef}/preview` | KernelPreviewStudyRulePack | Evaluates a draft or approved rule pack in memory over the study's current collection records without mutating state. |

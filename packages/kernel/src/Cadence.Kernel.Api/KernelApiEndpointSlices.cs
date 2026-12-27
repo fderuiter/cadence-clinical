@@ -102,6 +102,16 @@ internal sealed class KernelValidationEndpointSlice : IKernelEndpointSlice
     public void Map(RouteGroupBuilder group) => group.MapKernelValidation();
 }
 
+/// <summary>Endpoint slice for audited rule-pack drafting endpoints.</summary>
+internal sealed class KernelValidationRulePacksEndpointSlice : IKernelEndpointSlice
+{
+    public string OpenApiDocument => KernelOpenApiDocuments.Validation;
+
+    public int Order => 505;
+
+    public void Map(RouteGroupBuilder group) => group.MapKernelValidationRulePacks();
+}
+
 /// <summary>Endpoint slice for work-queue endpoints.</summary>
 internal sealed class KernelWorkQueuesEndpointSlice : IKernelEndpointSlice
 {
