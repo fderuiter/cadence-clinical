@@ -80,23 +80,27 @@ public sealed partial class BeaconConsentService(
             PublishedAtUtc = _clock.UtcNow,
         };
 
-        await UpsertTemplateAsync(caller, tenantKey, studyKey, normalized, cancellationToken).ConfigureAwait(false);
-        await _auditService.AppendAsync(new GxPAuditEntryInput(
-            tenantKey,
-            caller.ActorId,
-            "PIN_CONSENT_TEMPLATE",
-            "BeaconConsentTemplate",
-            $"{normalized.TemplateCode}:{normalized.ConsentRevision}:{normalized.Locale}",
-            "Pin localized consent template revision",
-            JsonSerializer.Serialize(new
-            {
-                study_key = studyKey.Value,
-                template_code = normalized.TemplateCode,
-                revision = normalized.ConsentRevision,
-                locale = normalized.Locale,
-                digest = normalized.DocumentDigestSha256,
-            }),
-            _clock.UtcNow), cancellationToken).ConfigureAwait(false);
+        await _db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            await StageTemplateUpsertAsync(caller, tenantKey, studyKey, normalized, ct).ConfigureAwait(false);
+            return await _auditService.StageAppendAsync(_db, new GxPAuditEntryInput(
+                tenantKey,
+                caller.ActorId,
+                "PIN_CONSENT_TEMPLATE",
+                "BeaconConsentTemplate",
+                $"{normalized.TemplateCode}:{normalized.ConsentRevision}:{normalized.Locale}",
+                "Pin localized consent template revision",
+                JsonSerializer.Serialize(new
+                {
+                    study_key = studyKey.Value,
+                    template_code = normalized.TemplateCode,
+                    revision = normalized.ConsentRevision,
+                    locale = normalized.Locale,
+                    digest = normalized.DocumentDigestSha256,
+                    requires_reconsent = normalized.RequiresReconsent,
+                }),
+                _clock.UtcNow), ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
         return normalized;
     }
@@ -293,7 +297,7 @@ public sealed partial class BeaconConsentService(
                 pinned.DocumentDigestSha256,
                 $"Participant consent capture for {pinned.TemplateCode} {pinned.ConsentRevision} ({pinned.Locale})"));
 
-            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(_db, new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "CAPTURE_CONSENT",
@@ -344,12 +348,8 @@ public sealed partial class BeaconConsentService(
 
             _db.ConsentRecords.Add(record);
             await _gate.SatisfyReconsentAsync(
-                request.TenantKey,
-                request.StudyKey,
-                request.ParticipantKey,
-                pinned.TemplateCode,
-                pinned.ConsentRevision,
-                now,
+                record,
+                pinned.ProtocolVersion,
                 "Satisfied via signed participant consent capture",
                 ct).ConfigureAwait(false);
 
@@ -391,61 +391,28 @@ public sealed partial class BeaconConsentService(
         string trimmedRevision = requiredRevision.Trim();
         string trimmedReason = reason.Trim();
 
-        Guid requirementId = await _db.ExecuteGxPProductWriteAsync(async ct =>
+        await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
-            await _gate.AcquireParticipantLockAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false);
-
-            List<BeaconReconsentRequirement> existing = await _db.ReconsentRequirements
-                .Where(r => r.TenantId == tenantKey && r.StudyKey == studyKey && r.ParticipantKey == participantKey)
-                .ToListAsync(ct)
+            BeaconParticipantIdentity participant = await _gate.ResolveIdentityAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false);
+            Guid requirementId = await _gate
+                .RequireReconsentAsync(participant, trimmedTemplate, trimmedRevision, caller.ActorId, trimmedReason, now, ct)
                 .ConfigureAwait(false);
 
-            BeaconReconsentRequirement? match = existing.FirstOrDefault(r =>
-                string.Equals(r.RequiredRevision, trimmedRevision, StringComparison.OrdinalIgnoreCase));
-
-            if (match is not null)
-            {
-                match.IsSatisfied = false;
-                match.SatisfiedAtUtc = null;
-                match.ReasonForChange = trimmedReason;
-                match.VersionIndex++;
-                return match.Id;
-            }
-
-            var requirement = new BeaconReconsentRequirement
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantKey,
-                StudyKey = studyKey,
-                ParticipantKey = participantKey,
-                TemplateCode = trimmedTemplate,
-                RequiredRevision = trimmedRevision,
-                IsSatisfied = false,
-                RequestedAtUtc = now,
-                CreatedAt = now.UtcDateTime,
-                CreatedBy = caller.ActorId,
-                ReasonForChange = trimmedReason,
-                VersionIndex = 1,
-            };
-
-            _db.ReconsentRequirements.Add(requirement);
-            return requirement.Id;
+            return await _auditService.StageAppendAsync(_db, new GxPAuditEntryInput(
+                tenantKey,
+                caller.ActorId,
+                "REQUIRE_RECONSENT",
+                "BeaconReconsentRequirement",
+                requirementId.ToString("D"),
+                trimmedReason,
+                JsonSerializer.Serialize(new
+                {
+                    participant_key = participantKey.Value,
+                    template_code = trimmedTemplate,
+                    required_revision = trimmedRevision,
+                }),
+                now), ct).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
-
-        await _auditService.AppendAsync(new GxPAuditEntryInput(
-            tenantKey,
-            caller.ActorId,
-            "REQUIRE_RECONSENT",
-            "BeaconReconsentRequirement",
-            requirementId.ToString("D"),
-            trimmedReason,
-            JsonSerializer.Serialize(new
-            {
-                participant_key = participantKey.Value,
-                template_code = trimmedTemplate,
-                required_revision = trimmedRevision,
-            }),
-            now), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ParticipantEligibilityStatus> WithdrawConsentAsync(
@@ -468,22 +435,21 @@ public sealed partial class BeaconConsentService(
         {
             await _gate.RecordWithdrawalAsync(tenantKey, studyKey, participantKey, caller.ActorId, trimmedReason, now, ct)
                 .ConfigureAwait(false);
-            return true;
-        }, cancellationToken).ConfigureAwait(false);
 
-        await _auditService.AppendAsync(new GxPAuditEntryInput(
-            tenantKey,
-            caller.ActorId,
-            "WITHDRAW_CONSENT",
-            "BeaconConsentRecord",
-            participantKey.ToString(),
-            trimmedReason,
-            JsonSerializer.Serialize(new
-            {
-                participant_key = participantKey.Value,
-                withdrawn_at_utc = now,
-            }),
-            now), cancellationToken).ConfigureAwait(false);
+            return await _auditService.StageAppendAsync(_db, new GxPAuditEntryInput(
+                tenantKey,
+                caller.ActorId,
+                "WITHDRAW_CONSENT",
+                "BeaconConsentRecord",
+                participantKey.ToString(),
+                trimmedReason,
+                JsonSerializer.Serialize(new
+                {
+                    participant_key = participantKey.Value,
+                    withdrawn_at_utc = now,
+                }),
+                now), ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
         return await GetEligibilityStatusAsync(tenantKey, studyKey, participantKey, cancellationToken).ConfigureAwait(false);
     }
@@ -507,22 +473,21 @@ public sealed partial class BeaconConsentService(
         {
             await _gate.RevokeEligibilityAsync(tenantKey, studyKey, participantKey, caller.ActorId, trimmedReason, now, ct)
                 .ConfigureAwait(false);
-            return true;
-        }, cancellationToken).ConfigureAwait(false);
 
-        await _auditService.AppendAsync(new GxPAuditEntryInput(
-            tenantKey,
-            caller.ActorId,
-            "REVOKE_ELIGIBILITY",
-            "BeaconParticipantEligibility",
-            participantKey.ToString(),
-            trimmedReason,
-            JsonSerializer.Serialize(new
-            {
-                participant_key = participantKey.Value,
-                revoked_at_utc = now,
-            }),
-            now), cancellationToken).ConfigureAwait(false);
+            return await _auditService.StageAppendAsync(_db, new GxPAuditEntryInput(
+                tenantKey,
+                caller.ActorId,
+                "REVOKE_ELIGIBILITY",
+                "BeaconParticipantEligibility",
+                participantKey.ToString(),
+                trimmedReason,
+                JsonSerializer.Serialize(new
+                {
+                    participant_key = participantKey.Value,
+                    revoked_at_utc = now,
+                }),
+                now), ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
         return await GetEligibilityStatusAsync(tenantKey, studyKey, participantKey, cancellationToken).ConfigureAwait(false);
     }

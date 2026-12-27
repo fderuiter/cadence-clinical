@@ -253,8 +253,8 @@ Entity: `BeaconEproSubmission`
 
 Indexes:
 
-- `IX_beacon_epro_submissions_tenant_id_participant_key_Idempoten~`: unique (`tenant_id`, `participant_key`, `IdempotencyKey`)
 - `IX_beacon_epro_submissions_tenant_id_study_key_participant_key~`: (`tenant_id`, `study_key`, `participant_key`, `DiaryId`)
+- `UX_beacon_epro_submissions_study_idempotency`: unique (`tenant_id`, `study_key`, `participant_key`, `IdempotencyKey`)
 
 ## beacon.beacon_offline_submission_receipts
 
@@ -279,7 +279,7 @@ Entity: `BeaconOfflineSubmissionReceipt`
 
 Indexes:
 
-- `IX_beacon_offline_submission_receipts_tenant_id_participant_ke~`: unique (`tenant_id`, `participant_key`, `IdempotencyKey`)
+- `UX_beacon_offline_submission_receipts_study_idempotency`: unique (`tenant_id`, `study_key`, `participant_key`, `IdempotencyKey`)
 
 ## beacon.beacon_participant_eligibilities
 
@@ -328,7 +328,7 @@ Entity: `BeaconReconsentRequirement`
 
 Indexes:
 
-- `IX_beacon_reconsent_requirements_tenant_id_study_key_participa~`: unique (`tenant_id`, `study_key`, `participant_key`, `RequiredRevision`)
+- `UX_beacon_reconsent_requirements_participant_form_revision`: unique (`tenant_id`, `study_key`, `participant_key`, `TemplateCode`, `RequiredRevision`)
 
 ## beacon.clinical_subjects
 

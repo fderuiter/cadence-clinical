@@ -17,7 +17,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261217210154_AddBeaconConsentDisclosureAuditRecords"; // pragma: allowlist secret
+    public override string LastMigrationId => "20261227033347_ScopeSubmissionIdempotencyToStudy"; // pragma: allowlist secret
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new BeaconDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -665,10 +665,11 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("TenantId", "ParticipantKey", "IdempotencyKey")
-                    .IsUnique();
-
                 b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "DiaryId");
+
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "IdempotencyKey")
+                    .IsUnique()
+                    .HasDatabaseName("UX_beacon_epro_submissions_study_idempotency");
 
                 b.ToTable("beacon_epro_submissions", "beacon");
             });
@@ -736,8 +737,9 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("TenantId", "ParticipantKey", "IdempotencyKey")
-                    .IsUnique();
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "IdempotencyKey")
+                    .IsUnique()
+                    .HasDatabaseName("UX_beacon_offline_submission_receipts_study_idempotency");
 
                 b.ToTable("beacon_offline_submission_receipts", "beacon");
             });
@@ -872,8 +874,9 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "RequiredRevision")
-                    .IsUnique();
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "TemplateCode", "RequiredRevision")
+                    .IsUnique()
+                    .HasDatabaseName("UX_beacon_reconsent_requirements_participant_form_revision");
 
                 b.ToTable("beacon_reconsent_requirements", "beacon");
             });

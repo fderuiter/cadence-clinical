@@ -56,7 +56,6 @@ internal static class BeaconDisclosureAuditEndpoints
         Guid studyKey,
         [FromBody] EvaluateConsentDisclosureRequest request,
         [FromServices] BeaconConsentDisclosureEvaluator evaluator,
-        [FromServices] IConsentDisclosureAuditService auditService,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -99,8 +98,30 @@ internal static class BeaconDisclosureAuditEndpoints
                 detail: "RecipientId, PolicyId, PolicyVersion, PurposeOfUse, and ReasonForChange are required.");
         }
 
-        BeaconConsentDisclosureEvaluation evaluation = await evaluator
-            .EvaluateAsync(caller.TenantId, studyKey, request.ParticipantKey, request.SiteKey, cancellationToken)
+        bool hasAllSiteAccess = HasAllSiteAccess(caller);
+        (BeaconConsentDisclosureEvaluation evaluation, ConsentDisclosureAuditRecord? record) = await evaluator
+            .EvaluateAndRecordAsync(
+                new ConsentDisclosureEvaluationRequest(
+                    TenantId: caller.TenantId,
+                    StudyKey: studyKey,
+                    SiteKey: request.SiteKey,
+                    ParticipantKey: request.ParticipantKey,
+                    ActorId: caller.ActorId,
+                    RecipientId: request.RecipientId,
+                    Outcome: ConsentDisclosureOutcome.Denied,
+                    PolicyContext: new ConsentDisclosurePolicyContext(
+                        PolicyId: request.PolicyId,
+                        PolicyVersion: request.PolicyVersion,
+                        PurposeOfUse: request.PurposeOfUse,
+                        DataCategories: request.DataCategories),
+                    ReasonForChange: request.ReasonForChange,
+                    DelegatedClientId: request.DelegatedClientId),
+                request.SiteKey,
+                evaluated => !evaluated.HasSiteConflict
+                    && (evaluated.EffectiveSiteKey is { } site
+                        ? scopeGuard.CanAccessSite(caller, site.ToString("D"))
+                        : hasAllSiteAccess),
+                cancellationToken)
             .ConfigureAwait(false);
 
         if (evaluation.HasSiteConflict)
@@ -111,44 +132,15 @@ internal static class BeaconDisclosureAuditEndpoints
                 detail: "Requested SiteKey conflicts with the participant's recorded study site.");
         }
 
-        bool hasAllSiteAccess = HasAllSiteAccess(caller);
-        if (evaluation.EffectiveSiteKey is { } effectiveSite)
-        {
-            if (!scopeGuard.CanAccessSite(caller, effectiveSite.ToString("D")))
-            {
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status403Forbidden,
-                    title: "BEACON.SCOPE_DENIED",
-                    detail: "Caller lacks site scope for the participant's recorded site.");
-            }
-        }
-        else if (!hasAllSiteAccess)
+        if (record is null)
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status403Forbidden,
                 title: "BEACON.SCOPE_DENIED",
-                detail: "Participant site could not be determined for site-scoped caller.");
+                detail: evaluation.EffectiveSiteKey is null
+                    ? "Participant site could not be determined for site-scoped caller."
+                    : "Caller lacks site scope for the participant's recorded site.");
         }
-
-        ConsentDisclosureAuditRecord record = await auditService.RecordDecisionAsync(
-            new ConsentDisclosureEvaluationRequest(
-                TenantId: caller.TenantId,
-                StudyKey: studyKey,
-                SiteKey: evaluation.EffectiveSiteKey,
-                ParticipantKey: request.ParticipantKey,
-                ActorId: caller.ActorId,
-                RecipientId: request.RecipientId,
-                Outcome: evaluation.Outcome,
-                PolicyContext: new ConsentDisclosurePolicyContext(
-                    PolicyId: request.PolicyId,
-                    PolicyVersion: request.PolicyVersion,
-                    PurposeOfUse: request.PurposeOfUse,
-                    ConsentDirectiveId: evaluation.ConsentDirectiveId,
-                    DataCategories: request.DataCategories,
-                    DenialCode: evaluation.DenialCode),
-                ReasonForChange: request.ReasonForChange,
-                DelegatedClientId: request.DelegatedClientId),
-            cancellationToken).ConfigureAwait(false);
 
         return TypedResults.Ok(record);
     }
