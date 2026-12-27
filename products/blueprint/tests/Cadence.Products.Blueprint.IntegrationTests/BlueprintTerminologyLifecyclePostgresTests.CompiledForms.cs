@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 
@@ -27,6 +29,8 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+
+using Npgsql;
 
 using Xunit;
 
@@ -123,6 +127,77 @@ public sealed partial class BlueprintTerminologyLifecyclePostgresTests
         corrected.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
     }
 
+    /// <summary>
+    /// A design promoted before items had a format (CAD-3358) and the same source compiled again: the repeat build is
+    /// accepted and repeatable (CAD-3266), and reaches the study only as an amended version. The approved one is unchanged.
+    /// </summary>
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-PROV-1")]
+    public async Task Scenario20_Arc01RebuiltAfterItemFormats_IsANewVersionOfAnApprovedProtocol_NotAConflict()
+    {
+        database.SkipIfUnavailable();
+        string appConnection = database.ConnectionString!;
+        string adminConnection = database.AdminDatabaseConnectionString!;
+        await MigrateSchemasAsync(adminConnection, appConnection, Ct);
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s20");
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "lead-s20", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+        string payload = await ReadFixtureAsync(Path.Combine("arc01", "ARC-01-v2.json"));
+        Task<BlueprintCompilationArtifact> BuildAsync() => CompileAsync(client, clinicalTenant, clinicalStudy, "v1.1", payload, "usdm_json", "ARC-01-v2.json");
+
+        // The approved version holds the design as an earlier release imported it, with no item formats.
+        BlueprintCompilationArtifact first = await BuildAsync();
+        ProtocolVersionId approved = ProtocolVersionId.FromGuid(
+            (await PromoteAsync(host, client, lead, clinicalTenant, first.BuildId, "Promote the first build")).KernelProtocolVersionId);
+        ProtocolDesign current = ProtocolDesignDocument.Read(await ReadProtocolVersionContentAsync(adminConnection, approved.Value)).Design!;
+        ProtocolDesign earlier = current with
+        {
+            CollectionSpecs = [.. current.CollectionSpecs.Select(s => s with { Items = [.. s.Items.Select(i => i with { Format = null })] })],
+        };
+        string earlierContent = ProtocolDesignDocument.Write(earlier);
+        earlierContent.Should().NotContain("\"format\"");
+        await OkAsync(host, "s20", new ReviseProtocolDraft(tenantId, approved, earlierContent, Amendment: null, "rev-s20", "Hold the design of an earlier release"));
+        await ApproveAsync(host, tenantId, "s20", approved);
+        string approvedContent = await ReadProtocolVersionContentAsync(adminConnection, approved.Value);
+
+        // The repeat build is a build of its own with the same outputs.
+        BlueprintCompilationArtifact repeat = await BuildAsync();
+        repeat.BuildId.Should().NotBe(first.BuildId);
+        repeat.BuildFingerprint.Should().Be(first.BuildFingerprint);
+        repeat.CanonicalUsdmSha256.Should().Be(first.CanonicalUsdmSha256);
+        repeat.CompiledFormHash.Should().Be(first.CompiledFormHash);
+
+        // It is not a second first version, whatever its content hash.
+        HttpResponseMessage asFirst = await SendPromoteRequestAsync(host, client, lead, clinicalTenant, repeat.BuildId, "Promote the repeat build as a first version");
+        asFirst.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await asFirst.Content.ReadAsStringAsync(Ct)).Should().Contain(ProtocolErrors.FirstVersionExists.Code);
+
+        // As an amendment of the approved version it is accepted.
+        HttpResponseMessage asAmendment = await SendPromoteRequestAsync(
+            host, client, lead, clinicalTenant, repeat.BuildId, "Promote the repeat build as an amendment",
+            new BlueprintPromotionRequest(
+                clinicalTenant,
+                BlueprintPromotionMode.ForkApproved,
+                "Carry item formats",
+                ParentKernelProtocolVersionId: approved.Value,
+                Amendment: new BlueprintPromotionAmendment(
+                    "Carry item formats", "Whole numbers and dates are now stated", BlueprintAmendmentClassification.NonSubstantial,
+                    "States the format of whole-number and date items", ["OBS"], BlueprintTransitionPolicy.NewParticipantsOnly)));
+        string body = await asAmendment.Content.ReadAsStringAsync(Ct);
+        asAmendment.StatusCode.Should().Be(HttpStatusCode.OK, body);
+        BlueprintPromotionResult amended = JsonSerializer.Deserialize<BlueprintPromotionResult>(body, SnakeCaseJson)!;
+        amended.KernelProtocolVersionNumber.Should().Be(2);
+        amended.KernelStatus.Should().Be(nameof(ProtocolVersionStatus.Draft));
+
+        (await ReadProtocolVersionContentAsync(adminConnection, approved.Value)).Should().Be(approvedContent);
+        ProtocolDesignDocument.Read(await ReadProtocolVersionContentAsync(adminConnection, amended.KernelProtocolVersionId)).Design!
+            .CollectionSpecs.SelectMany(s => s.Items).Count(i => i.Format is not null).Should().Be(6, "one whole number and five dates");
+    }
+
     private static void ShouldRefuse(CommandResult<CollectedValuesState> result, string itemId, string reason)
     {
         result.IsSuccess.Should().BeFalse($"{itemId} must refuse the value");
@@ -182,26 +257,21 @@ public sealed partial class BlueprintTerminologyLifecyclePostgresTests
     private async Task<(BlueprintCompilationArtifact Compiled, ProtocolDesign Design, EnrollmentId Enrollment, DateTimeOffset CollectedAt)> CompileApproveAndEnrollAsync(
         SingleProductTestHost host, TenantId tenantId, StudyId studyId, string tag, string fixture)
     {
-        string path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "..", "tests", "fixtures", "usdm", fixture));
         var clinicalTenant = new ClinicalTenantId(tenantId.Value);
         var clinicalStudy = new ClinicalStudyId(studyId.Value);
         GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, $"lead-{tag}", clinicalStudy);
         using HttpClient client = host.CreateSignedClient(lead);
         BlueprintCompilationArtifact compiled = await CompileAsync(
-            client, clinicalTenant, clinicalStudy, "v1.0", await File.ReadAllTextAsync(path, Ct), "usdm_json", Path.GetFileName(fixture));
+            client, clinicalTenant, clinicalStudy, "v1.0", await ReadFixtureAsync(fixture), "usdm_json", Path.GetFileName(fixture));
         BlueprintPromotionResult promoted = await PromoteAsync(host, client, lead, clinicalTenant, compiled.BuildId, "Promote the compiled fixture");
         ProtocolVersionId version = ProtocolVersionId.FromGuid(promoted.KernelProtocolVersionId);
 
-        IClock clock = host.Services.GetRequiredService<IClock>();
-        ProtocolVersionState submitted = await OkAsync(host, tag, new SubmitProtocolVersionForReview(tenantId, version, $"sub-{version.Value:N}", "Submit the protocol"));
-        AttestationId approval = AttestationId.New();
-        await OkAsync(host, tag, new Attest(
-            tenantId, approval, AttestationMeaning.Approved,
-            new AttestationTarget(AttestationTarget.ProtocolVersionKind, version.Value, submitted.ContentHash!),
-            clock.UtcNow.AddMinutes(-1), "pwd+otp", $"att-{version.Value:N}", "Attest the approval"));
-        await OkAsync(host, tag, new ApproveProtocolVersion(tenantId, version, approval, $"app-{version.Value:N}", "Approve the protocol"));
+        await ApproveAsync(host, tenantId, tag, version);
 
+        // Approval compiles the design again with the registered codelists. It stores the forms the build showed.
+        (await ReadFormHashAsync(database.AdminDatabaseConnectionString!, version)).Should().Be(compiled.CompiledFormHash);
+
+        IClock clock = host.Services.GetRequiredService<IClock>();
         ArtifactState ethics = await OkAsync(host, tag, new RegisterArtifact(
             tenantId, ArtifactId.New(), ArtifactVersionId.New(), ArtifactKind.EthicsApproval, studyId, "IRB Approval",
             new ArtifactContent(ContentHash.OfBytes("irb"u8), 64, "application/pdf", $"s3://etmf/irb-{tag}.pdf"), $"irb-{version.Value:N}", "Register the IRB approval"));
@@ -229,6 +299,29 @@ public sealed partial class BlueprintTerminologyLifecyclePostgresTests
 
         string content = await ReadProtocolVersionContentAsync(database.AdminDatabaseConnectionString!, version.Value);
         return (compiled, ProtocolDesignDocument.Read(content).Design!, enrollment, collectedAt);
+    }
+
+    private static Task<string> ReadFixtureAsync(string fixture) => File.ReadAllTextAsync(
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "..", "tests", "fixtures", "usdm", fixture)), Ct);
+
+    private static async Task<string?> ReadFormHashAsync(string connection, ProtocolVersionId version)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync(Ct);
+        await using var cmd = new NpgsqlCommand("SELECT form_hash FROM kernel.form_version_snapshots WHERE protocol_version_id = @id", conn);
+        cmd.Parameters.AddWithValue("id", version.Value);
+        return (string?)await cmd.ExecuteScalarAsync(Ct);
+    }
+
+    private static async Task ApproveAsync(SingleProductTestHost host, TenantId tenantId, string tag, ProtocolVersionId version)
+    {
+        ProtocolVersionState submitted = await OkAsync(host, tag, new SubmitProtocolVersionForReview(tenantId, version, $"sub-{version.Value:N}", "Submit the protocol"));
+        AttestationId approval = AttestationId.New();
+        await OkAsync(host, tag, new Attest(
+            tenantId, approval, AttestationMeaning.Approved,
+            new AttestationTarget(AttestationTarget.ProtocolVersionKind, version.Value, submitted.ContentHash!),
+            host.Services.GetRequiredService<IClock>().UtcNow.AddMinutes(-1), "pwd+otp", $"att-{version.Value:N}", "Attest the approval"));
+        await OkAsync(host, tag, new ApproveProtocolVersion(tenantId, version, approval, $"app-{version.Value:N}", "Approve the protocol"));
     }
 
     private static async Task<TResult> OkAsync<TResult>(SingleProductTestHost host, string tag, ICommand<TResult> command)

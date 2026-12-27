@@ -395,9 +395,9 @@ public static class ProtocolApprovalSimulationGate
 /// </summary>
 internal sealed class ApproveProtocolVersionHandler(
     IAttestationVerifier verifier,
+    IConceptRegistry concepts,
     IProtocolFormCompiler? formCompiler = null,
-    IProtocolConformanceGate? conformanceGate = null,
-    IConceptRegistry? concepts = null) : ICommandHandler<ApproveProtocolVersion, ProtocolVersionState>
+    IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<ApproveProtocolVersion, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         ApproveProtocolVersion command, ICommandContext context, CancellationToken cancellationToken)

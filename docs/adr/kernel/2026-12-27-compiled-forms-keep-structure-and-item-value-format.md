@@ -73,8 +73,10 @@ Two source facts were lost one step earlier. USDM and ODM `integer` became a `Qu
 4. Required items get `required="true()"` and `Mandatory="Yes"`.
 5. A coded item becomes a `select1` and an ODM `CodeList` with the allowed codes, their registered labels, and the code
    system, release and codelist they come from.
-6. `CompiledProtocolForm.Notes` lists what is left out: a form without items, a code without a registered label, and a
-   binding whose codes are not listed. The notes are stored in the DDF-IR, and Blueprint adds them to its import notes.
+6. `CompiledProtocolForm.Notes` lists what is left out: a form without items, a code that is not in its codelist or has
+   no registered label, and a binding whose codes are not listed. The notes are stored in the DDF-IR, and Blueprint adds them to its import notes.
+7. Approval compiles with the tenant's Concept Registry, which its handler requires, so the stored form hash is the one
+   the Blueprint build showed.
 
 ## 5. Consequences & Trade-offs
 
@@ -82,7 +84,7 @@ Two source facts were lost one step earlier. USDM and ODM `integer` became a `Qu
 - **Negative Impact / Technical Debt:** every compiled form hash changes, and so does the design hash of a protocol
   that has integer or date items. Item paths in the XForm gain the form's name. Stored snapshots are not rewritten.
 - **Mitigation Strategy:** compile a draft again to get the new forms. Approved versions keep the snapshot they were
-  approved with.
+  approved with, and a rebuild of the same source reaches them only as an amended version.
 
 ## 6. Implementation & Verification
 

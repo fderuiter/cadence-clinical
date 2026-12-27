@@ -32,12 +32,12 @@ public sealed record ProtocolFormCodelist(
 public static class ProtocolFormCodelists
 {
     /// <summary>
-    /// Compiles <paramref name="design"/> with the codelists <paramref name="registry"/> has registered for it. Without
-    /// a registry the forms still compile, and their notes say which choices have no label.
+    /// Compiles <paramref name="design"/> with the codelists <paramref name="registry"/> has registered for it, so
+    /// the forms an approval stores are the forms a build of the same design showed.
     /// </summary>
     public static async Task<CompiledProtocolForm?> CompileAsync(
         this IProtocolFormCompiler compiler,
-        IConceptRegistry? registry,
+        IConceptRegistry registry,
         TenantId tenant,
         ProtocolDesign design,
         string studyIdentifier,
@@ -45,9 +45,7 @@ public static class ProtocolFormCodelists
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(compiler);
-        var codelists = registry is null
-            ? null
-            : await LoadAsync(registry, tenant, design, cancellationToken).ConfigureAwait(false);
+        var codelists = await LoadAsync(registry, tenant, design, cancellationToken).ConfigureAwait(false);
         return compiler.Compile(design, studyIdentifier, versionTag, codelists);
     }
 

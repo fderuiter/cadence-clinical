@@ -76,6 +76,8 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
         var seenItemIds = new HashSet<string>(StringComparer.Ordinal);
         var usedElementNames = new HashSet<string>(StringComparer.Ordinal);
         var usedFormNames = new HashSet<string>(StringComparer.Ordinal);
+        var usedItemOids = new HashSet<string>(StringComparer.Ordinal);
+        var usedFormOids = new HashSet<string>(StringComparer.Ordinal);
         var items = new List<DDFItemIR>();
         var forms = new List<DDFFormIR>();
         var notes = new List<ProtocolImportNote>();
@@ -91,7 +93,7 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
                     continue;
                 }
 
-                var oid = $"IT.{SanitizeOid(item.Id)}";
+                var oid = $"IT.{AllocateUniqueName(SanitizeOid(item.Id), usedItemOids)}";
                 var baseElement = DdfIdentifier.Sanitize(item.Id) ?? $"item_{items.Count + 1}";
                 var elementName = AllocateUniqueName(baseElement, usedElementNames);
                 var codelist = item.Terminology is { } binding ? choices.For(item.Id, binding) : null;
@@ -127,7 +129,7 @@ public sealed partial class ProtocolFormCompiler : IProtocolFormCompiler
                 continue;
             }
 
-            var formOid = SanitizeOid(spec.Id);
+            var formOid = AllocateUniqueName(SanitizeOid(spec.Id), usedFormOids);
             forms.Add(new DDFFormIR(
                 Id: $"FORM.{formOid}",
                 GroupId: $"IG.{formOid}",

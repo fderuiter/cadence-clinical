@@ -182,12 +182,17 @@ public sealed class ProtocolFormCompilerTests
 
         var unlabelled = compiler.Compile(TwoFormDesign(new TerminologyBinding(CodeSystem, "C71148", ["SIT", "ZZZ"])), "S1", "1", [Positions])!;
         unlabelled.Notes.Should().Equal(new ProtocolImportNote(
-            "VS.POS", "labels for codes (ZZZ) of codelist 'C71148' are not registered; the compiled form shows the codes."));
+            "VS.POS",
+            $"codes (ZZZ) are not in codelist 'C71148' of {KnownCodeSystems.SdtmCt} 2024-09-27; the compiled form offers them by code, and the protocol cannot be submitted for review until they are corrected."));
         XDocument.Parse(unlabelled.OpenRosaXml).Descendants(Xf + "item").Select(i => i.Element(Xf + "label")!.Value).Should().Equal("Sitting", "ZZZ");
         using (var ir = JsonDocument.Parse(unlabelled.DdfIrJson))
         {
             ir.RootElement.GetProperty("notes")[0].GetProperty("source").GetString().Should().Be("VS.POS");
         }
+
+        var unregistered = compiler.Compile(TwoFormDesign(new TerminologyBinding(CodeSystem, "C71148", ["SIT"])), "S1", "1")!;
+        unregistered.Notes.Should().Equal(new ProtocolImportNote(
+            "VS.POS", "labels for codes (SIT) of codelist 'C71148' are not registered; the compiled form shows the codes."));
 
         var unknown = compiler.Compile(TwoFormDesign(new TerminologyBinding(CodeSystem, "C71148")), "S1", "1")!;
         unknown.Notes.Should().ContainSingle().Which.Message.Should().StartWith("choices come from codelist 'C71148' and are not listed; the compiled form takes text");
@@ -215,6 +220,31 @@ public sealed class ProtocolFormCompilerTests
 
         odm.Descendants(Odm + "CodeListRef").Select(r => r.Attribute("CodeListOID")!.Value).Should().Equal("CL.C71148", "CL.C71148_2", "CL.C71148");
         odm.Descendants(Odm + "CodeList").Select(l => (l.Attribute("OID")!.Value, l.Elements(Odm + "CodeListItem").Count())).Should().Equal(("CL.C71148", 1), ("CL.C71148_2", 2));
+    }
+
+    /// <summary>Ids that differ only in characters an OID cannot hold still get an OID each, for the form, its group and its items.</summary>
+    [Fact(DisplayName = "Compile_KeepsOidsUniqueWhenIdsSanitizeAlike")]
+    public void CompileKeepsOidsUniqueWhenIdsSanitizeAlike()
+    {
+        var design = new ProtocolDesign
+        {
+            Title = "Alike",
+            CollectionSpecs =
+            [
+                new CollectionSpec("F A", "First", [new CollectionItem("I 1", DummyConcept)]),
+                new CollectionSpec("F_A", "Second", [new CollectionItem("I_1", DummyConcept)]),
+            ],
+        };
+
+        var compiled = new ProtocolFormCompiler().Compile(design, "S1", "1")!;
+
+        var odm = XDocument.Parse(compiled.OdmXml);
+        string[] Oids(string element) => [.. odm.Descendants(Odm + element).Select(e => e.Attribute("OID")!.Value)];
+        Oids("FormDef").Should().Equal("FORM.F_A", "FORM.F_A_2");
+        Oids("ItemGroupDef").Should().Equal("IG.F_A", "IG.F_A_2");
+        Oids("ItemDef").Should().Equal("IT.I_1", "IT.I_1_2");
+        odm.Descendants(Odm + "ItemGroupRef").Select(r => r.Attribute("ItemGroupOID")!.Value).Should().Equal("IG.F_A", "IG.F_A_2");
+        odm.Descendants(Odm + "ItemRef").Select(r => r.Attribute("ItemOID")!.Value).Should().Equal("IT.I_1", "IT.I_1_2");
     }
 
     private static readonly XNamespace Xf = "http://www.w3.org/2002/xforms";

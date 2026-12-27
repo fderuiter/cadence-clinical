@@ -10,7 +10,8 @@ namespace Cadence.Ddf;
 
 /// <summary>
 /// Turns the terminology bindings of a design's items into the codelists of its compiled forms. Items with the same
-/// binding share a codelist. A choice the registry has no label for is listed by its code and reported.
+/// binding share a codelist. A choice the registered codelist does not hold, or has no label for, is listed by its code
+/// and reported.
 /// </summary>
 internal sealed class FormCodelistBuilder(IReadOnlyList<ProtocolFormCodelist> registered, List<ProtocolImportNote> notes)
 {
@@ -71,11 +72,21 @@ internal sealed class FormCodelistBuilder(IReadOnlyList<ProtocolFormCodelist> re
             [.. codes.Select(c => labels.GetValueOrDefault(c) is { } option && !string.IsNullOrWhiteSpace(option.Display)
                 ? new DDFCodeIR(c, option.Display.Trim(), option.SubmissionValue)
                 : new DDFCodeIR(c, c, labels.GetValueOrDefault(c)?.SubmissionValue))]);
-        return (
-            list,
-            unlabelled.Length == 0
-                ? null
-                : $"labels for codes ({string.Join(", ", unlabelled)}) of codelist '{name}' are not registered; the compiled form shows the codes.");
+        return (list, UnlabelledNote(unlabelled, labels.Keys, name!, content));
+    }
+
+    /// <summary>A code missing from registered content is likely a mistake in the protocol, so it is told apart from a missing label.</summary>
+    private static string? UnlabelledNote(string[] unlabelled, IEnumerable<string> known, string name, ProtocolFormCodelist? content)
+    {
+        if (unlabelled.Length == 0)
+        {
+            return null;
+        }
+
+        string[] unknown = content is null ? [] : [.. unlabelled.Except(known, StringComparer.Ordinal)];
+        return unknown.Length > 0
+            ? $"codes ({string.Join(", ", unknown)}) are not in codelist '{name}' of {content!.SystemUri} {content.Version}; the compiled form offers them by code, and the protocol cannot be submitted for review until they are corrected."
+            : $"labels for codes ({string.Join(", ", unlabelled)}) of codelist '{name}' are not registered; the compiled form shows the codes.";
     }
 
     private DDFCodelistIR Codelist(string label, string? codelist, ProtocolFormCodelist? content, IReadOnlyList<DDFCodeIR> codes)
