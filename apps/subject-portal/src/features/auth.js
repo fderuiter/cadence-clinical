@@ -17,7 +17,12 @@ import {
 } from "ui/scope";
 import { watch } from "vue";
 
-import { runLogoutHooks } from "../infrastructure/session-security.js";
+import {
+  isIdleLockHeld,
+  runLogoutHooks,
+  setIdleLockHeld,
+} from "../infrastructure/session-security.js";
+import { defaultPortalViewId } from "../router/availability.js";
 import { resetAllParticipantStores, state } from "../stores/state.js";
 import {
   clearInMemoryKey,
@@ -35,7 +40,7 @@ import {
   setTrackedLocalQueueActivity,
 } from "../sync-queue.js";
 import { isDemoBuild, isDemoModeActive } from "../utils/demoMode.js";
-import { showToast } from "../widgets/toast.js";
+import { clearToasts, showToast } from "../widgets/toast.js";
 import {
   clearMockStorageAuthKeys,
   hasInjectedMockStorageAuth,
@@ -45,12 +50,17 @@ import {
 import { renderCompliance } from "./compliance.js";
 import { renderInbox } from "./inbox.js";
 import { checkPINWrapper, clearPendingResetMasterKey } from "./pin.js";
+import { resetPinUnlockState } from "./pin-vault.js";
 import {
   flushActiveQuestionnaireDraft,
   hasUnsavedQuestionnaireDrafts,
 } from "./questionnaire.js";
 import { showView } from "./navigation.js";
-import { checkOnline, renderSyncQueueList } from "./sync-status.js";
+import {
+  checkOnline,
+  renderSyncQueueList,
+  resetSyncRetryInfo,
+} from "./sync-status.js";
 import { renderTasks } from "./tasks.js";
 
 let lastInspectedSignOutState = {
@@ -148,10 +158,18 @@ function transitionParticipantScope(nextUserId) {
   if (prevUserId !== normalizedNext) {
     clearPendingResetMasterKey();
     clearInMemoryKey();
+    resetPinUnlockState();
     state.submissions = [];
     void renderSyncQueueList([]);
   }
   setActiveUserId(normalizedNext);
+}
+
+// A fresh sign-in is the only thing that ends an idle lock.
+function endIdleLock() {
+  setIdleLockHeld(getAuthStoragePort().local, false);
+  state.idleLock.isOpen = false;
+  state.idleLock.lostUnsavedAnswers = false;
 }
 
 async function ensureEphemeralDemoSessionKey() {
@@ -399,9 +417,11 @@ export async function signIn() {
   state.authError = "";
 
   if (typeof window !== "undefined" && !window.__MOCK_TEST_ENV__) {
+    const idleLocked =
+      !isDemoBuild() && isIdleLockHeld(getAuthStoragePort().local);
     const { userId: storageUser, token: storageToken } =
       readMockStorageCredentials(getAuthStoragePort(), { warnOnError: true });
-    if (storageUser && storageToken) {
+    if (storageUser && storageToken && !idleLocked) {
       if (state.session.userId !== storageUser) {
         clearInMemoryKey();
       }
@@ -459,7 +479,9 @@ export async function signIn() {
             import.meta.env?.BASE_URL || "/subject-portal/"
           ).replace(/\/?$/, "/");
           await keycloak.init({
-            onLoad: "check-sso",
+            // While locked, accept only the return leg of a sign-in that the
+            // participant just completed, never a remembered session.
+            ...(idleLocked ? {} : { onLoad: "check-sso" }),
             pkceMethod: "S256",
             silentCheckSsoRedirectUri: `${window.location.origin}${portalBase}silent-check-sso.html`,
             silentCheckSsoFallback: false,
@@ -476,6 +498,7 @@ export async function signIn() {
             state.session.isOfflineMode = false;
             state.session.isDemoMode = false;
             state.session.sessionExpired = false;
+            endIdleLock();
             hydrateSessionScopeFromClaims(
               keycloak.tokenParsed || null,
               keycloak.token
@@ -506,7 +529,7 @@ export async function signIn() {
       // Unauthenticated in a non-demo build: preserve cached offline identity only when offline with a PIN wrapper.
       state.session.isDemoMode = false;
       state.session.token = null;
-      if (!checkOnline() && state.session.userId) {
+      if (!idleLocked && !checkOnline() && state.session.userId) {
         transitionParticipantScope(state.session.userId);
         const config = await getWrappedMasterKeyConfig();
         if (config.wrappedKey) {
@@ -518,6 +541,7 @@ export async function signIn() {
       state.session.userId = null;
       state.session.isOfflineMode = false;
       transitionParticipantScope(null);
+      state.idleLock.isOpen = idleLocked;
     }
   } else {
     // Under Vitest (__MOCK_TEST_ENV__), preserve explicit test configuration without forcing demo mode.
@@ -565,6 +589,7 @@ export async function login(options = {}) {
       state.session.isOfflineMode = false;
       state.session.isDemoMode = false;
       state.session.sessionExpired = false;
+      endIdleLock();
       hydrateSessionScopeFromClaims(null, storageToken);
       portalSessionCoordinator.markAuthenticated(storageToken);
       transitionParticipantScope(resolvedUser);
@@ -622,7 +647,14 @@ export async function login(options = {}) {
           resolveOidcRedirectUri(savedReturnUrl, {
             basePath: import.meta.env?.BASE_URL || "/subject-portal/",
           });
-        await keycloak.login({ redirectUri });
+        await keycloak.login({
+          redirectUri,
+          // Ask for the password again instead of reusing the remembered session.
+          ...(state.idleLock.isOpen ||
+          isIdleLockHeld(getAuthStoragePort().local)
+            ? { prompt: "login" }
+            : {}),
+        });
         return;
       }
 
@@ -647,6 +679,7 @@ export function watchUserIdentity() {
       if (newUid !== oldUid) {
         clearPendingResetMasterKey();
         clearInMemoryKey();
+        resetPinUnlockState();
         state.submissions = [];
         void renderSyncQueueList([]);
         setActiveUserId(newUid);
@@ -687,6 +720,40 @@ function clearPortalStorageOnLogout() {
   }
 }
 
+// Empties the stores and the views that the feature modules draw by hand.
+function clearParticipantWorkspace({ signedOut }) {
+  resetSyncRetryInfo();
+  clearPendingResetMasterKey();
+  clearInMemoryKey();
+  resetAllParticipantStores();
+  const surveyForm = document.getElementById("questionnaire-form-container");
+  if (surveyForm) surveyForm.innerHTML = "";
+  void renderSyncQueueList([]);
+  setActiveUserId(null);
+  renderTasks();
+  renderCompliance();
+  renderInbox();
+  runLogoutHooks({ signedOut });
+}
+
+/**
+ * Idle lock for a session that has no Security PIN to lock behind: removes
+ * everything the participant could see and asks for a fresh sign-in. The
+ * participant's own database on this device is left alone.
+ */
+export function lockIdleSession({ lostUnsavedAnswers = false } = {}) {
+  setIdleLockHeld(getAuthStoragePort().local, true);
+  clearParticipantWorkspace({ signedOut: false });
+  clearToasts();
+  showView(defaultPortalViewId());
+  expirePortalSession({
+    message:
+      "Your session was locked after 15 minutes of inactivity. Sign in again to continue.",
+  });
+  state.idleLock.lostUnsavedAnswers = lostUnsavedAnswers;
+  state.idleLock.isOpen = true;
+}
+
 // User logout clears cached OIDC identity, active in-memory PIN key, and session state.
 export async function logout(options = {}) {
   const confirmed = Boolean(options?.confirmed || options?.force);
@@ -712,12 +779,13 @@ export async function logout(options = {}) {
   const prevView = state.currentView;
   const prevUserId = state.session.userId;
 
+  const wasIdleLocked = state.idleLock.isOpen;
   clearPortalStorageOnLogout();
-  clearPendingResetMasterKey();
-  clearInMemoryKey();
-  resetAllParticipantStores({ preserveDemoDefaults: wasDemo });
 
   if (wasDemo) {
+    clearPendingResetMasterKey();
+    clearInMemoryKey();
+    resetAllParticipantStores({ preserveDemoDefaults: true });
     setActiveUserId(state.session.userId);
     runLogoutHooks();
     await clearSessionKeyFromDB(prevUserId);
@@ -725,12 +793,10 @@ export async function logout(options = {}) {
       closeDatabase(prevUserId);
     }
   } else {
-    void renderSyncQueueList([]);
-    setActiveUserId(null);
-    renderTasks();
-    renderCompliance();
-    renderInbox();
-    runLogoutHooks();
+    clearParticipantWorkspace({ signedOut: true });
+    // Signing out from the lock screen doesn't open the device: the browser may
+    // still remember the sign-in that the lock is there to block.
+    state.idleLock.isOpen = wasIdleLocked;
     if (prevView === "view-wallet" || prevView === "view-tasks") {
       state.unavailableScreen = null;
       showView("view-tasks");
