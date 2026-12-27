@@ -540,6 +540,7 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
             return [];
         }
 
+        NoteTimelineEntryAndExits(main);
         var instances = Usdm.Arr(main, "instances");
         var knownInstanceIds = instances
             .Select(Usdm.Id)
@@ -605,6 +606,20 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
         }
 
         return activities;
+    }
+
+    private void NoteTimelineEntryAndExits(JsonElement timeline)
+    {
+        if (Usdm.Text(timeline, "entryCondition") is { } entryCondition)
+        {
+            Note(timeline, $"entryCondition '{entryCondition}' is not carried by the protocol design.");
+        }
+
+        var exits = Usdm.Arr(timeline, "exits").Count;
+        if (exits > 0)
+        {
+            Note(timeline, $"timeline exits ({exits}) are not carried by the protocol design.");
+        }
     }
 
     private List<ActivityLocation> Locations(JsonElement encounter)

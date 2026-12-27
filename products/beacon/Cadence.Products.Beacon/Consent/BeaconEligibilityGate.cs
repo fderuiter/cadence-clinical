@@ -24,6 +24,33 @@ internal sealed record BeaconGateDenial(
     string AuditReasonCode);
 
 /// <summary>
+/// Every identifier one participant is known by in a study. <see cref="CanonicalKey"/> names the advisory lock and new rows;
+/// <see cref="Keys"/> finds the rows written under either identifier.
+/// </summary>
+internal sealed record BeaconParticipantIdentity(
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    ClinicalParticipantId CanonicalKey,
+    IReadOnlyList<ClinicalParticipantId> Keys)
+{
+    /// <summary>Builds the identity of a staff-managed subject, whose own identifier never changes.</summary>
+    public static BeaconParticipantIdentity ForSubject(ClinicalSubject subject)
+    {
+        ClinicalParticipantId canonical = subject.Id.AsParticipantId();
+        ClinicalParticipantId[] keys = subject.KernelEnrollmentId is { } enrollmentId && enrollmentId != canonical.Value
+            ? [canonical, new ClinicalParticipantId(enrollmentId)]
+            : [canonical];
+        return new BeaconParticipantIdentity(
+            subject.TenantId, BeaconSubjectService.ToKernelStudyId(subject.StudyCode.Value), canonical, keys);
+    }
+}
+
+/// <summary>The identity a transaction has locked, with the eligibility anchors it holds <c>FOR UPDATE</c>.</summary>
+internal sealed record BeaconParticipantLock(
+    BeaconParticipantIdentity Identity,
+    IReadOnlyList<BeaconParticipantEligibility> Anchors);
+
+/// <summary>
 /// Unified transactional eligibility gate and bidirectional staff/participant synchronizer backed by
 /// <see cref="BeaconDbContext"/> in PostgreSQL schema <c>beacon</c>.
 /// </summary>
@@ -35,44 +62,81 @@ internal sealed partial class BeaconEligibilityGate(BeaconDbContext db)
     private readonly BeaconDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
 
     /// <summary>
-    /// Acquires a transaction-scoped lock on the participant's eligibility scope on PostgreSQL,
-    /// combining <c>pg_advisory_xact_lock</c> (serializing even when no anchor row exists yet) with
-    /// <c>SELECT ... FOR UPDATE</c> on <c>beacon.beacon_participant_eligibilities</c>.
+    /// Resolves every identifier one participant is known by in a study. Staff routes address a participant by
+    /// the subject identifier while a participant token can carry <see cref="ClinicalSubject.KernelEnrollmentId"/>,
+    /// so both must reach the same lock and the same rows.
     /// </summary>
-    public async Task<BeaconParticipantEligibility?> AcquireParticipantLockAsync(
+    public async Task<BeaconParticipantIdentity> ResolveIdentityAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
         CancellationToken ct)
     {
+        ClinicalSubject? subject = await FindLinkedSubjectAsync(tenantKey, studyKey, participantKey, asNoTracking: true, ct)
+            .ConfigureAwait(false);
+        return subject is null
+            ? new BeaconParticipantIdentity(tenantKey, studyKey, participantKey, [participantKey])
+            : BeaconParticipantIdentity.ForSubject(subject);
+    }
+
+    /// <summary>
+    /// Acquires a transaction-scoped lock on the participant's eligibility scope on PostgreSQL,
+    /// combining <c>pg_advisory_xact_lock</c> (serializing even when no anchor row exists yet) with
+    /// <c>SELECT ... FOR UPDATE</c> on <c>beacon.beacon_participant_eligibilities</c>. The lock key is the canonical
+    /// participant identifier, so a writer that holds the enrollment identifier waits for one that holds the subject identifier.
+    /// </summary>
+    public async Task<BeaconParticipantLock> AcquireParticipantLockAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        CancellationToken ct)
+    {
+        BeaconParticipantIdentity identity = await ResolveIdentityAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false);
+        return await AcquireParticipantLockAsync(identity, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Locks the participant behind <paramref name="subject"/> and reloads the tracked row, so a state change that
+    /// committed while this writer waited is seen before the caller decides anything from it.
+    /// </summary>
+    public async Task LockSubjectAsync(ClinicalSubject subject, CancellationToken ct)
+    {
+        await AcquireParticipantLockAsync(BeaconParticipantIdentity.ForSubject(subject), ct).ConfigureAwait(false);
+        await _db.Entry(subject).ReloadAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task<BeaconParticipantLock> AcquireParticipantLockAsync(BeaconParticipantIdentity identity, CancellationToken ct)
+    {
         if (_db.Database.IsNpgsql())
         {
-            string lockKey = $"beacon:eligibility:{tenantKey.Value:D}:{studyKey.Value:D}:{participantKey.Value:D}";
+            string lockKey = $"beacon:eligibility:{identity.TenantKey.Value:D}:{identity.StudyKey.Value:D}:{identity.CanonicalKey.Value:D}";
             await _db.Database
                 .ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", ct)
                 .ConfigureAwait(false);
 
-            return await _db.ParticipantEligibilities
+            Guid[] keys = [.. identity.Keys.Select(static k => k.Value)];
+            List<BeaconParticipantEligibility> locked = await _db.ParticipantEligibilities
                 .FromSql(
                     $"""
                      SELECT *
                      FROM "beacon"."beacon_participant_eligibilities"
-                     WHERE "tenant_id" = {tenantKey.Value}
-                       AND "study_key" = {studyKey.Value}
-                       AND "participant_key" = {participantKey.Value}
+                     WHERE "tenant_id" = {identity.TenantKey.Value}
+                       AND "study_key" = {identity.StudyKey.Value}
+                       AND "participant_key" = ANY({keys})
                      FOR UPDATE
                      """)
-                .FirstOrDefaultAsync(ct)
+                .ToListAsync(ct)
                 .ConfigureAwait(false);
+            return new BeaconParticipantLock(identity, locked);
         }
 
-        return await _db.ParticipantEligibilities
-            .FirstOrDefaultAsync(
-                e => e.TenantId == tenantKey
-                    && e.StudyKey == studyKey
-                    && e.ParticipantKey == participantKey,
-                ct)
+        List<BeaconParticipantEligibility> anchors = await _db.ParticipantEligibilities
+            .Where(e => e.TenantId == identity.TenantKey
+                && e.StudyKey == identity.StudyKey
+                && identity.Keys.Contains(e.ParticipantKey))
+            .ToListAsync(ct)
             .ConfigureAwait(false);
+        return new BeaconParticipantLock(identity, anchors);
     }
 
     /// <summary>
@@ -87,69 +151,37 @@ internal sealed partial class BeaconEligibilityGate(BeaconDbContext db)
         bool acquireLock,
         CancellationToken ct)
     {
-        BeaconParticipantEligibility? anchor = acquireLock
-            ? await AcquireParticipantLockAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false)
-            : await _db.ParticipantEligibilities
+        BeaconParticipantIdentity identity;
+        IReadOnlyList<BeaconParticipantEligibility> anchors;
+        if (acquireLock)
+        {
+            (identity, anchors) = await AcquireParticipantLockAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            identity = await ResolveIdentityAsync(tenantKey, studyKey, participantKey, ct).ConfigureAwait(false);
+            anchors = await _db.ParticipantEligibilities
                 .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    e => e.TenantId == tenantKey
-                        && e.StudyKey == studyKey
-                        && e.ParticipantKey == participantKey,
-                    ct)
+                .Where(e => e.TenantId == tenantKey
+                    && e.StudyKey == studyKey
+                    && identity.Keys.Contains(e.ParticipantKey))
+                .ToListAsync(ct)
                 .ConfigureAwait(false);
+        }
 
+        // Read again rather than reuse the row that named the lock: its status may have changed while this caller waited.
         ClinicalSubject? subject = await FindLinkedSubjectAsync(tenantKey, studyKey, participantKey, asNoTracking: true, ct)
             .ConfigureAwait(false);
 
-        List<BeaconConsentRecord> records = await _db.ConsentRecords
-            .AsNoTracking()
-            .Where(r => r.TenantId == tenantKey && r.StudyKey == studyKey && r.ParticipantKey == participantKey)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+        List<BeaconConsentRecord> records = await LoadConsentRecordsAsync(identity, ct).ConfigureAwait(false);
 
-        List<BeaconReconsentRequirement> pendingRequirements = await _db.ReconsentRequirements
-            .AsNoTracking()
-            .Where(r => r.TenantId == tenantKey
-                && r.StudyKey == studyKey
-                && r.ParticipantKey == participantKey
-                && !r.IsSatisfied)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+        List<string> pendingRevisions = await FindPendingReconsentAsync(identity, subject, records, ct).ConfigureAwait(false);
 
-        var pendingRevisions = new List<string>(pendingRequirements.Select(static r => r.RequiredRevision));
-
-        if (subject is not null && _db.Database.IsRelational())
-        {
-            List<SubjectConsent> subjectConsents = await _db.SubjectConsents
-                .AsNoTracking()
-                .Where(c => c.TenantId == tenantKey && c.SubjectCode == subject.SubjectCode && c.RequiresReconsent)
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-
-            foreach (SubjectConsent sc in subjectConsents.Where(c =>
-                BeaconSubjectService.ToKernelStudyId(c.ProtocolVersion.StudyCode.Value) == studyKey))
-            {
-                if (!pendingRevisions.Contains(sc.ProtocolVersion.VersionTag, StringComparer.OrdinalIgnoreCase))
-                {
-                    pendingRevisions.Add(sc.ProtocolVersion.VersionTag);
-                }
-            }
-
-            if (subject.Status == SubjectState.ReconsentRequired && pendingRevisions.Count == 0)
-            {
-                pendingRevisions.Add(FallbackReconsentMarker);
-            }
-        }
-        else if (subject is not null && subject.Status == SubjectState.ReconsentRequired && pendingRevisions.Count == 0)
-        {
-            pendingRevisions.Add(FallbackReconsentMarker);
-        }
-
-        bool isWithdrawn = (anchor?.IsWithdrawn ?? false)
+        bool isWithdrawn = anchors.Any(static a => a.IsWithdrawn)
             || subject?.Status == SubjectState.Withdrawn
             || records.Any(static r => string.Equals(r.Status, "Withdrawn", StringComparison.Ordinal));
 
-        bool isEligible = (anchor?.IsEligible ?? true)
+        bool isEligible = anchors.All(static a => a.IsEligible)
             && subject?.Status != SubjectState.ScreenFailed;
 
         BeaconConsentRecord? latestActive = records
@@ -167,6 +199,15 @@ internal sealed partial class BeaconEligibilityGate(BeaconDbContext db)
             pendingRevisions.ToArray(),
             records.Count);
     }
+
+    /// <summary>Loads a participant's signed consent records under every identifier the participant is known by.</summary>
+    public Task<List<BeaconConsentRecord>> LoadConsentRecordsAsync(BeaconParticipantIdentity identity, CancellationToken ct) =>
+        _db.ConsentRecords
+            .AsNoTracking()
+            .Where(r => r.TenantId == identity.TenantKey
+                && r.StudyKey == identity.StudyKey
+                && identity.Keys.Contains(r.ParticipantKey))
+            .ToListAsync(ct);
 
     /// <summary>
     /// Resolves a participant's enrolled <see cref="ClinicalSiteId"/> from durable <c>clinical_subjects</c>
@@ -371,17 +412,15 @@ internal sealed partial class BeaconEligibilityGate(BeaconDbContext db)
     }
 
     private async Task MarkActiveConsentRecordsWithdrawnAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalParticipantId participantKey,
+        BeaconParticipantIdentity identity,
         DateTimeOffset withdrawnAtUtc,
         string reason,
         CancellationToken ct)
     {
         List<BeaconConsentRecord> activeRecords = await _db.ConsentRecords
-            .Where(r => r.TenantId == tenantKey
-                && r.StudyKey == studyKey
-                && r.ParticipantKey == participantKey
+            .Where(r => r.TenantId == identity.TenantKey
+                && r.StudyKey == identity.StudyKey
+                && identity.Keys.Contains(r.ParticipantKey)
                 && r.Status == "Active")
             .ToListAsync(ct)
             .ConfigureAwait(false);

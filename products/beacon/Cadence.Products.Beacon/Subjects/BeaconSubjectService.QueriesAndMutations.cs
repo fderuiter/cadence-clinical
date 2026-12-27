@@ -48,6 +48,9 @@ public sealed partial class BeaconSubjectService
                 return SubjectErrors.NotFound(subjectIdOrCode);
             }
 
+            var gate = new BeaconEligibilityGate(db);
+            await gate.LockSubjectAsync(subject, token).ConfigureAwait(false);
+
             if (writeLock is not null
                 && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
@@ -102,7 +105,7 @@ public sealed partial class BeaconSubjectService
 
             if (targetState is SubjectState.Withdrawn or SubjectState.ScreenFailed)
             {
-                await new BeaconEligibilityGate(db)
+                await gate
                     .SynchronizeSubjectStateAsync(subject, targetState, caller.ActorId, trimmedReason, now, token)
                     .ConfigureAwait(false);
             }
@@ -120,7 +123,7 @@ public sealed partial class BeaconSubjectService
             string auditAction = targetState == SubjectState.Unblinded
                 ? "TRANSITION_UNBLINDED"
                 : "SUBJECT_STATE_CHANGED";
-            await RecordAuditAsync(caller, auditAction, nameof(ClinicalSubject), subject.Id.ToString(), trimmedReason, new
+            await StageAuditAsync(caller, auditAction, nameof(ClinicalSubject), subject.Id.ToString(), trimmedReason, new
             {
                 from_status = SubjectStateCodec.ToCode(previous),
                 to_status = SubjectStateCodec.ToCode(targetState),
@@ -294,30 +297,6 @@ public sealed partial class BeaconSubjectService
         return maxIndex.HasValue ? maxIndex.Value + 1 : 0;
     }
 
-    private async Task ClearOtherReconsentRequirementsAsync(
-        ClinicalTenantId tenantId,
-        BeaconSubjectCode subjectCode,
-        BeaconStudyCode studyCode,
-        int exceptVersionIndex,
-        string reason,
-        CancellationToken ct)
-    {
-        List<SubjectConsent> others = await db.SubjectConsents
-            .Where(c => c.TenantId == tenantId
-                && c.SubjectCode == subjectCode
-                && c.RequiresReconsent)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        foreach (SubjectConsent other in others.Where(c =>
-            c.ProtocolVersion.StudyCode == studyCode
-            && c.ProtocolVersion.VersionIndex != exceptVersionIndex))
-        {
-            other.ClearReconsentRequirement();
-            other.ReasonForChange = reason;
-        }
-    }
-
     private static SubjectResponse MapSubjectResponse(ClinicalSubject subject) =>
         new(
             subject.Id.Value,
@@ -345,7 +324,7 @@ public sealed partial class BeaconSubjectService
             consent.IsPaperOverride,
             consent.VersionIndex);
 
-    private Task RecordAuditAsync(
+    private Task StageAuditAsync(
         GxPCallerContext caller,
         string action,
         string entityName,
@@ -354,7 +333,7 @@ public sealed partial class BeaconSubjectService
         object changes,
         DateTimeOffset now,
         CancellationToken ct) =>
-        auditService.AppendAsync(new GxPAuditEntryInput(
+        auditService.StageAppendAsync(db, new GxPAuditEntryInput(
             caller.TenantId,
             caller.ActorId,
             action,

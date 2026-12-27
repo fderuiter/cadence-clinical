@@ -16,6 +16,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Products.Beacon.Subjects;
@@ -98,7 +99,12 @@ public sealed class EConsentCompletedConsumer(
                 false,
                 null);
 
-            if (subject is null)
+            var gate = new BeaconEligibilityGate(db);
+            if (subject is not null)
+            {
+                await gate.LockSubjectAsync(subject, ct).ConfigureAwait(false);
+            }
+            else
             {
                 int? maxIdx = await db.ClinicalSubjects
                     .Where(s => s.TenantId == tenantId && s.StudyCode == studyCode)
@@ -158,6 +164,7 @@ public sealed class EConsentCompletedConsumer(
                 consent.CreatedBy = ServiceActorId;
                 consent.ReasonForChange = DefaultReason;
                 await db.SubjectConsents.AddAsync(consent, ct).ConfigureAwait(false);
+                subjectConsents.Add(consent);
             }
             else
             {
@@ -165,16 +172,12 @@ public sealed class EConsentCompletedConsumer(
                 existingConsent.ReasonForChange = DefaultReason;
             }
 
-            foreach (SubjectConsent other in subjectConsents.Where(c =>
-                c.ProtocolVersion.StudyCode == studyCode
-                && c.ProtocolVersion.VersionIndex != msg.VersionIndex
-                && c.RequiresReconsent))
+            if (subject.StudyCode == studyCode)
             {
-                other.ClearReconsentRequirement();
-                other.ReasonForChange = DefaultReason;
+                await gate.SatisfyRecordedSignatureAsync(subject, pvRef, msg.SignedAt, subjectConsents, DefaultReason, now, ct).ConfigureAwait(false);
             }
 
-            await auditService.AppendAsync(new GxPAuditEntryInput(
+            await auditService.StageAppendAsync(db, new GxPAuditEntryInput(
                 tenantId,
                 ServiceActorId,
                 "ECONSENT_COMPLETED",
