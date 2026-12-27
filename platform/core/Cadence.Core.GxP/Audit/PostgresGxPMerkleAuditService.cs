@@ -8,7 +8,11 @@ using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Database;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel;
+using Cadence.Kernel.Recovery;
+using Cadence.Kernel.Security;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -234,7 +238,8 @@ public sealed class PostgresGxPMerkleAuditService<TContext>(IServiceScopeFactory
 /// <see cref="IGxPMerkleAuditService{CoreAuditDbContext}"/> (<c>core.audit_log_entries</c>) for Core-only callers.
 /// </summary>
 internal sealed class CoreGxPMerkleAuditBridge(
-    IGxPMerkleAuditService<CoreAuditDbContext> inner) : IGxPMerkleAuditService
+    IGxPMerkleAuditService<CoreAuditDbContext> inner,
+    IProductWriteReceiptWriter? receiptWriter = null) : IGxPMerkleAuditService
 {
     private readonly IGxPMerkleAuditService<CoreAuditDbContext> _inner = inner ?? throw new ArgumentNullException(nameof(inner));
 
@@ -255,6 +260,40 @@ internal sealed class CoreGxPMerkleAuditBridge(
 
     public GxPAuditChainEntry Append(GxPAuditEntryInput input) =>
         Task.Run(() => _inner.AppendAsync(input, CancellationToken.None)).GetAwaiter().GetResult();
+
+    public void AppendWithActiveWrite(GxPAuditEntryInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (TransactionWriteEnlistmentAmbient.Current is not { } write)
+        {
+            Append(input);
+            return;
+        }
+
+        write.EnlistBeforeCommit(async (connection, transaction, ct) =>
+        {
+            AuditLogEntry entry = await CoreAuditTransactionWriter
+                .AppendAsync(connection, transaction, input, ct)
+                .ConfigureAwait(false);
+            if ((ProductWriteReceiptWriterAmbient.Current ?? receiptWriter) is { } writer)
+            {
+                await writer.RecordReceiptsAsync(
+                    connection,
+                    transaction,
+                    [
+                        new ProductWriteReceipt(
+                            new TenantId(input.TenantId.Value),
+                            CoreAuditDbContext.CoreSchemaName,
+                            entry.EntityName,
+                            entry.EntityId,
+                            entry.VersionIndex,
+                            entry.Action,
+                            entry.BlockHash),
+                    ],
+                    ct).ConfigureAwait(false);
+            }
+        });
+    }
 
     public IReadOnlyList<GxPAuditChainEntry> GetChain(ClinicalTenantId tenantId, string? entityName = null) =>
         Task.Run(() => _inner.GetChainAsync(tenantId, entityName, CancellationToken.None)).GetAwaiter().GetResult();

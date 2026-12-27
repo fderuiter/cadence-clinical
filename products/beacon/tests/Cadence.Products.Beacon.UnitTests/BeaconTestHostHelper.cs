@@ -145,6 +145,8 @@ internal static class BeaconTestHostHelper
             }
         }
 
+        public void AppendWithActiveWrite(GxPAuditEntryInput input) => Append(input);
+
         public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default) =>
             Task.FromResult(Append(input));
 

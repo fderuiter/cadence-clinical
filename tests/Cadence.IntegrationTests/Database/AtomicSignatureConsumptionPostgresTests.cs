@@ -7,6 +7,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Core.Domain.Audit;
+using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Persistence;
@@ -18,6 +20,7 @@ using Cadence.Database.Signatures;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Governance;
+using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Security;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
@@ -125,10 +128,14 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
             bool receiptExists = await db.ElectronicSignatureReceipts.AnyAsync(r => r.SignatureId == rolledBackSignatureId, ct);
             tokenExists.Should().BeFalse("rolled-back transaction must not burn the X-Sig-Token");
             receiptExists.Should().BeFalse("rolled-back transaction must not leave an orphaned e-signature receipt");
+            (await ReadSignatureAuditEntriesAsync(checkScope.ServiceProvider, tenantId, ct))
+                .Should().BeEmpty("rolled-back transaction must not leave an audit entry for a signature that was never stored");
         }
 
         // 2. Retrying with the exact same X-Sig-Token now succeeds atomically.
         Guid committedSignatureId = Guid.Empty;
+        var writeReceipts = new CapturingProductWriteReceiptWriter();
+        using (ProductWriteReceiptWriterAmbient.Push(writeReceipts))
         using (IServiceScope retryScope = provider.CreateScope())
         {
             CoreSignatureTokenDbContext db = retryScope.ServiceProvider.GetRequiredService<CoreSignatureTokenDbContext>();
@@ -162,7 +169,53 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
             CoreSignatureTokenDbContext db = verifyScope.ServiceProvider.GetRequiredService<CoreSignatureTokenDbContext>();
             (await db.ConsumedSignatureTokens.CountAsync(t => t.TokenId == verified.Id, ct)).Should().Be(1);
             (await db.ElectronicSignatureReceipts.CountAsync(r => r.SignatureId == committedSignatureId, ct)).Should().Be(1);
+
+            AuditLogEntry entry = (await ReadSignatureAuditEntriesAsync(verifyScope.ServiceProvider, tenantId, ct))
+                .Should().ContainSingle().Which;
+            entry.ChangesJson.Should().Contain(committedSignatureId.ToString("D"));
+            writeReceipts.Receipts.Should().ContainSingle()
+                .Which.Should().Be(
+                    new ProductWriteReceipt(
+                        new TenantId(tenantId.Value), CoreAuditDbContext.CoreSchemaName, entry.EntityName, entry.EntityId,
+                        entry.VersionIndex, "ESIGN", entry.BlockHash),
+                    "the recovery gate compares committed audit entries with their write receipts");
         }
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task SignaturesInOneWriteAndStandalone_ShareOneValidAuditChain()
+    {
+        database.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connection = database.ConnectionString!;
+        await EnsureCoreSchemaMigratedAsync(connection, ct);
+
+        await using ServiceProvider provider = BuildProvider(connection);
+        var tenantId = ClinicalTenantId.New();
+        using IDisposable tenantScope = provider.GetRequiredService<ITenantScope>().Bind(tenantId.Value);
+        using IServiceScope scope = provider.CreateScope();
+        CoreSignatureTokenDbContext db = scope.ServiceProvider.GetRequiredService<CoreSignatureTokenDbContext>();
+        IGxPESignatureService signer = scope.ServiceProvider.GetRequiredService<IGxPESignatureService>();
+
+        void Sign(string key) => signer.Sign(new GxPSignatureRequest(
+            tenantId, "pi-chain-1", "Dr. Chain Test", "APPROVE", "CasebookForm", key, 1, $"sha256:{key}", "Chain verification"));
+
+        Sign("form-standalone-before");
+        await db.PersistAuditedChangesAsync(
+            _ =>
+            {
+                Sign("form-in-write-1");
+                Sign("form-in-write-2");
+                return Task.FromResult(true);
+            },
+            ct);
+        Sign("form-standalone-after");
+
+        GxPAuditVerificationResult chain = await scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService>()
+            .VerifyChainAsync(tenantId, "CasebookForm", ct);
+        chain.Should().Be(new GxPAuditVerificationResult(true, 4, null));
     }
 
     [Fact]
@@ -261,6 +314,8 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
         (await verifyDb.ConsumedSignatureTokens.CountAsync(t => t.TokenId == verified.Id, ct)).Should().Be(1);
         (await verifyDb.ElectronicSignatureReceipts.CountAsync(r => r.SignatureTokenId == verified.Id, ct))
             .Should().Be(1, "rolled-back losing transaction must not leave an orphaned receipt");
+        (await ReadSignatureAuditEntriesAsync(verifyScope.ServiceProvider, tenantId, ct))
+            .Should().ContainSingle("rolled-back losing transaction must not leave an orphaned audit entry");
     }
 
     [Fact]
@@ -423,7 +478,22 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
         await migrating.Database.ExecuteSqlRawAsync($"CREATE SCHEMA IF NOT EXISTS \"{CoreSignatureTokenDbContext.CoreSchemaName}\"", ct);
 #pragma warning restore EF1002
         await migrating.Database.MigrateAsync(ct);
+
+        await using var migratingAudit = new CoreAuditDbContext(
+            new DbContextOptionsBuilder<CoreAuditDbContext>()
+                .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
+                .Options);
+        await migratingAudit.Database.MigrateAsync(ct);
     }
+
+    private static Task<List<AuditLogEntry>> ReadSignatureAuditEntriesAsync(
+        IServiceProvider services,
+        ClinicalTenantId tenantId,
+        CancellationToken ct) =>
+        services.GetRequiredService<CoreAuditDbContext>().AuditLogEntries.AsNoTracking()
+            .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == tenantId
+                && e.Action == "ESIGN")
+            .ToListAsync(ct);
 
     private static ServiceProvider BuildProvider(string connection)
     {
@@ -442,6 +512,7 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
         services.AddSingleton<IGxPClock>(GxPClock);
         services.AddCadenceCoreGxP();
         services.AddCoreGxPDurableSignatureTokens(config);
+        services.AddCoreGxPDurableAudit(config);
         services.AddSingleton(sp => new SigTokenVerifier(sp.GetRequiredService<ISigTokenUseStore>(), Clock));
         return services.BuildServiceProvider();
     }
@@ -459,6 +530,21 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
             verifier.ConsumeInTransactionAsync(verified, connection, transaction, cancellationToken);
 
         public void MarkCommitted() => IsCommitted = true;
+    }
+
+    private sealed class CapturingProductWriteReceiptWriter : IProductWriteReceiptWriter
+    {
+        public List<ProductWriteReceipt> Receipts { get; } = [];
+
+        public Task RecordReceiptsAsync(
+            System.Data.Common.DbConnection connection,
+            System.Data.Common.DbTransaction transaction,
+            IReadOnlyList<ProductWriteReceipt> receipts,
+            CancellationToken cancellationToken = default)
+        {
+            Receipts.AddRange(receipts);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class AlwaysClearLegalHoldGuard : ILegalHoldGuard

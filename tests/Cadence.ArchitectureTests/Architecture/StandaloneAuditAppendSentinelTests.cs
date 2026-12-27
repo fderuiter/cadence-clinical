@@ -36,10 +36,13 @@ public class StandaloneAuditAppendSentinelTests
     {
         ["Cadence.Core.GxP.Audit.CoreGxPMerkleAuditBridge.Append"] = "Forwards the host-level audit port.",
         ["Cadence.Core.GxP.Audit.CoreGxPMerkleAuditBridge.AppendAsync"] = "Forwards the host-level audit port.",
+        ["Cadence.Core.GxP.Audit.CoreGxPMerkleAuditBridge.AppendWithActiveWrite"] = "Appends alone only when no write is open.",
         ["Cadence.Core.GxP.Audit.IGxPMerkleAuditService.AppendAsync"] = "Default body of the audit port itself.",
         ["Cadence.Core.GxP.Audit.InMemoryGxPMerkleAuditService`1.AppendAsync"] = "In-memory service, no database state.",
         ["Cadence.Core.GxP.Audit.InMemoryGxPMerkleAuditService`1.StageAppendAsync"] =
             "In-memory service, no transaction to join.",
+        ["Cadence.Core.GxP.Audit.InMemoryGxPMerkleAuditService.AppendWithActiveWrite"] =
+            "In-memory service: appends after the open write commits, or alone when none is open.",
         ["Cadence.Core.GxP.Audit.ConsentDisclosureAuditService.RecordDecision"] =
             "In-memory ledger. The PostgreSQL ledger stages its entry with the decision row.",
         ["Cadence.Core.GxP.Execution.InMemoryGxPEnrollmentService.ScreenAsync"] = "In-memory service, no database state.",
@@ -67,7 +70,6 @@ public class StandaloneAuditAppendSentinelTests
     private static readonly Dictionary<string, string> PendingFixPrefixes = new(StringComparer.Ordinal)
     {
         ["Cadence.Products.Allocate."] = "CAD-3349",
-        ["Cadence.Core.GxP.Signatures."] = "CAD-3349",
     };
 
     [Fact(DisplayName = "StandaloneAuditAppend_OutsideReasonedAllowList_MustBeZeroAcrossAllProductionAssemblies")]

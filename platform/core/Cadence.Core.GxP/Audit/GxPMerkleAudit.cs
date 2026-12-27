@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Kernel.Security;
 
 namespace Cadence.Core.GxP.Audit;
 
@@ -71,6 +72,13 @@ public interface IGxPMerkleAuditService
     /// <param name="input">Audit entry input fields.</param>
     /// <returns>The persisted chain entry with computed <see cref="GxPAuditChainEntry.BlockHash"/>.</returns>
     GxPAuditChainEntry Append(GxPAuditEntryInput input);
+
+    /// <summary>
+    /// Appends an entry with the audited product write that is open on the current async flow, so both commit or roll
+    /// back together. Appends immediately when no write is open.
+    /// </summary>
+    /// <param name="input">Audit entry input fields.</param>
+    void AppendWithActiveWrite(GxPAuditEntryInput input);
 
     /// <summary>Returns the ordered audit chain entries for <paramref name="tenantId"/> and optional <paramref name="entityName"/>.</summary>
     /// <param name="tenantId">Tenant scope identifier.</param>
@@ -197,6 +205,17 @@ internal sealed class InMemoryGxPMerkleAuditService : IGxPMerkleAuditService
 
     private readonly ConcurrentDictionary<string, List<StoredEntry>> _chains = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
+
+    public void AppendWithActiveWrite(GxPAuditEntryInput input)
+    {
+        if (TransactionWriteEnlistmentAmbient.Current is { } write)
+        {
+            write.EnlistBeforeCommit(static (_, _, _) => Task.CompletedTask, onCommitted: () => Append(input));
+            return;
+        }
+
+        Append(input);
+    }
 
     public GxPAuditChainEntry Append(GxPAuditEntryInput input)
     {
