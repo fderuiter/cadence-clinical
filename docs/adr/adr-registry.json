@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 666,
-    "active": 444,
+    "total": 667,
+    "active": 445,
     "byStatus": {
-      "Accepted": 186,
+      "Accepted": 187,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 314,
+    "activeWithConcreteEnforcement": 315,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.72
+    "enforcementCoveragePercent": 70.79
   },
   "adrs": [
     {
@@ -14486,6 +14486,36 @@
         "tests/Cadence.IntegrationTests/Core/CoreSignatureReceiptEndpointsIntegrationTests.cs",
         "tests/Cadence.IntegrationTests/Database/CoreSignatureReceiptPostgresTests.cs",
         "apps/web/tests/views/AuditorView.spec.ts"
+      ]
+    },
+    {
+      "id": "ADR-COMPLIANCE-20261227-beacon-study-scoped-submission-idempotency",
+      "title": "Beacon Study-Scoped Submission Idempotency and Consent Uniqueness",
+      "category": "compliance",
+      "path": "docs/adr/compliance/2026-12-27-beacon-study-scoped-submission-idempotency.md",
+      "date": "2026-12-27",
+      "lastRevised": "2026-12-27",
+      "status": "Accepted",
+      "scope": [
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-116",
+        "ADR-2217",
+        "ADR-COMPLIANCE-20261209-beacon-participant-withdrawal-and-post-withdrawal-disposition"
+      ],
+      "enforcedBy": [
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconConsentAtomicityPostgresTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconSubmissionIdempotencyMigrationPostgresTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconReconsentGatePostgresTests.cs"
       ]
     },
     {
