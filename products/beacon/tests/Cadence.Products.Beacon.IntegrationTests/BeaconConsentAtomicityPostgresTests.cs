@@ -8,11 +8,13 @@ using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
 using Cadence.Database;
 using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Consumers;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Security.Authentication;
 using Cadence.TestSupport.Database;
 
 using FluentAssertions;
@@ -96,10 +98,7 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
         (after.Values.Sum() - before.Values.Sum()).Should().Be(written ? 1 : 0, "the audit trail records exactly what was stored");
     }
 
-    /// <summary>
-    /// The attempt that fails has already used its comprehension and liveness attestations, which are recorded before the
-    /// write starts, so each attempt gets its own.
-    /// </summary>
+    /// <summary>The Core schema also holds the used attestations, so a failed consent must leave them unused as well.</summary>
     [Fact]
     public async Task ASignedConsentThatFailsToSave_LeavesNoSignatureEvidence()
     {
@@ -114,16 +113,12 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
                     BeaconConsentPostgresHarness beacon = CreateHarness();
                     harnesses.Add(beacon);
                     (_, ClinicalParticipantId participant) = await EnrollAsync(beacon);
-                    var attempts = new Queue<Func<Task<ParticipantConsentCaptureOutcome>>>(
-                    [
-                        await beacon.PrepareSignatureAsync(participant, "v1.0", ct),
-                        await beacon.PrepareSignatureAsync(participant, "v1.0", ct),
-                    ]);
+                    Func<Task<ParticipantConsentCaptureOutcome>> sign = await beacon.PrepareSignatureAsync(participant, "v1.0", ct);
                     return new ArrangedProductWrite(
                         beacon.Tenant,
                         async _ =>
                         {
-                            (await attempts.Dequeue()()).Succeeded.Should().BeTrue();
+                            (await sign()).Succeeded.Should().BeTrue();
                             return null;
                         },
                         ExpectedAuditEntries: 2);
@@ -134,6 +129,97 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
         {
             harnesses.ForEach(static harness => harness.Dispose());
         }
+    }
+
+    [Theory]
+    [InlineData(GxPProductTransactionStage.BeforeSave)]
+    [InlineData(GxPProductTransactionStage.AfterSaveBeforeSigEnlist)]
+    [InlineData(GxPProductTransactionStage.AfterSigEnlistBeforeCommit)]
+    public async Task AConsentThatFailsToSave_CanBeRetriedOnceWithTheSameAttestations(GxPProductTransactionStage failingStage)
+    {
+        using BeaconConsentPostgresHarness beacon = CreateHarness();
+        ClinicalParticipantId participant = await PinForNewParticipantAsync(beacon);
+        Func<Task<ParticipantConsentCaptureOutcome>> sign = await beacon.PrepareSignatureAsync(participant, "v1.0", Ct);
+
+        using (GxPProductTransactionFaultInjectorAmbient.Push(new FailAtStage(failingStage)))
+        {
+            await sign.Should().ThrowAsync<InvalidOperationException>().WithMessage("Simulated failure*");
+        }
+
+        (await CountStoredConsentsAsync(beacon)).Should().Be((0, 0), "the failed consent was rolled back");
+
+        (await sign()).Succeeded.Should().BeTrue("the failed consent used neither attestation");
+        (await CountStoredConsentsAsync(beacon)).Should().Be((1, 1));
+
+        (await sign()).FailureCode.Should().Be("BEACON.COMPREHENSION_REPLAYED");
+        (await CountStoredConsentsAsync(beacon)).Should().Be((1, 1));
+    }
+
+    [Fact]
+    public async Task EitherAttestationOfAStoredConsent_IsRefused_WithoutUsingTheOther()
+    {
+        using BeaconConsentPostgresHarness beacon = CreateHarness();
+        ClinicalParticipantId participant = await PinForNewParticipantAsync(beacon);
+        ConsentAttestations used = await beacon.PassChecksAsync(participant, "v1.0", Ct);
+        ConsentAttestations unused = await beacon.PassChecksAsync(participant, "v1.0", Ct);
+        (await beacon.SubmitConsentAsync(participant, "v1.0", used, Ct)).Succeeded.Should().BeTrue();
+
+        (await beacon.SubmitConsentAsync(participant, "v1.0", unused with { Comprehension = used.Comprehension }, Ct))
+            .FailureCode.Should().Be("BEACON.COMPREHENSION_REPLAYED");
+        (await beacon.SubmitConsentAsync(participant, "v1.0", unused with { Liveness = used.Liveness }, Ct))
+            .FailureCode.Should().Be("BEACON.LIVENESS_REPLAYED");
+        (await CountStoredConsentsAsync(beacon)).Should().Be((1, 1));
+
+        (await beacon.SubmitConsentAsync(participant, "v1.0", unused, Ct)).Succeeded
+            .Should().BeTrue("a refused submission uses neither attestation");
+        (await CountStoredConsentsAsync(beacon)).Should().Be((2, 2));
+    }
+
+    [Theory]
+    [InlineData(true, true, "BEACON.COMPREHENSION_REPLAYED")]
+    [InlineData(true, false, "BEACON.COMPREHENSION_REPLAYED")]
+    [InlineData(false, true, "BEACON.LIVENESS_REPLAYED")]
+    public async Task TwoSubmissionsAtOnce_CannotShareAnAttestation(bool shareComprehension, bool shareLiveness, string expectedError)
+    {
+        using BeaconConsentPostgresHarness beacon = CreateHarness();
+        ClinicalParticipantId participant = await PinForNewParticipantAsync(beacon);
+        ConsentAttestations first = await beacon.PassChecksAsync(participant, "v1.0", Ct);
+        ConsentAttestations second = await beacon.PassChecksAsync(participant, "v1.0", Ct);
+        second = new ConsentAttestations(
+            shareComprehension ? first.Comprehension : second.Comprehension,
+            shareLiveness ? first.Liveness : second.Liveness);
+
+        var pause = new PauseBeforeCommit();
+        Task<ParticipantConsentCaptureOutcome> stored = Task.Run(async () =>
+        {
+            using IDisposable lease = GxPProductTransactionFaultInjectorAmbient.Push(pause);
+            return await beacon.SubmitConsentAsync(participant, "v1.0", first, Ct);
+        }, Ct);
+        await pause.Reached.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+
+        Task<ParticipantConsentCaptureOutcome> concurrent = Task.Run(
+            () => beacon.SubmitConsentAsync(participant, "v1.0", second, Ct), Ct);
+        await Task.WhenAny(concurrent, Task.Delay(BlockedLongEnough, Ct));
+        pause.Release();
+
+        (await stored).Succeeded.Should().BeTrue();
+        ParticipantConsentCaptureOutcome refused = await concurrent;
+        refused.Succeeded.Should().BeFalse();
+        refused.FailureCode.Should().Be(expectedError);
+        (await CountStoredConsentsAsync(beacon)).Should().Be((1, 1));
+    }
+
+    [Fact]
+    public async Task AnAttestation_CannotBeRecordedOutsideAWrite()
+    {
+        using BeaconConsentPostgresHarness beacon = CreateHarness();
+        var store = new SigTokenUseStoreGxPAdapter(beacon.Services.GetRequiredService<ISigTokenUseStore>());
+        string tokenId = Guid.CreateVersion7().ToString("D");
+
+        Func<Task> record = () => beacon.UseDbAsync(db => store.TryRecordFirstUseInWriteAsync(db, tokenId, beacon.Clock.UtcNow, Ct));
+
+        await record.Should().ThrowAsync<InvalidOperationException>().WithMessage("*open transaction*");
+        (await store.TryRecordFirstUseAsync(tokenId, beacon.Clock.UtcNow, Ct)).Should().BeTrue("the refused call recorded nothing");
     }
 
     [Theory]
@@ -324,6 +410,16 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
         return (subject, participant);
     }
 
+    private static async Task<ClinicalParticipantId> PinForNewParticipantAsync(BeaconConsentPostgresHarness beacon)
+    {
+        await beacon.PinAsync("v1.0", requiresReconsent: false, Ct);
+        return ClinicalParticipantId.New();
+    }
+
+    private static async Task<(int Records, int AuditEntries)> CountStoredConsentsAsync(BeaconConsentPostgresHarness beacon) =>
+        (await beacon.UseDbAsync(static db => db.ConsentRecords.CountAsync(Ct)),
+            (await CountAuditAsync(beacon, "CAPTURE_CONSENT")).Values.Sum());
+
     private static async Task<(Func<Task> Write, Func<BeaconDbContext, Task<bool>> RecordExists)> PrepareWriteAsync(
         BeaconConsentPostgresHarness beacon, string action, SubjectResponse subject, ClinicalParticipantId participant)
     {
@@ -455,6 +551,14 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
         public ValueTask OnStageAsync(GxPProductTransactionStage stage, CancellationToken cancellationToken = default) =>
             stage == GxPProductTransactionStage.BeforeSave && Interlocked.Increment(ref _saves) == failing
                 ? throw new InvalidOperationException($"Simulated save failure {failing}.")
+                : ValueTask.CompletedTask;
+    }
+
+    private sealed class FailAtStage(GxPProductTransactionStage failingStage) : IGxPProductTransactionFaultInjector
+    {
+        public ValueTask OnStageAsync(GxPProductTransactionStage stage, CancellationToken cancellationToken = default) =>
+            stage == failingStage
+                ? throw new InvalidOperationException($"Simulated failure at {stage}.")
                 : ValueTask.CompletedTask;
     }
 
