@@ -64,8 +64,7 @@
     <!-- OpenTelemetry.Instrumentation.Runtime skipped 1.20.2 (1.20.1 -> 1.21.0); pin to $(OpenTelemetryVersion) to avoid NU1603/CADDEP001. -->
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
-    <!-- Stay on SonarAnalyzer.CSharp 10.6.0.109712 until new 10.37+ security-hotspot and nullability rules (S5332, S6444, S8969) are baselined (#6030). -->
-    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="SSH.NET" Version="2026.0.1" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />

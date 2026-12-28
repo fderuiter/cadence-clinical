@@ -295,7 +295,7 @@ public static class SyncGxPService
 
         if (!DatabaseTestEvidence.HasRecordedEnvironment(resolvedResultsDir))
         {
-            Console.WriteLine($"\n[ERROR] No PostgreSQL fixture evidence (*.database.txt) found under {displayResultsDir}. Ensure PostgreSQL 18 tests executed with {DatabaseTestEvidence.DatabaseAssemblies.Count} database assemblies and CADENCE_TEST_EVIDENCE_DIR set.");
+            Console.WriteLine($"\n[ERROR] No PostgreSQL fixture evidence (*.database.txt) found under {displayResultsDir}. Ensure PostgreSQL 18 tests executed with {DatabaseTestEvidence.GetDatabaseAssemblies().Count} database assemblies and CADENCE_TEST_EVIDENCE_DIR set.");
             return false;
         }
 

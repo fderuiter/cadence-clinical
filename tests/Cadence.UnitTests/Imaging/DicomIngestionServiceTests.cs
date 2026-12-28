@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -1171,7 +1172,6 @@ public sealed class DicomIngestionServiceTests
                 StreamFiles = SingleStreamAsync(new BatchStreamItem("study.zip", nonSeekable, IsZipHint: true))
             };
 
-            _ = GC.GetTotalMemory(forceFullCollection: true);
             long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
 
             var result = await service.IngestBatchAsync(request, ct);
@@ -1253,6 +1253,10 @@ public sealed class DicomIngestionServiceTests
     {
         public long LiveLohBytesAtSaveChanges { get; private set; }
 
+        [SuppressMessage(
+            "Critical Code Smell",
+            "S1215:\"GC.Collect\" should not be called",
+            Justification = "The test measures the large-object bytes still live at this point, which needs a completed full collection.")]
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
             DbContextEventData eventData,
             InterceptionResult<int> result,

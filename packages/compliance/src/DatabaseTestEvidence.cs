@@ -45,7 +45,7 @@ public static class DatabaseTestEvidence
     }
 
     /// <summary>The test assemblies whose tests all need PostgreSQL, discovered from <c>Cadence.slnx</c>.</summary>
-    public static IReadOnlySet<string> DatabaseAssemblies =>
+    public static IReadOnlySet<string> GetDatabaseAssemblies() =>
         new HashSet<string>(ResolveDatabaseProjects().Select(p => p.AssemblyFileName), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The test project directories (repository-relative, forward slashes) whose tests all need PostgreSQL.</summary>
