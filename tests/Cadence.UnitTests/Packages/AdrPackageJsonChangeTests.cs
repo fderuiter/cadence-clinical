@@ -50,6 +50,37 @@ public class AdrPackageJsonChangeTests
     }
 
     [Theory]
+    [InlineData("""{ "devDependencies": { "vitest": "^3.4.1" }, "packageManager": "pnpm@10.0.0" }""")]
+    [InlineData("""{ "devDependencies": { "vitest": "^3.0.7" }, "packageManager": "pnpm@10.34.6+sha512.7e1ae66a" }""")]
+    public void PackageJsonDependenciesChanged_WhenVersionsStayWithinTheirMajor_ReturnsFalse(string after)
+    {
+        AdrValidatorService.PackageJsonDependenciesChanged(Baseline, after).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("""{ "devDependencies": { "eslint": "^3.0.0" }, "packageManager": "pnpm@10.0.0" }""")]
+    [InlineData("""{ "devDependencies": { "vitest": "catalog:" }, "packageManager": "pnpm@10.0.0" }""")]
+    [InlineData("""{ "devDependencies": { "vitest": ">=3.0.0" }, "packageManager": "pnpm@10.0.0" }""")]
+    [InlineData("""{ "devDependencies": { "vitest": "^3.0.0" }, "packageManager": "yarn@10.0.0" }""")]
+    [InlineData("""{ "devDependencies": { "vitest": "^3.0.0" } }""")]
+    [InlineData("""{ "devDependencies": { "vitest": "^3.0.0" }, "packageManager": "pnpm@10.0.0", "engines": { "node": ">=24" } }""")]
+    public void PackageJsonDependenciesChanged_WhenAPackageOrToolIsReplaced_ReturnsTrue(string after)
+    {
+        AdrValidatorService.PackageJsonDependenciesChanged(Baseline, after).Should().BeTrue();
+    }
+
+    [Fact]
+    public void PackageJsonDependenciesChanged_WhenAPreOneMinorChanges_ReturnsTrue()
+    {
+        const string before = """{ "dependencies": { "openapi-fetch": "^0.17.0" } }""";
+
+        AdrValidatorService.PackageJsonDependenciesChanged(before, """{ "dependencies": { "openapi-fetch": "^0.18.0" } }""")
+            .Should().BeTrue();
+        AdrValidatorService.PackageJsonDependenciesChanged(before, """{ "dependencies": { "openapi-fetch": "^0.17.3" } }""")
+            .Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("{ not json")]
     public void PackageJsonDependenciesChanged_WhenAVersionIsMissingOrInvalid_ReturnsTrue(string? after)

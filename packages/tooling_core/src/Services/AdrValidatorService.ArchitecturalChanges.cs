@@ -24,8 +24,17 @@ public static partial class AdrValidatorService
     private static readonly string[] PackageJsonDependencySections =
     [
         "dependencies", "devDependencies", "peerDependencies", "optionalDependencies",
-        "overrides", "resolutions", "pnpm", "packageManager", "engines", "workspaces",
     ];
+
+    private static readonly string[] PackageJsonToolchainSections =
+    [
+        "overrides", "resolutions", "pnpm", "engines", "workspaces",
+    ];
+
+    // A plain semver range such as "^10.15.0", "~1.2.3" or "18.9.1". Anything else ("catalog:", ">=1", a URL) has no
+    // single major version to compare.
+    [GeneratedRegex(@"^(?<op>[\^~]?)(?<major>\d+)\.(?<minor>\d+)\.\d+(?:[-+][0-9A-Za-z.+-]+)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex PlainSemverRangeRegex();
 
     private static bool CheckArchitecturalChangesRequireAdr(
         string repoRoot,
@@ -130,6 +139,11 @@ public static partial class AdrValidatorService
         return false;
     }
 
+    /// <summary>
+    /// Whether the root manifest adds, removes or re-sources a package, moves one to another major version, or changes
+    /// the toolchain. A minor or patch bump of a package that is already there is routine maintenance and needs no ADR,
+    /// so Dependabot's grouped npm pull requests can pass on their own.
+    /// </summary>
     public static bool PackageJsonDependenciesChanged(string? before, string? after)
     {
         if (before is null || after is null) return true;
@@ -140,13 +154,56 @@ public static partial class AdrValidatorService
             JsonNode? afterRoot = JsonNode.Parse(after);
             if (beforeRoot is not JsonObject beforeObject || afterRoot is not JsonObject afterObject) return true;
 
-            return PackageJsonDependencySections.Any(section =>
-                !JsonNode.DeepEquals(beforeObject[section], afterObject[section]));
+            return PackageJsonToolchainSections.Any(section => !JsonNode.DeepEquals(beforeObject[section], afterObject[section]))
+                || PackageJsonDependencySections.Any(section => PackageSetOrMajorChanged(beforeObject[section], afterObject[section]))
+                || PackageManagerChanged(beforeObject["packageManager"], afterObject["packageManager"]);
         }
         catch (JsonException)
         {
             return true;
         }
+    }
+
+    private static bool PackageSetOrMajorChanged(JsonNode? before, JsonNode? after)
+    {
+        if (JsonNode.DeepEquals(before, after)) return false;
+        if (before is not JsonObject beforePackages || after is not JsonObject afterPackages) return true;
+        if (beforePackages.Count != afterPackages.Count) return true;
+
+        return beforePackages.Any(package =>
+            !afterPackages.TryGetPropertyValue(package.Key, out JsonNode? afterRange) ||
+            !IsSameMajorRange(StringValueOf(package.Value), StringValueOf(afterRange)));
+    }
+
+    private static bool PackageManagerChanged(JsonNode? before, JsonNode? after)
+    {
+        if (JsonNode.DeepEquals(before, after)) return false;
+
+        string[]? beforeParts = StringValueOf(before)?.Split('@');
+        string[]? afterParts = StringValueOf(after)?.Split('@');
+        return beforeParts is not [var beforeTool, var beforeVersion]
+            || afterParts is not [var afterTool, var afterVersion]
+            || !string.Equals(beforeTool, afterTool, StringComparison.Ordinal)
+            || !IsSameMajorRange(beforeVersion, afterVersion);
+    }
+
+    private static string? StringValueOf(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    // Below 1.0.0 a minor version may break, as semver says, so it counts like a major one.
+    private static bool IsSameMajorRange(string? before, string? after)
+    {
+        if (before is null || after is null) return false;
+        if (string.Equals(before, after, StringComparison.Ordinal)) return true;
+
+        Match from = PlainSemverRangeRegex().Match(before);
+        Match to = PlainSemverRangeRegex().Match(after);
+        return from.Success
+            && to.Success
+            && string.Equals(from.Groups["op"].Value, to.Groups["op"].Value, StringComparison.Ordinal)
+            && string.Equals(from.Groups["major"].Value, to.Groups["major"].Value, StringComparison.Ordinal)
+            && (from.Groups["major"].Value != "0" ||
+                string.Equals(from.Groups["minor"].Value, to.Groups["minor"].Value, StringComparison.Ordinal));
     }
 
     private static bool RootPackageJsonDependenciesChanged(string repoRoot, string? compareBase, bool preCommit)

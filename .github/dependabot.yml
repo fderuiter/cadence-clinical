@@ -10,57 +10,47 @@ updates:
       timezone: "UTC"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 4
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
     labels:
       - "dependencies"
+    # Dependabot repeats a full solution discovery (about four minutes) for every NuGet group and is stopped after 55
+    # minutes, so keep the groups few. The $(...Version) properties keep each cohort in lockstep.
     groups:
       dotnet-11-servicing:
         patterns:
           - "Microsoft.AspNetCore.*"
           - "Microsoft.EntityFrameworkCore*"
           - "Microsoft.Extensions.*"
+          - "Microsoft.IdentityModel.*"
+          - "System.IdentityModel.*"
           - "System.Security.Cryptography.*"
           - "System.IO.*"
+          - "Aspire.*"
+          - "Npgsql*"
           - "dotnet-ef"
         exclude-patterns:
           - "Microsoft.Extensions.AI*"
       dotnet-ai:
         patterns:
           - "Microsoft.Extensions.AI*"
-      aspire:
-        patterns:
-          - "Aspire.*"
-      identitymodel:
-        patterns:
-          - "Microsoft.IdentityModel.*"
-          - "System.IdentityModel.*"
-      opentelemetry:
-        patterns:
-          - "OpenTelemetry*"
-      masstransit:
-        patterns:
-          - "MassTransit*"
-      fluentvalidation:
-        patterns:
-          - "FluentValidation*"
-      npgsql:
-        patterns:
-          - "Npgsql*"
+          - "Anthropic*"
+          - "ModelContextProtocol*"
       dotnet-testing:
         patterns:
           - "xunit*"
           - "Microsoft.NET.Test.Sdk"
           - "TngTech.ArchUnitNET*"
-      analyzers:
-        patterns:
           - "Microsoft.CodeAnalysis.*"
           - "SonarAnalyzer.CSharp"
-      anthropic:
-        patterns:
-          - "Anthropic*"
+      # Minor and patch only: a major update opens its own pull request, which is easier to review.
       nuget-other:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       # MassTransit 9 is commercial and needs a license key; 8.x stays under Apache 2.0 (#5520, ADR-2524).
       - dependency-name: "MassTransit*"
@@ -98,12 +88,10 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Anthropic*"
         update-types: ["version-update:semver-major"]
-      # SonarAnalyzer.CSharp >= 10.7.0 adds rules (S5332, S8969, S6444, S3267, S4036) on HL7/FHIR canonical URIs and existing suites requiring solution-wide triage under TreatWarningsAsErrors (#6030).
+      # 10.38 widens S2365 to kernel contract properties, and docs/SDLC/license_policy.json exempts one exact version, so a
+      # bump has to change code and that record too.
       - dependency-name: "SonarAnalyzer.CSharp"
-        versions: [">= 10.7.0"]
-      # Fluid.Core 3.x makes TemplateOptions/MemberAccessStrategy read-only after Build(); stay on 2.41.x until migrated.
-      - dependency-name: "Fluid.Core"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 10.38.0"]
 
   # Node.js workspace dependency updates (pnpm / package.json / pnpm-workspace.yaml catalog)
   - package-ecosystem: "npm"
@@ -115,7 +103,9 @@ updates:
       timezone: "UTC"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 4
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
     labels:
       - "dependencies"
       - "nodejs"
@@ -145,9 +135,13 @@ updates:
           - "vite"
           - "@vitejs/*"
           - "vitepress*"
+      # Minor and patch only: a major update opens its own pull request, which is easier to review.
       npm-other:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       # Node runtime baseline is pinned via package.json engines (ADR-2508).
       - dependency-name: "@types/node"
@@ -166,7 +160,9 @@ updates:
       timezone: "UTC"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(deps)"
     labels:
       - "dependencies"
     groups:
@@ -191,7 +187,9 @@ updates:
       timezone: "UTC"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(deps)"
     labels:
       - "dependencies"
     ignore:
@@ -209,7 +207,9 @@ updates:
       timezone: "UTC"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(deps)"
     labels:
       - "dependencies"
     ignore:
@@ -232,7 +232,9 @@ updates:
       timezone: "UTC"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(deps)"
     labels:
       - "dependencies"
     groups:
@@ -254,7 +256,9 @@ updates:
       timezone: "UTC"
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci(deps)"
     labels:
       - "dependencies"
       - "actions"

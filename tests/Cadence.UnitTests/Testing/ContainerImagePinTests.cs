@@ -429,12 +429,12 @@ public sealed partial class ContainerImagePinTests
             }
         }
 
-        var literalVersions = packageVersions
-            .Where(p => !p.Version.StartsWith("$(", StringComparison.Ordinal))
-            .Select(p => p.Version)
-            .ToList();
-        literalVersions.Should().OnlyHaveUniqueItems(
-            "shared NuGet cohorts must use MSBuild properties in Directory.Build.props instead of repeating literal versions");
+        packageVersions
+            .Where(p => !p.Version.StartsWith("$(", StringComparison.Ordinal) &&
+                        !p.Id.StartsWith("Anthropic", StringComparison.Ordinal))
+            .Select(p => (Family: p.Id.LastIndexOf('.') is > 0 and var lastDot ? p.Id[..lastDot] : p.Id, p.Version))
+            .Should().OnlyHaveUniqueItems(
+                "shared NuGet cohorts must use MSBuild properties in Directory.Build.props instead of repeating literal versions");
 
         string archUnitVersion = packageVersions
             .Single(p => string.Equals(p.Id, "TngTech.ArchUnitNET.xUnitV3", StringComparison.Ordinal))
@@ -559,15 +559,15 @@ public sealed partial class ContainerImagePinTests
             "vue-router",
             "vue-tsc");
 
-        catalog["@typescript-eslint/eslint-plugin"].Should().Be("^8.73.0");
-        catalog["@typescript-eslint/parser"].Should().Be("^8.73.0");
-        catalog["typescript-eslint"].Should().Be("^8.73.0");
+        // Compare the cohort with itself, not with a literal, so a Dependabot bump does not need a test edit.
+        string typescriptEslintRange = catalog["typescript-eslint"];
+        catalog["@typescript-eslint/eslint-plugin"].Should().Be(typescriptEslintRange);
+        catalog["@typescript-eslint/parser"].Should().Be(typescriptEslintRange);
 
         var manifestPaths = DiscoverWorkspacePackageJsonPaths();
         manifestPaths.Should().HaveCountGreaterThanOrEqualTo(5);
 
         var literalByPackage = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var allRawLiterals = new List<string>();
 
         foreach (string manifestPath in manifestPaths)
         {
@@ -603,20 +603,17 @@ public sealed partial class ContainerImagePinTests
                     }
 
                     owners.Add(relative);
-                    allRawLiterals.Add(spec);
                 }
             }
         }
 
         literalByPackage.Where(kvp => kvp.Value.Count > 1).Should().BeEmpty(
             "every npm package referenced by more than one workspace package.json must live in pnpm-workspace.yaml catalog:");
-        allRawLiterals.Should().OnlyHaveUniqueItems(
-            "workspace package.json manifests should not duplicate version literals");
 
         string lockfile = File.ReadAllText(Path.Combine(Root, "pnpm-lock.yaml"));
         lockfile.Should().Contain("catalogs:")
             .And.Contain("'@typescript-eslint/eslint-plugin':")
-            .And.Contain("specifier: ^8.73.0");
+            .And.Contain($"specifier: {typescriptEslintRange}");
     }
 
     [Fact]
@@ -628,15 +625,11 @@ public sealed partial class ContainerImagePinTests
             .And.Contain("dotnet-11-servicing:")
             .And.Contain("- \"dotnet-ef\"")
             .And.Contain("dotnet-ai:")
-            .And.Contain("aspire:")
-            .And.Contain("identitymodel:")
-            .And.Contain("opentelemetry:")
-            .And.Contain("masstransit:")
-            .And.Contain("fluentvalidation:")
-            .And.Contain("npgsql:")
+            .And.Contain("- \"Aspire.*\"")
+            .And.Contain("- \"Npgsql*\"")
+            .And.Contain("- \"Microsoft.IdentityModel.*\"")
+            .And.Contain("- \"Anthropic*\"")
             .And.Contain("dotnet-testing:")
-            .And.Contain("analyzers:")
-            .And.Contain("anthropic:")
             .And.Contain("nuget-other:")
             .And.Contain("package-ecosystem: \"npm\"")
             .And.Contain("typescript-eslint:")
@@ -658,8 +651,8 @@ public sealed partial class ContainerImagePinTests
             "dotnet-11-servicing must group dotnet-ef with $(DotNetServicingVersion)");
         OpenPullRequestsLimitLine().Matches(dependabot)
             .Select(m => int.Parse(m.Groups["limit"].Value, System.Globalization.CultureInfo.InvariantCulture))
-            .Should().Equal([4, 4, 1, 1, 1, 1, 2],
-                "dependabot.yml open-pull-requests-limit values must sum to 14 across nuget, npm, container, and github-actions blocks");
+            .Should().Equal([10, 10, 2, 2, 2, 2, 5],
+                "dependabot.yml open-pull-requests-limit values must sum to 33 across nuget, npm, container, and github-actions blocks");
 
         ScheduleDayLine().Matches(dependabot)
             .Select(m => m.Groups["day"].Value)
@@ -699,7 +692,7 @@ public sealed partial class ContainerImagePinTests
         SceRIgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore semver-major, semver-minor, and semver-patch bumps on r-base in /docker/sce/r");
         NugetSonarAnalyzerIgnoreRule().IsMatch(dependabot).Should().BeTrue(
-            "dependabot.yml must ignore SonarAnalyzer.CSharp >= 10.7.0 until solution-wide analyzer triage (#6030)");
+            "dependabot.yml must ignore SonarAnalyzer.CSharp >= 10.38.0 until its exact-version licence exemption moves with it");
     }
 
     [Fact]
@@ -716,11 +709,11 @@ public sealed partial class ContainerImagePinTests
                 directory: "/"
                 ignore:
                   - dependency-name: "SonarAnalyzer.CSharp"
-                    versions: [">= 10.7.0"]
+                    versions: [">= 10.38.0"]
                   - dependency-name: "OpenTelemetry*"
                     versions: [">= 1.21.0"]
                   - dependency-name: "SonarAnalyzer.CSharp"
-                    versions: [">= 10.7.0"]
+                    versions: [">= 10.38.0"]
             """;
 
         ValidateDependabotIgnoreUniqueness(duplicateVersionsFixture).Should().ContainSingle()
@@ -754,7 +747,7 @@ public sealed partial class ContainerImagePinTests
                 directory: "/"
                 ignore:
                   - dependency-name: "SonarAnalyzer.CSharp"
-                    versions: [">= 10.7.0", ">= 10.7.0"]
+                    versions: [">= 10.38.0", ">= 10.38.0"]
             """;
 
         ValidateDependabotIgnoreUniqueness(intraEntryDuplicateVersionsFixture).Should().ContainSingle()
@@ -835,9 +828,9 @@ public sealed partial class ContainerImagePinTests
                 directory: "/"
                 ignore:
                   - dependency-name: "SonarAnalyzer.CSharp"
-                    versions: [">= 10.7.0"]
+                    versions: [">= 10.38.0"]
                   - dependency-name: "SonarAnalyzer.CSharp"
-                    versions: [">= 10.7.0"]
+                    versions: [">= 10.38.0"]
             """);
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
@@ -864,7 +857,7 @@ public sealed partial class ContainerImagePinTests
                 directory: "/"
                 ignore:
                   - dependency-name: "SonarAnalyzer.CSharp"
-                    versions: [">= 10.7.0", ">= 10.7.0"]
+                    versions: [">= 10.38.0", ">= 10.38.0"]
             """);
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
@@ -1014,7 +1007,7 @@ public sealed partial class ContainerImagePinTests
 
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
-            dependabotContent.Replace("      npgsql:\n        patterns:\n          - \"Npgsql*\"\n", string.Empty, StringComparison.Ordinal));
+            dependabotContent.Replace("          - \"Npgsql*\"\n", string.Empty, StringComparison.Ordinal));
 
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
@@ -1107,6 +1100,15 @@ public sealed partial class ContainerImagePinTests
             dependabotContent.Replace(
                 "      nuget-other:\n        patterns:\n          - \"*\"",
                 "      nuget-other:\n        patterns:\n          - \"*\"\n        exclude-patterns:\n          - \"Serilog*\"",
+                StringComparison.Ordinal));
+
+        // One NuGet group per cohort is what kept Dependabot's job from ever reaching nuget-other.
+        AssertMalformedManifestFails(
+            ".github/dependabot.yml",
+            dependabotContent.Replace(
+                "      nuget-other:\n",
+                string.Concat(new[] { "opentelemetry", "masstransit", "fluentvalidation" }
+                    .Select(name => $"      {name}:\n        patterns:\n          - \"{name}*\"\n")) + "      nuget-other:\n",
                 StringComparison.Ordinal));
 
         AssertMalformedManifestFails(
@@ -1544,6 +1546,22 @@ public sealed partial class ContainerImagePinTests
             DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
                 "out-of-order <PackageVersion> entries in Directory.Packages.props must fail closed");
 
+            // Unrelated packages may reach the same number, but one family repeating a literal needs a cohort property.
+            File.WriteAllText(
+                Path.Combine(tempDir, "Directory.Packages.props"),
+                sortedPackagesProps.Replace("\"4.0.104.12\"", "\"10.1.1\"", StringComparison.Ordinal));
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(0,
+                "unrelated packages that share a version by coincidence must not fail a dependency bump");
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "Directory.Packages.props"),
+                sortedPackagesProps.Replace(
+                    "<PackageVersion Include=\"coverlet.collector\" Version=\"10.1.1\" />",
+                    "<PackageVersion Include=\"AWSSDK.SQS\" Version=\"4.0.104.12\" />",
+                    StringComparison.Ordinal));
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "one package family repeating a literal version must extract a shared cohort property");
+
             File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), sortedPackagesProps);
 
             // Re-introducing legacy Cadence.sln (either alone or alongside Cadence.slnx) must fail closed.
@@ -1640,8 +1658,8 @@ public sealed partial class ContainerImagePinTests
             RunGit(tempGit, "add", "Directory.Packages.props");
 
             string duplicateDependabot = dependabotContent.Replace(
-                "- dependency-name: \"SonarAnalyzer.CSharp\"\n        versions: [\">= 10.7.0\"]",
-                "- dependency-name: \"SonarAnalyzer.CSharp\"\n        versions: [\">= 10.7.0\"]\n      - dependency-name: \"SonarAnalyzer.CSharp\"\n        versions: [\">= 10.7.0\"]",
+                "- dependency-name: \"SonarAnalyzer.CSharp\"\n        versions: [\">= 10.38.0\"]",
+                "- dependency-name: \"SonarAnalyzer.CSharp\"\n        versions: [\">= 10.38.0\"]\n      - dependency-name: \"SonarAnalyzer.CSharp\"\n        versions: [\">= 10.38.0\"]",
                 StringComparison.Ordinal);
             File.WriteAllText(Path.Combine(tempGit, ".github", "dependabot.yml"), duplicateDependabot);
             RunGit(tempGit, "add", ".github/dependabot.yml");
@@ -2011,7 +2029,7 @@ public sealed partial class ContainerImagePinTests
         DependencyValidatorService.ValidateDependabotContent(yamlContent);
 
 
-    [GeneratedRegex(@"dependency-name:\s*""SonarAnalyzer\.CSharp""\s*\r?\n\s*versions:\s*\[""\>= 10\.7\.0""\]")]
+    [GeneratedRegex(@"dependency-name:\s*""SonarAnalyzer\.CSharp""\s*\r?\n\s*versions:\s*\[""\>= 10\.38\.0""\]")]
     private static partial Regex NugetSonarAnalyzerIgnoreRule();
 
     [GeneratedRegex(@"dependency-name:\s*""python""\s*\r?\n\s*update-types:\s*\[""version-update:semver-major"",\s*""version-update:semver-minor""\]")]

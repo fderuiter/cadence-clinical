@@ -9,7 +9,7 @@ namespace Cadence.ToolingCore.Services;
 public static partial class DependencyValidatorService
 {
     private const string DependabotRelativePath = ".github/dependabot.yml";
-    private const int MaxTotalDependabotOpenPullRequestsLimit = 20;
+    private const int MaxTotalDependabotOpenPullRequestsLimit = 40;
 
     private sealed class DependabotGroup
     {
