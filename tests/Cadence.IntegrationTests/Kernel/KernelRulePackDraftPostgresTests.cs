@@ -263,6 +263,149 @@ public sealed class KernelRulePackDraftPostgresTests(ExecutionFormModulePostgres
         persistedV2.ContentHash.Should().Be(v2.ContentHash);
     }
 
+    /// <summary>
+    /// Sending an earlier version's rules again after a later version replaced them drafts a new version with that
+    /// content (CAD-3365), and leaves both earlier versions as they were.
+    /// </summary>
+    [Fact(DisplayName = "DraftRulePack_ReturnToEarlierContent_DraftsNextVersionAndLeavesEarlierVersionsUnchanged")]
+    [KernelRule("K-RULE-1")]
+    public async Task DraftRulePackReturnToEarlierContentDraftsNextVersionAndLeavesEarlierVersionsUnchanged()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, tenantCode) = await ProvisionTenantWithGrantsAsync(
+            DataManagerActor,
+            ["library_item.draft", "library_item.approve", "attestation.sign"],
+            ct);
+        var contentA = await LoadArc01RulePackAsync(ct);
+        var contentB = contentA.Replace("ARC-01 collection edit checks EC01-EC07", "ARC-01 collection edit checks EC01-EC07 rev2", StringComparison.Ordinal);
+
+        using var client = Client(tenantCode, DataManagerActor, "Draft ARC-01 rule pack versions A, B, then A");
+        var (_, v1) = await PostRulePackAsync(client, contentA, ct);
+        await ApproveRulePackViaHttpAsync(tenantCode, DataManagerActor, v1.Ref, "Approve ARC-01 v1 rule pack", ct);
+        var (_, v2) = await PostRulePackAsync(client, contentB, ct);
+        var before = await fixture.Standards.ListLibraryItemVersionsAsync(tenant, LibraryItemKind.RulePack, Arc01Key, ct);
+
+        var (status, v3) = await PostRulePackAsync(client, contentA, ct);
+
+        status.Should().Be(HttpStatusCode.Created);
+        v3.Replayed.Should().BeFalse();
+        v3.Version.Should().Be(3);
+        v3.Status.Should().Be("Draft");
+        v3.ContentHash.Should().Be(v1.ContentHash);
+        v3.SourceSha256.Should().Be(Arc01ExpectedSha256);
+        v3.Ref.Should().NotBe(v1.Ref).And.NotBe(v2.Ref);
+
+        var (repeatStatus, repeat) = await PostRulePackAsync(client, contentA, ct);
+        repeatStatus.Should().Be(HttpStatusCode.OK);
+        repeat.Replayed.Should().BeTrue();
+        repeat.Ref.Should().Be(v3.Ref);
+
+        var after = await fixture.Standards.ListLibraryItemVersionsAsync(tenant, LibraryItemKind.RulePack, Arc01Key, ct);
+        after.Select(v => v.Version).Should().Equal(3, 2, 1);
+        foreach (var earlier in before)
+        {
+            var now = after.Single(v => v.Id == earlier.Id);
+            now.Version.Should().Be(earlier.Version);
+            now.Status.Should().Be(earlier.Status);
+            now.ContentHash.Should().Be(earlier.ContentHash);
+            now.VersionIndex.Should().Be(earlier.VersionIndex);
+        }
+
+        (await CountDraftAuditsAsync(tenant, ct)).Should().Be(3);
+    }
+
+    /// <summary>
+    /// Two identical requests that arrive together write one version and one audit entry, both for a first draft and
+    /// for a return to earlier content (CAD-3365).
+    /// </summary>
+    [Fact(DisplayName = "DraftRulePack_ConcurrentIdenticalRequests_WriteOneVersion")]
+    [KernelRule("K-TX-3")]
+    public async Task DraftRulePackConcurrentIdenticalRequestsWriteOneVersion()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, tenantCode) = await ProvisionTenantWithGrantsAsync(DataManagerActor, ["library_item.draft"], ct);
+        var contentA = await LoadArc01RulePackAsync(ct);
+        var contentB = contentA.Replace("ARC-01 collection edit checks EC01-EC07", "ARC-01 collection edit checks EC01-EC07 rev2", StringComparison.Ordinal);
+
+        using var client = Client(tenantCode, DataManagerActor, "Draft the same ARC-01 rule pack twice at once");
+        var expectedVersion = 0;
+        foreach (var content in new[] { contentA, contentB, contentA })
+        {
+            expectedVersion++;
+            var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PostRulePackAsync(client, content, ct)));
+
+            results.Select(r => r.Body.Ref).Distinct(StringComparer.Ordinal).Should().ContainSingle();
+            results.Should().OnlyContain(r => r.Body.Version == expectedVersion);
+            results.Should().ContainSingle(r => r.Status == HttpStatusCode.Created);
+            (await CountDraftAuditsAsync(tenant, ct)).Should().Be(expectedVersion);
+        }
+
+        (await fixture.Standards.ListLibraryItemVersionsAsync(tenant, LibraryItemKind.RulePack, Arc01Key, ct)).Should().HaveCount(3);
+    }
+
+    /// <summary>
+    /// The same rules with other formatting replay the newest version, and the response names the digest the audit
+    /// trail recorded for it, not the digest of the new request (CAD-3365).
+    /// </summary>
+    [Fact(DisplayName = "DraftRulePack_SameRulesOtherFormatting_ReturnsTheAuditedDigest")]
+    [KernelRule("K-TX-3")]
+    public async Task DraftRulePackSameRulesOtherFormattingReturnsTheAuditedDigest()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, tenantCode) = await ProvisionTenantWithGrantsAsync(DataManagerActor, ["library_item.draft"], ct);
+        var content = await LoadArc01RulePackAsync(ct);
+        var reformatted = JsonSerializer.Serialize(JsonDocument.Parse(content).RootElement);
+        ComputeSha256(reformatted).Should().NotBe(Arc01ExpectedSha256);
+
+        // The caller's reason already names the digest, and another one: the recorded digest must still be found.
+        using var client = Client(tenantCode, DataManagerActor, $"Load {Arc01ExpectedSha256}, replacing {new string('a', 64)}");
+        var (_, first) = await PostRulePackAsync(client, content, ct);
+        var (status, replay) = await PostRulePackAsync(client, reformatted, ct);
+
+        status.Should().Be(HttpStatusCode.OK);
+        replay.Replayed.Should().BeTrue();
+        replay.Ref.Should().Be(first.Ref);
+        replay.SourceSha256.Should().Be(Arc01ExpectedSha256);
+
+        await using var db = fixture.CreateAdminContext();
+        var audit = await db.AuditEntries.AsNoTracking().SingleAsync(a => a.TenantId == tenant && a.AggregateType == "LibraryItem", ct);
+        audit.ReasonForChange.Should().EndWith($"[sha256:{replay.SourceSha256}]");
+    }
+
+    /// <summary>A newest version that was not drafted from a file has no digest on record, so a replay names none.</summary>
+    [Fact(DisplayName = "DraftRulePack_ReplayOfVersionWithoutRecordedDigest_ReturnsNoDigest")]
+    public async Task DraftRulePackReplayOfVersionWithoutRecordedDigestReturnsNoDigest()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, tenantCode) = await ProvisionTenantWithGrantsAsync(DataManagerActor, ["library_item.draft"], ct);
+        var content = await LoadArc01RulePackAsync(ct);
+        var direct = await fixture.Sender.SendAsync(
+            new DraftLibraryItem(
+                tenant,
+                LibraryItemId.New(),
+                LibraryItemKind.RulePack,
+                Arc01Key,
+                "ARC-01 collection edit checks EC01-EC07",
+                JsonDocument.Parse(content).RootElement,
+                [],
+                $"direct-{tenant.Value:N}",
+                "Draft a rule pack without a source file"),
+            cancellationToken: ct);
+        direct.IsSuccess.Should().BeTrue(direct.Error?.Message);
+
+        using var client = Client(tenantCode, DataManagerActor, "Load ARC-01 rule pack already in the library");
+        var (status, replay) = await PostRulePackAsync(client, content, ct);
+
+        status.Should().Be(HttpStatusCode.OK);
+        replay.Replayed.Should().BeTrue();
+        replay.Ref.Should().Be(NodeRef.For(direct.Value!.Id).ToString());
+        replay.SourceSha256.Should().BeNull();
+    }
+
     /// <summary>A caller without <c>library_item.draft</c> capability is refused with 403 Forbidden and zero writes.</summary>
     [Fact(DisplayName = "DraftRulePack_CallerWithoutCapability_IsForbiddenWithZeroWrites")]
     [KernelRule("K-AUTH-1")]
@@ -392,6 +535,25 @@ public sealed class KernelRulePackDraftPostgresTests(ExecutionFormModulePostgres
         afterState.PinnedRulePackRefs.Should().Equal(v1.Ref);
         afterState.RulePacks.Single(p => p.Ref == v1.Ref).Pinned.Should().BeTrue();
         afterState.RulePacks.Single(p => p.Ref == v2.Ref).Pinned.Should().BeFalse();
+    }
+
+    private static async Task<(HttpStatusCode Status, KernelDraftRulePackResponse Body)> PostRulePackAsync(HttpClient client, string content, CancellationToken ct)
+    {
+        using var response = await client.PostAsJsonAsync(
+            new Uri("/api/v1/kernel/rule-packs", UriKind.Relative),
+            new KernelDraftRulePackRequest(Arc01Key, content, ComputeSha256(content)),
+            Json,
+            ct);
+        var text = await response.Content.ReadAsStringAsync(ct);
+        response.IsSuccessStatusCode.Should().BeTrue(text);
+        return (response.StatusCode, JsonSerializer.Deserialize<KernelDraftRulePackResponse>(text, Json)!);
+    }
+
+    private async Task<int> CountDraftAuditsAsync(TenantId tenant, CancellationToken ct)
+    {
+        await using var db = fixture.CreateAdminContext();
+        return await db.AuditEntries.AsNoTracking()
+            .CountAsync(a => a.TenantId == tenant && a.AggregateType == "LibraryItem" && a.Action == "Created", ct);
     }
 
     private async Task ApproveRulePackViaHttpAsync(
