@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -169,7 +170,7 @@ public static class GxPEndpointExtensions
                 return false;
             }
 
-            return (!recordIsChecked && scopes.All.Count == scopes.Bound.Count)
+            return (!recordIsChecked && scopes.All.All(scopes.Bound.Contains))
                 || await evaluator.IsAuthorizedForAllAsync(caller, capability, scopes.All, cancellationToken).ConfigureAwait(false);
         }
     }

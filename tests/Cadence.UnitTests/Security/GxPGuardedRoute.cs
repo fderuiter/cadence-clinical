@@ -23,9 +23,12 @@ namespace Cadence.UnitTests.Security;
 /// <summary>Where a request can name a study or a site.</summary>
 /// <param name="Source">Which part of the request carries the value.</param>
 /// <param name="Name">The name the caller sends: a route or query name, or the JSON path in the body.</param>
-/// <param name="IsStudy">True for a study, false for a site.</param>
+/// <param name="IsStudy">True for a study or a scope key, false for a site.</param>
 internal sealed record GuardedScopeSlot(GuardedScopeSource Source, string Name, bool IsStudy)
 {
+    /// <summary>True for a scope key, which can hold a study or a site.</summary>
+    public bool IsGeneric => Name.Replace("_", string.Empty, StringComparison.Ordinal).EndsWith("scopeKey", StringComparison.OrdinalIgnoreCase);
+
     public override string ToString() => $"{Source}:{Name}";
 }
 

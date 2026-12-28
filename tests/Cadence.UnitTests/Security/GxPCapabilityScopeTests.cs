@@ -111,6 +111,23 @@ public sealed class GxPCapabilityScopeTests : IAsyncLifetime
         await ShouldPass($"/studies/{StudyA}/entries", new Body(StudyA, null, Entries: [new Entry(StudyA)]));
     }
 
+    [Theory]
+    [InlineData(ScopeLevel.Study)]
+    [InlineData(ScopeLevel.StudySite)]
+    [KernelRule("K-SCOPE-1")]
+    [KernelRule("K-AUTH-1")]
+    public async Task GenericScopeKey_MayRepeatANamedStudyOrSite_AndNothingElse(ScopeLevel level)
+    {
+        _grants.Add(Grant(level));
+
+        await ShouldPass("/entries", new Body(StudyA, SiteX, ScopeKey: SiteX.ToString("D")));
+        await ShouldPass("/entries", new Body(StudyA, SiteX, ScopeKey: StudyA.ToString("D")));
+        await ShouldPass("/entries", new Body(StudyA, SiteX, ScopeKey: StudyACode));
+        await ShouldRefuse("/entries", new Body(StudyA, SiteX, ScopeKey: StudyB.ToString("D")));
+        await ShouldRefuse("/entries", new Body(StudyA, SiteX, ScopeKey: SiteY.ToString("D")));
+        await ShouldRefuse("/entries", new Body(StudyB, SiteX, ScopeKey: SiteX.ToString("D")));
+    }
+
     [Fact]
     [KernelRule("K-SCOPE-1")]
     public async Task AnIdentifier_IsTheSameStudy_InAnyFormTheHandlerAccepts()
@@ -290,7 +307,7 @@ public sealed class GxPCapabilityScopeTests : IAsyncLifetime
         return response.StatusCode;
     }
 
-    private sealed record Body(Guid? StudyId, Guid? SiteId, IReadOnlyList<Entry>? Entries = null, Entry? Detail = null, string Note = "ok");
+    private sealed record Body(Guid? StudyId, Guid? SiteId, IReadOnlyList<Entry>? Entries = null, Entry? Detail = null, string? ScopeKey = null, string Note = "ok");
 
     private sealed record Entry(Guid StudyId);
 }

@@ -147,8 +147,16 @@ public sealed class GxPCapabilityScopeResolver
             }
         }
 
-        return new GxPRequestScopes(bound, all);
+        return new GxPRequestScopes(WithoutRepeats(bound), WithoutRepeats(all));
     }
+
+    /// <summary>
+    /// Drops a generic scope key that repeats a study or site the request also names as such, because the named one says
+    /// what the value is.
+    /// </summary>
+    private static List<GxPScopeReference> WithoutRepeats(List<GxPScopeReference> references) =>
+        [.. references.Where(r => r.Kind != GxPScopeKind.Any
+            || !references.Exists(n => n.Kind != GxPScopeKind.Any && string.Equals(n.Value, r.Value, StringComparison.OrdinalIgnoreCase)))];
 
     private static void AddOnce(List<GxPScopeReference> references, GxPScopeReference reference)
     {

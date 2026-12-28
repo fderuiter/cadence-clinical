@@ -95,7 +95,9 @@ public sealed class GxPGuardedRouteSweepTests : IAsyncLifetime
         List<GxPGuardedRoute> named = [.. _routes.Where(static r => r.NamesStudyDirectly)];
         foreach (GxPGuardedRoute route in named)
         {
-            if (await IsRefused(route.Build(Own)))
+            bool canRepeatSite = route.Slots.Any(static s => !s.IsStudy);
+            if (await IsRefused(route.Build(Own))
+                || (canRepeatSite && await IsRefused(route.Build(s => s.IsGeneric ? _site : Own(s)))))
             {
                 refused.Add(route.ToString());
             }
