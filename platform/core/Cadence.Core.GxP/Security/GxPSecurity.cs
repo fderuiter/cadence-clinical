@@ -10,6 +10,7 @@ using Cadence.Core.GxP.Time;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Trust;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
@@ -81,6 +82,37 @@ public interface IGxPAuthorityEvaluator
         string capability,
         string? scopeKey,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Determines whether one authority of <paramref name="caller"/> covers every study and site a request names. Holding
+    /// one of them is not enough, and neither is holding each through a different grant.
+    /// </summary>
+    /// <param name="caller">Resolved caller context.</param>
+    /// <param name="capability">Required capability token.</param>
+    /// <param name="scopes">Every study and site the request names; empty asks for tenant-wide authority.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    async Task<bool> IsAuthorizedForAllAsync(
+        GxPCallerContext caller,
+        string capability,
+        IReadOnlyList<GxPScopeReference> scopes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scopes);
+        if (scopes.Count == 0)
+        {
+            return await IsAuthorizedAsync(caller, capability, scopeKey: null, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (GxPScopeReference scope in scopes)
+        {
+            if (!await IsAuthorizedAsync(caller, capability, scope.Value, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
 
 /// <summary>Dynamic in-process authority store supporting live Delegation of Authority grants and revocations.</summary>
@@ -261,11 +293,12 @@ internal sealed class DefaultGxPScopeGuard : IGxPScopeGuard
     }
 }
 
-internal sealed class DefaultGxPAuthorityEvaluator(
+internal sealed partial class DefaultGxPAuthorityEvaluator(
     IGxPAuthorityStore store,
     IGxPClock? clock = null,
     IKernelTrustReader? trustReader = null,
-    IKernelAuthorityControlPlane? controlPlane = null) : IGxPAuthorityEvaluator
+    IKernelAuthorityControlPlane? controlPlane = null,
+    IStudyDirectory? studyDirectory = null) : IGxPAuthorityEvaluator
 {
     internal static readonly TimeSpan MaxAuthorityFreshnessAge = TimeSpan.FromSeconds(1);
 
@@ -294,14 +327,27 @@ internal sealed class DefaultGxPAuthorityEvaluator(
     private readonly IGxPClock? _clock = clock;
     private readonly IKernelTrustReader? _trustReader = trustReader;
     private readonly IKernelAuthorityControlPlane? _controlPlane = controlPlane;
+    private readonly IStudyDirectory? _studyDirectory = studyDirectory;
 
-    public async Task<bool> IsAuthorizedAsync(
+    public Task<bool> IsAuthorizedAsync(
         GxPCallerContext caller,
         string capability,
         string? scopeKey,
+        CancellationToken cancellationToken) =>
+        IsAuthorizedForAllAsync(
+            caller,
+            capability,
+            string.IsNullOrWhiteSpace(scopeKey) ? [] : [new GxPScopeReference(GxPScopeKind.Any, scopeKey.Trim())],
+            cancellationToken);
+
+    public async Task<bool> IsAuthorizedForAllAsync(
+        GxPCallerContext caller,
+        string capability,
+        IReadOnlyList<GxPScopeReference> scopes,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(scopes);
         if (string.IsNullOrWhiteSpace(caller.ActorId)
             || caller.TenantId.IsEmpty
             || string.IsNullOrWhiteSpace(capability))
@@ -310,7 +356,7 @@ internal sealed class DefaultGxPAuthorityEvaluator(
         }
 
         bool restrictedHumanOnly = ExplicitHumanStudyGrantOnlyCapabilities.Contains(capability.Trim());
-        if (restrictedHumanOnly && (caller.IsParticipant || IsServiceIdentity(caller) || string.IsNullOrWhiteSpace(scopeKey)))
+        if (restrictedHumanOnly && (caller.IsParticipant || IsServiceIdentity(caller) || scopes.Count == 0))
         {
             return false;
         }
@@ -347,12 +393,12 @@ internal sealed class DefaultGxPAuthorityEvaluator(
                 }
             }
 
-            if (_store.IsRevoked(caller.TenantId, caller.ActorId, capability, scopeKey))
+            if (IsRevokedInStore(caller, capability, scopes))
             {
                 return false;
             }
 
-            if (_store.HasGrant(caller.TenantId, caller.ActorId, capability, scopeKey))
+            if (IsGrantedInStore(caller, capability, scopes))
             {
                 return true;
             }
@@ -378,7 +424,16 @@ internal sealed class DefaultGxPAuthorityEvaluator(
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            return grants.Any(grant => MatchesGrant(grant, capability, scopeKey, restrictedHumanOnly));
+            foreach (KernelGrantReadModel grant in grants)
+            {
+                if (CoversRequest(grant, capability, scopes, restrictedHumanOnly)
+                    && await CoversCountryAsync(caller.TenantId, grant, scopes, cancellationToken).ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -410,47 +465,4 @@ internal sealed class DefaultGxPAuthorityEvaluator(
 
         return caller.Roles.Any(r => ServiceIdentityRoles.Contains(r));
     }
-
-    private static bool MatchesGrant(KernelGrantReadModel grant, string capability, string? scopeKey, bool restrictedHumanOnly)
-    {
-        if (!grant.InEffect || grant.Revoked)
-        {
-            return false;
-        }
-
-        bool capabilityMatches = restrictedHumanOnly
-            ? string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
-                || grant.Capabilities.Any(c => string.Equals(c, capability, StringComparison.OrdinalIgnoreCase))
-            : string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(grant.Capability, "*", StringComparison.Ordinal)
-                || grant.Capabilities.Any(c =>
-                    string.Equals(c, capability, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(c, "*", StringComparison.Ordinal));
-        if (!capabilityMatches)
-        {
-            return false;
-        }
-
-        if (grant.ScopeLevel == ScopeLevel.Tenant)
-        {
-            return !restrictedHumanOnly;
-        }
-
-        if (string.IsNullOrWhiteSpace(scopeKey))
-        {
-            return false;
-        }
-
-        string normalizedScope = scopeKey.Trim();
-        return MatchesScopeToken(grant.StudyCode, normalizedScope)
-            || MatchesScopeToken(grant.SiteCode, normalizedScope)
-            || MatchesScopeToken(grant.StudyId?.Value.ToString("D"), normalizedScope)
-            || MatchesScopeToken(grant.SiteId?.Value.ToString("D"), normalizedScope)
-            || MatchesScopeToken(grant.StudySiteId?.Value.ToString("D"), normalizedScope)
-            || MatchesScopeToken(grant.ScopeTargetId?.ToString("D"), normalizedScope);
-    }
-
-    private static bool MatchesScopeToken(string? candidate, string expected) =>
-        !string.IsNullOrWhiteSpace(candidate)
-        && string.Equals(candidate.Trim(), expected, StringComparison.OrdinalIgnoreCase);
 }

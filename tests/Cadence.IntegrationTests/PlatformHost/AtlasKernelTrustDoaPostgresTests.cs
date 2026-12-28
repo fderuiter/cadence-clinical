@@ -164,6 +164,18 @@ public sealed class AtlasKernelTrustDoaPostgresTests(ExecutionFormModulePostgres
                     Ct);
                 authorizedAfterRestart.Should().BeTrue("Atlas DoA grant must survive Platform.Host restart via kernel.grants");
 
+                // The site-level grant covers its site only together with the study it was issued for.
+                GxPScopeReference ownStudy = new(GxPScopeKind.Study, seeded.StudyKey.Value.ToString("D"));
+                GxPScopeReference ownSite = new(GxPScopeKind.Site, seeded.SiteKey.Value.ToString("D"));
+                GxPScopeReference otherStudy = new(GxPScopeKind.Study, Guid.CreateVersion7().ToString("D"));
+                GxPScopeReference otherSite = new(GxPScopeKind.Site, Guid.CreateVersion7().ToString("D"));
+                Task<bool> Covers(params GxPScopeReference[] scopes) =>
+                    evaluatorB.IsAuthorizedForAllAsync(CreateCrcCaller(seeded), "collection.record", scopes, Ct);
+                (await Covers(ownStudy, ownSite)).Should().BeTrue();
+                (await Covers(otherStudy, ownSite)).Should().BeFalse("a site can serve several studies, and this grant is for one");
+                (await Covers(ownStudy, otherSite)).Should().BeFalse();
+                (await Covers()).Should().BeFalse("a site-level grant is not tenant-wide authority");
+
                 IKernelTrustReader trustReader = scopeB.ServiceProvider.GetRequiredService<IKernelTrustReader>();
                 IReadOnlyList<KernelGrantReadModel> grants = await trustReader.ListGrantsAsync(
                     seeded.Tenant,
