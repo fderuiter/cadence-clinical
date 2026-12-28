@@ -22,8 +22,9 @@ export const MAX_PIN_UNLOCK_ATTEMPTS = 5;
 /** Set in this tab while the participant is away signing in for new tries. */
 export const NEW_PIN_TRIES_REQUEST_KEY = "pin_new_tries_requested";
 
-export const PIN_LOCKOUT_MESSAGE =
-  "Too many failed PIN attempts (5 of 5). PIN unlock is paused. Sign in again when you are online, or contact your study site.";
+/** What a paused PIN tells the participant, depending on what is left to try. */
+export const pinLockoutMessage = () =>
+  `Too many failed PIN attempts (5 of 5). PIN unlock is paused. ${state.pinUnlock.newTriesSpent ? "Please" : "Sign in again when you are online, or"} contact your study site.`;
 
 async function syncAssignmentsVault() {
   if (Array.isArray(state.assignments) && state.assignments.length > 0) {
@@ -73,7 +74,7 @@ export async function hydratePersistedLockout() {
     Boolean(lockout.isLockedOut) ||
     pinUnlock.failedAttempts >= MAX_PIN_UNLOCK_ATTEMPTS;
   if (pinUnlock.isLockedOut && !pinUnlock.error) {
-    pinUnlock.error = PIN_LOCKOUT_MESSAGE;
+    pinUnlock.error = pinLockoutMessage();
   }
 }
 

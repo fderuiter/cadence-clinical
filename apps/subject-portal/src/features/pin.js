@@ -29,7 +29,7 @@ import {
   hydratePersistedLockout,
   markPendingOidcReset,
   NEW_PIN_TRIES_REQUEST_KEY,
-  PIN_LOCKOUT_MESSAGE,
+  pinLockoutMessage,
   recordFailedPinAttempt,
   resetPinUnlockState,
   unwrapMasterKeyWithPin,
@@ -207,7 +207,7 @@ export async function handlePINSetupSubmit() {
 
 function showPinLockout() {
   state.pinUnlock.isLockedOut = true;
-  state.pinUnlock.error = PIN_LOCKOUT_MESSAGE;
+  state.pinUnlock.error = pinLockoutMessage();
   focusPinUnlockEntry();
 }
 

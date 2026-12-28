@@ -383,6 +383,7 @@ describe("New PIN tries after an online sign-in (CAD-3319, ADR-2360)", () => {
     }
     await signInAgain();
     expectLockedOut();
+    expect(state.pinUnlock.error).not.toContain("Sign in again");
     // Nothing was erased: that still takes the participant's own reset.
     const [kept] = await getQueuedSubmissions();
     expect(kept.locked).toBe(true);

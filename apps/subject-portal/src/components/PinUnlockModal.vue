@@ -69,14 +69,16 @@
       />
     </div>
 
+    <!-- The body can scroll, so a paused PIN needs something in it to focus. -->
     <form v-else id="pin-unlock-form" @submit.prevent="handlePINUnlockSubmit">
-      <p>
+      <p v-if="!isLockedOut">
         Please enter your numeric security PIN to access the clinical portal and
         decrypt your offline data.
       </p>
       <div
-        v-if="isLockedOut"
+        v-else
         id="pin-lockout-banner"
+        :tabindex="canGetNewTries ? undefined : 0"
         class="pin-warning-alert"
         role="alert"
       >
@@ -108,6 +110,16 @@
         aria-live="polite"
       >
         {{ sessionStore.pinUnlock.error }}
+      </div>
+      <div v-if="canGetNewTries" class="form-group mb-12">
+        <button
+          id="btn-pin-sign-in-new-tries"
+          type="button"
+          class="btn btn-primary"
+          @click="signInForNewTries"
+        >
+          Sign In for New Tries
+        </button>
       </div>
       <p
         v-if="failedAttempts > 0 && !isLockedOut"
@@ -173,15 +185,6 @@
       </template>
       <template v-else>
         <div class="modal-recovery-actions">
-          <button
-            v-if="canGetNewTries"
-            id="btn-pin-sign-in-new-tries"
-            type="button"
-            class="btn btn-primary"
-            @click="signInForNewTries"
-          >
-            Sign In for New Tries
-          </button>
           <button
             id="btn-pin-unlock-reset"
             type="button"

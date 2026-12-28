@@ -314,6 +314,56 @@ test.describe("New PIN tries after an online sign-in", () => {
     await expect(page.locator("#pin-lockout-banner")).toBeVisible();
   }
 
+  /** On a desktop and on a small phone, where the dialog has to scroll. */
+  async function expectAccessibleLockScreen(page) {
+    const desktop = page.viewportSize();
+    for (const viewport of [{ width: 375, height: 667 }, desktop]) {
+      await page.setViewportSize(viewport);
+      const axe = await new AxeBuilder({ page })
+        .include("#portal-pin-unlock-modal")
+        .withTags(WCAG_AA_TAGS)
+        .analyze();
+      expect(axe.violations).toEqual([]);
+    }
+  }
+
+  test("after three sets of new tries, only the reset is left, with its warning", async ({
+    page,
+  }) => {
+    await lockOutWithAnUnsentAnswer(page);
+    await page.evaluate(async (owner) => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open(`SubjectPortalSyncDB_${owner}`);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("config", "readwrite");
+        const config = tx.objectStore("config");
+        const req = config.get("pin_sign_in");
+        req.onsuccess = () => {
+          req.result.value.newTrySets = 3;
+          config.put(req.result);
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    }, OWNER);
+    await page.reload();
+
+    await expect(page.locator("#pin-lockout-banner")).toContainText(
+      "clears the answers you have not sent"
+    );
+    await expect(page.locator("#btn-pin-sign-in-new-tries")).toBeHidden();
+    await expectAccessibleLockScreen(page);
+    await page.click("#btn-pin-unlock-reset");
+    await expect(page.locator("#pin-reset-warning")).toContainText(
+      "will permanently clear unsent survey drafts"
+    );
+    expect(await readSubmissionsOnDevice(page)).toHaveLength(1);
+  });
+
   test("a reload keeps the lock, a fresh sign-in gives new tries, and the PIN opens the unsent answers", async ({
     page,
   }, testInfo) => {
@@ -326,11 +376,7 @@ test.describe("New PIN tries after an online sign-in", () => {
 
     const signIn = page.locator("#btn-pin-sign-in-new-tries");
     await expect(signIn).toBeFocused();
-    const axe = await new AxeBuilder({ page })
-      .include("#portal-pin-unlock-modal")
-      .withTags(WCAG_AA_TAGS)
-      .analyze();
-    expect(axe.violations).toEqual([]);
+    await expectAccessibleLockScreen(page);
     await page.screenshot({ path: testInfo.outputPath("pin-paused.png") });
 
     await signIn.click();
