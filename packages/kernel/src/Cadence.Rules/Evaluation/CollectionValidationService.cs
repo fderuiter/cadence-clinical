@@ -26,7 +26,7 @@ namespace Cadence.Rules.Evaluation;
 /// Evaluates collection-stage edit checks over <see cref="CollectionInstanceRecord"/>s using <see cref="RulePackLoader"/>
 /// and <see cref="IRuleEvaluator"/> (K-RULE-3, K-FIND-1).
 /// </summary>
-public sealed class CollectionValidationService(
+public sealed partial class CollectionValidationService(
     RulePackLoader loader,
     IStandardsRegistry registry,
     IRuleEvaluator evaluator,
@@ -222,7 +222,7 @@ public sealed class CollectionValidationService(
             var pack = packs[i];
             cursor.Reset();
             var rulesById = GetRulesById(pack.Pack);
-            var sink = new FormPreviewWarningSink(this, pack.Key, targetInput, rulesById, unblinded, designs, conceptMap, warnings);
+            var sink = new FormPreviewWarningSink(this, pack.Key, singleForm[0], rulesById, unblinded, designs, conceptMap, warnings);
             evaluator.Evaluate(pack.Pack, context, cursor, sink);
         }
 
@@ -463,10 +463,13 @@ public sealed class CollectionValidationService(
         var context = new RuleEvaluationContext(ValidationStage.Collection, asOf);
         var detections = new List<ValidationDetection>();
         var seenIdentities = new HashSet<ValidationFindingId>();
+        var unresolvedVariables = packs.Any(p => p.Pack.Rules.Any(r => r.Applicability.Variable is not null))
+            ? await ListUnresolvedVariablesAsync(tenant, studyId, priorFindings, cancellationToken).ConfigureAwait(false)
+            : [];
         foreach (var pack in packs)
         {
             var cursor = new CollectionFormCursor(indexedForms);
-            var sink = new StudyCollectionDetectionSink(tenant, studyId, pack.Key, cursor, indexedForms, seenIdentities, detections);
+            var sink = new StudyCollectionDetectionSink(tenant, studyId, pack.Key, cursor, indexedForms, GetRulesById(pack.Pack), unresolvedVariables, seenIdentities, detections);
             evaluator.Evaluate(pack.Pack, context, cursor, sink);
         }
 
@@ -623,35 +626,6 @@ public sealed class CollectionValidationService(
         DateTimeValue d => RuleValue.FromText(d.Value),
         _ => RuleValue.FromText(value.ToDisplayString()),
     };
-
-    private static string? ResolvePrimaryItemId(
-        string specId,
-        IReadOnlyList<CollectionItem> targetItems,
-        Dictionary<string, RuleValue> targetOwnValues,
-        ReadOnlySpan<RuleObservedValue> observed)
-    {
-        for (var i = 0; i < observed.Length; i++)
-        {
-            var variable = observed[i].Variable;
-            if (targetOwnValues.ContainsKey(variable))
-            {
-                return variable;
-            }
-
-            if (TryStripSpecPrefix(variable, specId, out var stripped) && targetOwnValues.ContainsKey(stripped))
-            {
-                return stripped;
-            }
-        }
-
-        if (targetItems.Count > 0)
-        {
-            return targetItems[0].Id;
-        }
-
-        var fallback = observed.Length > 0 ? observed[0].Variable : null;
-        return fallback is not null && fallback.Length <= FindingTarget.MaxNameLength ? fallback : null;
-    }
 
     internal static bool TryStripSpecPrefix(string variable, string specId, out string stripped)
     {
@@ -1232,6 +1206,7 @@ public sealed class CollectionValidationService(
 
     private bool IsBlindedViolation(
         string dataset,
+        Rule? rule,
         ReadOnlySpan<RuleObservedValue> observed,
         IReadOnlyList<ProtocolDesign> designs,
         IReadOnlyDictionary<ConceptId, BlindedConceptMetadata> conceptMap)
@@ -1242,6 +1217,11 @@ public sealed class CollectionValidationService(
         }
 
         BlindedConceptMetadata? ResolveConcept(ConceptId id) => conceptMap.TryGetValue(id, out var meta) ? meta : null;
+        if (rule?.Applicability.Variable is { } declared && _blinding.IsBlindedVariable(dataset, declared, designs, ResolveConcept))
+        {
+            return true;
+        }
+
         for (var i = 0; i < observed.Length; i++)
         {
             if (_blinding.IsBlindedVariable(dataset, observed[i].Variable, designs, ResolveConcept))
@@ -1598,7 +1578,7 @@ public sealed class CollectionValidationService(
     private sealed class FormPreviewWarningSink(
         CollectionValidationService owner,
         string packKey,
-        CollectionRuleInput target,
+        IndexedCollectionForm target,
         Dictionary<string, Rule> rulesById,
         bool unblinded,
         IReadOnlyList<ProtocolDesign> designs,
@@ -1607,13 +1587,13 @@ public sealed class CollectionValidationService(
     {
         public void OnViolation(RuleViolationHit violation)
         {
-            if (!unblinded && owner.IsBlindedViolation(violation.Dataset, violation.Observed, designs, conceptMap))
+            rulesById.TryGetValue(violation.RuleId, out var rule);
+            if (!unblinded && owner.IsBlindedViolation(violation.Dataset, rule, violation.Observed, designs, conceptMap))
             {
                 return;
             }
 
-            var itemId = ResolveTargetPrimaryItemId(target, violation.Observed) ?? string.Empty;
-            rulesById.TryGetValue(violation.RuleId, out var rule);
+            var itemId = ResolvePrimaryItemId(target, rule, violation.Observed) ?? string.Empty;
             warnings.Add(new CollectionPreviewWarning(
                 packKey,
                 violation.RuleId,
@@ -1623,55 +1603,6 @@ public sealed class CollectionValidationService(
                 itemId,
                 violation.Explanation,
                 rule?.RemediationGuidance));
-        }
-
-        private static string? ResolveTargetPrimaryItemId(
-            CollectionRuleInput targetRecord,
-            ReadOnlySpan<RuleObservedValue> observed)
-        {
-            var specId = targetRecord.CollectionSpecId;
-            for (var i = 0; i < observed.Length; i++)
-            {
-                var variable = observed[i].Variable;
-                if (HasTargetItem(targetRecord, variable))
-                {
-                    return variable;
-                }
-
-                if (TryStripSpecPrefix(variable, specId, out var stripped) && HasTargetItem(targetRecord, stripped))
-                {
-                    return stripped;
-                }
-            }
-
-            if (targetRecord.Items.Count > 0)
-            {
-                return targetRecord.Items[0].Id;
-            }
-
-            var fallback = observed.Length > 0 ? observed[0].Variable : null;
-            return fallback is not null && fallback.Length <= FindingTarget.MaxNameLength ? fallback : null;
-        }
-
-        private static bool HasTargetItem(CollectionRuleInput targetRecord, string itemId)
-        {
-            for (var i = 0; i < targetRecord.Items.Count; i++)
-            {
-                if (string.Equals(targetRecord.Items[i].Id, itemId, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < targetRecord.Values.Count; i++)
-            {
-                if (string.Equals(targetRecord.Values[i].ItemId, itemId, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 
@@ -1695,13 +1626,13 @@ public sealed class CollectionValidationService(
                 return;
             }
 
-            if (!targetForm.Unblinded && owner.IsBlindedViolation(violation.Dataset, violation.Observed, designs, conceptMap))
+            rulesById.TryGetValue(violation.RuleId, out var rule);
+            if (!targetForm.Unblinded && owner.IsBlindedViolation(violation.Dataset, rule, violation.Observed, designs, conceptMap))
             {
                 return;
             }
 
-            var itemId = ResolvePrimaryItemId(targetForm.CollectionSpecId, targetForm.Items, targetForm.OwnValues, violation.Observed);
-            rulesById.TryGetValue(violation.RuleId, out var rule);
+            var itemId = ResolvePrimaryItemId(targetForm, rule, violation.Observed);
             violations.Add(new CollectionRulePackPreviewViolation(
                 targetForm.CollectionInstanceId,
                 packKey,
@@ -1721,6 +1652,8 @@ public sealed class CollectionValidationService(
         string packKey,
         CollectionFormCursor cursor,
         IndexedCollectionForm[] forms,
+        Dictionary<string, Rule> rulesById,
+        Dictionary<(string PackKey, string RuleId, string Dataset, string RecordKey), string?> unresolvedVariables,
         HashSet<ValidationFindingId> seenIdentities,
         List<ValidationDetection> detections) : IRuleViolationSink
     {
@@ -1729,9 +1662,16 @@ public sealed class CollectionValidationService(
         public void OnViolation(RuleViolationHit violation)
         {
             var targetForm = ResolveTargetForm(violation.RecordKey, cursor, forms, ref _formsByKey);
-            var primaryVariable = targetForm is null
-                ? null
-                : ResolvePrimaryItemId(targetForm.CollectionSpecId, targetForm.Items, targetForm.OwnValues, violation.Observed);
+            rulesById.TryGetValue(violation.RuleId, out var rule);
+            var primaryVariable = targetForm is null ? null : ResolvePrimaryItemId(targetForm, rule, violation.Observed);
+            if (rule?.Applicability.Variable is not null
+                && unresolvedVariables.TryGetValue((packKey, violation.RuleId, violation.Dataset, violation.RecordKey), out var openVariable))
+            {
+                // The item is part of the finding's identity (K-FIND-1). Moving an unresolved finding to the declared item
+                // would record it as resolved, close its query and drop its decision while the discrepancy stands.
+                primaryVariable = openVariable;
+            }
+
             var target = new FindingTarget(FindingTargetKind.DatasetRecord, violation.Dataset, violation.RecordKey, primaryVariable);
             var identity = new FindingIdentity(studyId, ValidationStage.Collection, packKey, violation.RuleId, target);
             if (!seenIdentities.Add(ValidationFindingId.For(tenant, identity)))

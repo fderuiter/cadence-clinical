@@ -619,7 +619,8 @@ Standard definitions and the governed library are tenant-scoped kernel data (spe
   validator (ADR-2461); mapping specifications add theirs with #4810. Tenants draft a JSON rule pack over HTTP via
   `POST /api/v1/kernel/rule-packs` (behind `library_item.draft`, requiring `X-Change-Reason` and `expected_sha256`
   verified before any write, recording the SHA-256, actor, and reason in the audit trail in one transaction, replaying
-  identical packs idempotently, and drafting new versions on changed content without altering approved versions).
+  a pack identical to the newest version idempotently, and otherwise drafting a new version, also when the content
+  matches an older one, without altering earlier versions; a replay returns the digest the audit trail recorded).
 - CT bindings are `CodeSystemVersionRef(code system, version)`, naming a CDISC CT package type (`sdtmct`) or a
   code-system URI (`KnownCodeSystems.UriFor`), resolved to the tenant's Concept Registry version (ADR-2460 §4.2).
   `RegisterStandardVersion` stores the resolved `CodeSystemVersionId` when the package is imported and leaves it

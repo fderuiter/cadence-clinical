@@ -45,7 +45,8 @@ namespace Cadence.Products.Folio.IntegrationTests.Ecrf;
 
 public sealed partial class ExecutionOutboxEditChecksPostgresTests
 {
-    private async Task<(string Code, TenantId Tenant, StudyId Study, EnrollmentId Enrollment, Guid Form)> SeedStudyWithPinnedRulePackAsync(CancellationToken ct)
+    private async Task<(string Code, TenantId Tenant, StudyId Study, EnrollmentId Enrollment, Guid Form)> SeedStudyWithPinnedRulePackAsync(
+        CancellationToken ct, string specId = SpecId, string? packKey = null, JsonElement? packContent = null)
     {
         fixture.Clock.Set(SystemClock.Instance.UtcNow.AddHours(-2));
         var code = $"T-EC-{Guid.NewGuid():N}"[..16];
@@ -77,9 +78,19 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
             }
         }
 
-        // Draft, approve, and pin a RulePack checking Systolic > 220 on cs.vitals.
+        var standardId = await RegisterApprovedCdashStandardAsync(tenant, ct);
+        await PinRulePackAsync(tenant, study, standardId, packKey ?? "vitals-checks", packContent ?? RulePackJson.ToJson(SystolicHighPack()), ct);
+
+        var subject = new FolioEcrfScenario.Subject(tenant, study, studySite, enrollment);
+        var opened = await _scenario.OkAsync(Open(subject, CollectionInstanceId.New(), _scenario.Tick(), specId), ct);
+        return (code, tenant, study, enrollment, opened.CollectionInstanceId.Value);
+    }
+
+    /// <summary>A pack checking Systolic &gt; 220 on <c>cs.vitals</c>, with no declared variable.</summary>
+    private static RulePack SystolicHighPack()
+    {
         var sbpVar = new VariableExpression(Systolic);
-        var pack = new RulePack(
+        return new RulePack(
             RuleAuthority.Study,
             "Vital Signs Edit Checks",
             [
@@ -100,10 +111,14 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
                     "Verify cuff reading against source worksheet.",
                     EffectivePeriod.Always),
             ]);
-        var packJson = RulePackJson.ToJson(pack);
+    }
+
+    /// <summary>Drafts, approves and pins a rule pack for the study, revising its declared standards when it has them.</summary>
+    private async Task PinRulePackAsync(TenantId tenant, StudyId study, StandardVersionId standardId, string key, JsonElement content, CancellationToken ct)
+    {
         var itemId = LibraryItemId.New();
         var drafted = await _scenario.OkAsync(
-            new DraftLibraryItem(tenant, itemId, LibraryItemKind.RulePack, "vitals-checks", pack.Title, packJson, [], FolioEcrfScenario.Key(), "Drafted rule pack"),
+            new DraftLibraryItem(tenant, itemId, LibraryItemKind.RulePack, key, "Edit checks", content, [], FolioEcrfScenario.Key(), "Drafted rule pack"),
             ct);
         var attestation = await _scenario.OkAsync(
             _scenario.AttestCommand(tenant, AttestationMeaning.Approved, new AttestationTarget(NodeKinds.LibraryItem, itemId.Value, drafted.ContentHash)),
@@ -111,14 +126,10 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
         await _scenario.OkAsync(
             new ApproveLibraryItem(tenant, itemId, attestation, FolioEcrfScenario.Key(), "Approved rule pack"),
             ct);
-        var standardId = await RegisterApprovedCdashStandardAsync(tenant, ct);
+        var declared = await fixture.Standards.FindStudyStandardsAsync(tenant, study, ct);
         await _scenario.OkAsync(
-            new DeclareStudyStandards(tenant, study, StudyStandardsProfileId.New(), [standardId], [], [itemId], FolioEcrfScenario.Key(), "Pinned rule pack"),
+            new DeclareStudyStandards(tenant, study, declared?.Id ?? StudyStandardsProfileId.New(), [standardId], [], [itemId], FolioEcrfScenario.Key(), "Pinned rule pack"),
             ct);
-
-        var subject = new FolioEcrfScenario.Subject(tenant, study, studySite, enrollment);
-        var opened = await _scenario.OkAsync(Open(subject, CollectionInstanceId.New(), _scenario.Tick()), ct);
-        return (code, tenant, study, enrollment, opened.CollectionInstanceId.Value);
     }
 
     private async Task<StandardVersionId> RegisterApprovedCdashStandardAsync(TenantId tenant, CancellationToken ct)
@@ -199,6 +210,8 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
                     new CodeSystemEntryData("SUPINE", "Supine", PositionCodelist, "SUPINE"),
                     new CodeSystemEntryData("SITTING", "Sitting", PositionCodelist, "SITTING"),
                     new CodeSystemEntryData("Y", "Yes", "C66742", "Y"),
+                    new CodeSystemEntryData("AUTO", "Automatic", ObsModeCodelist, "AUTO"),
+                    new CodeSystemEntryData("MANUAL", "Manual", ObsModeCodelist, "MANUAL"),
                 ],
                 FolioEcrfScenario.Key(),
                 "Import terminology"),
@@ -223,7 +236,7 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
                     "Week 12 visit",
                     "ep.treatment",
                     [Cadence.Kernel.Protocol.Design.ActivityLocation.Site],
-                    [SpecId, "cs.ae"],
+                    [SpecId, "cs.ae", ObsSpecId],
                     new Cadence.Kernel.Protocol.Design.ActivityTiming(84, 3, 3)),
             ],
             CollectionSpecs =
@@ -246,6 +259,19 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
                     "Adverse Events",
                     [
                         new Cadence.Kernel.Protocol.Design.CollectionItem("item.ae_term", aeTerm, ValueKind: ObservationValueKind.Text),
+                    ]),
+                // The ARC-01 observation form, with the item ids its compiled design uses.
+                new Cadence.Kernel.Protocol.Design.CollectionSpec(
+                    ObsSpecId,
+                    "Device observation",
+                    [
+                        new Cadence.Kernel.Protocol.Design.CollectionItem(ObsSignal, systolic, "1"),
+                        new Cadence.Kernel.Protocol.Design.CollectionItem(
+                            ObsMode,
+                            position,
+                            Terminology: new Cadence.Kernel.Protocol.Design.TerminologyBinding(csVersion, ObsModeCodelist),
+                            ValueKind: ObservationValueKind.Coded),
+                        new Cadence.Kernel.Protocol.Design.CollectionItem(ObsReason, aeTerm, ValueKind: ObservationValueKind.Text),
                     ]),
             ],
         };

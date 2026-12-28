@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -52,6 +54,22 @@ public interface IGxPSingleUseTokenStore
     /// <summary>Atomically records the first use of a batch of single-use token IDs; returns false if any token was already consumed.</summary>
     Task<bool> TryRecordFirstUseBatchAsync(
         IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Records the first use of <paramref name="tokenId"/> in the transaction open on <paramref name="context"/>, so the
+    /// use commits or rolls back with that write; returns false on replay. A concurrent use of the same token waits for
+    /// the open transaction to end.
+    /// </summary>
+    /// <remarks>
+    /// After a false result the caller must roll back if it recorded another token in the same write. A process-local
+    /// store can't join a transaction and records the use at once.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="context"/> is relational and has no open transaction.</exception>
+    Task<bool> TryRecordFirstUseInWriteAsync(
+        DbContext context,
+        string tokenId,
+        DateTimeOffset retainUntil,
         CancellationToken cancellationToken = default);
 }
 
@@ -125,6 +143,29 @@ public sealed class SigTokenUseStoreGxPAdapter(ISigTokenUseStore inner) : IGxPSi
         IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
         CancellationToken cancellationToken = default) =>
         _inner.TryRecordFirstUseBatchAsync(uses, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> TryRecordFirstUseInWriteAsync(
+        DbContext context,
+        string tokenId,
+        DateTimeOffset retainUntil,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!context.Database.IsRelational())
+        {
+            return _inner.TryRecordFirstUseAsync(tokenId, retainUntil, cancellationToken);
+        }
+
+        IDbContextTransaction transaction = context.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("Recording a token use with a write requires that write's open transaction.");
+        return _inner.TryRecordFirstUseInTransactionAsync(
+            context.Database.GetDbConnection(),
+            transaction.GetDbTransaction(),
+            tokenId,
+            retainUntil,
+            cancellationToken);
+    }
 }
 
 /// <summary>Adapter delegating <see cref="IGxPBiometricLivenessVerifier"/> to <see cref="BiometricLivenessTokenService"/>.</summary>

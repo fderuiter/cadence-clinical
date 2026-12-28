@@ -31,7 +31,7 @@ Per **K-TRUTH-1** and **K-SCOPE-1**, Cadence Core owns canonical participant ide
 
 1. **Multilingual eConsent & Template Pinning:** Pins consent templates by `(templateId, revision, locale)` so participants always sign the exact localized version presented.
 2. **Comprehension Gate & Recovery:** Enforces minimum comprehension quiz scores prior to signature; failed attempts record audit metadata and allow guided remediation retries without corrupting prior evidence.
-3. **Biometric Liveness Attestation:** Verifies single-use, time-bounded liveness attestations bound to participant scope before accepting consent signatures.
+3. **Biometric Liveness Attestation:** Verifies single-use, time-bounded liveness attestations bound to participant scope before accepting consent signatures. The liveness and comprehension attestations are used up in the same transaction that stores the consent, so a participant can retry a consent that failed to save without repeating either check.
 4. **21 CFR Part 11 E-Signature Binding:** Binds every consent capture to exact revision hash, verified signer, signing intent, and `IGxPClock` UTC timestamp via `IGxPESignatureService` and Merkle-chained `AuditLogEntry` records.
 5. **Amendment Re-Consent Gating:** Tracks protocol amendment re-consent requirements per participant and gates subsequent clinical workflows until required re-consent is executed.
 6. **Consent Withdrawal:** Records immutable withdrawal state that preserves all prior signed consent evidence while immediately blocking future participant writes and replayed offline submissions.

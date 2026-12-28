@@ -239,7 +239,7 @@ export interface paths {
     put?: never;
     /**
      * Drafts a versioned RulePack library item from a JSON pack with required SHA-256 verification (library_item.draft).
-     * @description Validates the JSON rule pack with the rule-pack reader, verifies 'expected_sha256' against the UTF-8 content bytes before writing anything, records the SHA-256 digest, actor, and reason in the audit trail in one transaction, replays identical content idempotently, and creates a new Draft version when content changes without altering approved versions.
+     * @description Validates the JSON rule pack with the rule-pack reader, verifies 'expected_sha256' against the UTF-8 content bytes before writing anything, records the SHA-256 digest, actor, and reason in the audit trail in one transaction, replays content identical to the newest version idempotently, and otherwise creates a new Draft version, also when the content matches an older version, without altering earlier versions.
      */
     post: operations["KernelDraftRulePack"];
     delete?: never;
@@ -368,7 +368,7 @@ export interface components {
       description: null | string;
       status: string;
       content_hash: string;
-      source_sha256: string;
+      source_sha256: null | string;
       /** Format: int32 */
       rule_count: number | string;
       rules: components["schemas"]["Kernel_KernelRuleSummaryResponse"][];

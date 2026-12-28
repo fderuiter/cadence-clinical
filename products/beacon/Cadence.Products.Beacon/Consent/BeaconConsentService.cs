@@ -242,31 +242,13 @@ public sealed partial class BeaconConsentService(
 
         decimal? recordedLivenessScore = isCoordinatorFallback ? null : livenessData.AntiSpoofScore;
 
-        DateTimeOffset comprehensionRetainUntil = DateTimeOffset.FromUnixTimeSeconds(comprehensionData.ExpiresAtUnix) + ConsentComprehensionTokenService.ClockSkew;
-        string comprehensionUseKey = $"{ConsentComprehensionTokenService.UseStoreKeyPrefix}{comprehensionData.Jti}";
-        if (!await _singleUseTokenStore.TryRecordFirstUseAsync(comprehensionUseKey, comprehensionRetainUntil, cancellationToken).ConfigureAwait(false))
-        {
-            return new ParticipantConsentCaptureOutcome(
-                false, null, "BEACON.COMPREHENSION_REPLAYED",
-                "Comprehension attestation token has already been consumed.", false);
-        }
-
-        DateTimeOffset livenessRetainUntil = DateTimeOffset.FromUnixTimeSeconds(livenessData.ExpiresAtUnix) + GxPAttestationConstants.LivenessClockSkew;
-        string livenessUseKey = $"{GxPAttestationConstants.LivenessUseStoreKeyPrefix}{livenessData.Jti}";
-        if (!await _singleUseTokenStore.TryRecordFirstUseAsync(livenessUseKey, livenessRetainUntil, cancellationToken).ConfigureAwait(false))
-        {
-            return new ParticipantConsentCaptureOutcome(
-                false, null, "BEACON.LIVENESS_REPLAYED",
-                "Biometric liveness attestation token has already been consumed.", false);
-        }
-
         string livenessHash = ComputeSha256Hex(livenessData.Jti.Trim());
         string verifiedSignerDisplayName = !string.IsNullOrWhiteSpace(caller.DisplayName)
             ? caller.DisplayName.Trim()
             : caller.ActorId.Trim();
         Guid recordId = Guid.CreateVersion7();
 
-        ParticipantConsentCaptureOutcome outcome = await _db.ExecuteGxPProductWriteAsync(async ct =>
+        async Task<ParticipantConsentCaptureOutcome> StageConsentAsync(CancellationToken ct)
         {
             ParticipantEligibilityStatus lockedStatus = await _gate
                 .EvaluateEligibilityAsync(request.TenantKey, request.StudyKey, request.ParticipantKey, acquireLock: true, ct)
@@ -284,6 +266,8 @@ public sealed partial class BeaconConsentService(
                     false, null, "BEACON.CONSENT_WITHDRAWN",
                     "Consent has been withdrawn; prior signed evidence is preserved and new writes are blocked.", false);
             }
+
+            await RecordAttestationUsesAsync(comprehensionData, livenessData, ct).ConfigureAwait(false);
 
             int revisionOrdinal = lockedStatus.PriorSignedEvidenceCount + 1;
             GxPSignatureReceipt signatureReceipt = _signatureService.Sign(new GxPSignatureRequest(
@@ -365,9 +349,44 @@ public sealed partial class BeaconConsentService(
                 record.Status);
 
             return new ParticipantConsentCaptureOutcome(true, confirmation, null, null, false);
-        }, cancellationToken).ConfigureAwait(false);
+        }
 
-        return outcome;
+        try
+        {
+            return await _db.ExecuteGxPProductWriteAsync(StageConsentAsync, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AttestationReplayedException replayed)
+        {
+            return new ParticipantConsentCaptureOutcome(false, null, replayed.FailureCode, replayed.Message, false);
+        }
+    }
+
+    /// <summary>
+    /// Records both attestations as used in the open consent write, so a consent that isn't stored uses neither. The
+    /// refusal is thrown because returning it would commit the use of the other attestation.
+    /// </summary>
+    private async Task RecordAttestationUsesAsync(
+        ConsentComprehensionTokenData comprehension,
+        GxPBiometricLivenessClaims liveness,
+        CancellationToken ct)
+    {
+        DateTimeOffset comprehensionRetainUntil = DateTimeOffset.FromUnixTimeSeconds(comprehension.ExpiresAtUnix) + ConsentComprehensionTokenService.ClockSkew;
+        string comprehensionUseKey = $"{ConsentComprehensionTokenService.UseStoreKeyPrefix}{comprehension.Jti}";
+        if (!await _singleUseTokenStore.TryRecordFirstUseInWriteAsync(_db, comprehensionUseKey, comprehensionRetainUntil, ct).ConfigureAwait(false))
+        {
+            throw new AttestationReplayedException(
+                "BEACON.COMPREHENSION_REPLAYED",
+                "Comprehension attestation token has already been consumed.");
+        }
+
+        DateTimeOffset livenessRetainUntil = DateTimeOffset.FromUnixTimeSeconds(liveness.ExpiresAtUnix) + GxPAttestationConstants.LivenessClockSkew;
+        string livenessUseKey = $"{GxPAttestationConstants.LivenessUseStoreKeyPrefix}{liveness.Jti}";
+        if (!await _singleUseTokenStore.TryRecordFirstUseInWriteAsync(_db, livenessUseKey, livenessRetainUntil, ct).ConfigureAwait(false))
+        {
+            throw new AttestationReplayedException(
+                "BEACON.LIVENESS_REPLAYED",
+                "Biometric liveness attestation token has already been consumed.");
+        }
     }
 
     public async Task RequireReconsentAsync(
@@ -512,5 +531,10 @@ public sealed partial class BeaconConsentService(
     {
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
         return Convert.ToHexStringLower(hash);
+    }
+
+    private sealed class AttestationReplayedException(string failureCode, string message) : InvalidOperationException(message)
+    {
+        public string FailureCode { get; } = failureCode;
     }
 }
