@@ -382,7 +382,22 @@ export function closeSignatureModal() {
   void handoffFocus(PORTAL_SIGNATURE_FALLBACK_SELECTORS);
 }
 
+let latestSubmission = 0;
+
 export async function verifyAndSubmitSignature(submittedPayload) {
+  // Before the first await: a form that locks later drops what is typed until then,
+  // and the last attempt's error would still look like the answer to this one.
+  const submission = ++latestSubmission;
+  state.signatureBusy = true;
+  state.modalError = "";
+  try {
+    return await submitSignature(submittedPayload);
+  } finally {
+    if (submission === latestSubmission) state.signatureBusy = false;
+  }
+}
+
+async function submitSignature(submittedPayload) {
   const { executeSignatureSubmission } = await import("./signature-submit.js");
   return executeSignatureSubmission(submittedPayload, {
     checkOnline,

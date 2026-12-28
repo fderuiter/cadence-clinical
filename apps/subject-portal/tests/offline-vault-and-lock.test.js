@@ -17,6 +17,7 @@ import {
   state,
   unmountApp,
 } from "../src/index.js";
+import { verifyAndSubmitSignature } from "../src/features/signature.js";
 import { resetPortalRouterForTests } from "../src/router/index.js";
 import {
   bulkUpdateSubmissionStatuses,
@@ -420,6 +421,47 @@ describe("Offline vault, PIN lockout and idle lock (CAD-3319)", () => {
       });
     });
 
+    it("keeps a PIN that is typed while the last one is still being checked", async () => {
+      await setUpPin();
+      clearInMemoryKey();
+      state.pinUnlock.pin = WRONG_PIN;
+      const checking = handlePINUnlockSubmit();
+      expect(state.pinUnlock.pin).toBe("");
+      state.pinUnlock.pin = PIN;
+      await checking;
+      expect(state.pinUnlock.error).toContain("Incorrect security PIN");
+      expect(state.pinUnlock.pin).toBe(PIN);
+      await handlePINUnlockSubmit();
+      expect(getInMemorySessionKey()).not.toBeNull();
+    });
+
+    it("locks the signature form at once, before anything can be typed into it and lost", async () => {
+      await setUpPin();
+      state.session.isOfflineMode = true;
+      state.pendingSignableAction = "epro";
+      state.activeQuestionnaire = {
+        assignment: { id: "assign_01" },
+        instrument: { id: "inst_daily_diary", items: {} },
+        answers: { vssbp: 121 },
+      };
+      const sign = () =>
+        verifyAndSubmitSignature({
+          username: PARTICIPANT,
+          password: WRONG_PIN,
+          meaningCode: "Initial Questionnaire Completion",
+        });
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const checking = sign();
+        expect(state.signatureBusy).toBe(true);
+        // The last attempt's answer must not look like this one's.
+        expect(state.modalError).toBe("");
+        await checking;
+        expect(state.signatureBusy).toBe(false);
+        expect(state.modalError).toContain("Incorrect Security PIN");
+      }
+    });
+
     it("one participant's lockout does not follow the device to the next participant", async () => {
       await setUpPin(OTHER_PARTICIPANT, PIN);
       reloadPage();
@@ -572,12 +614,6 @@ describe("Offline vault, PIN lockout and idle lock (CAD-3319)", () => {
 
       expect(loginOptions).toHaveLength(1);
       expect(loginOptions[0][0].prompt).toBe("login");
-      console.error(
-        "DBG",
-        loginOptions[0][0],
-        JSON.stringify({ ...sessionStorage }),
-        location.href
-      );
       const comesBackTo = new URL(loginOptions[0][0].redirectUri);
       expect(comesBackTo.pathname).not.toContain("unavailable");
       expect(comesBackTo.search).toBe(search);

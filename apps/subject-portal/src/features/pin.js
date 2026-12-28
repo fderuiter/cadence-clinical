@@ -205,15 +205,17 @@ async function openVaultWithPin(pin, config) {
 }
 
 export async function handlePINUnlockSubmit() {
+  // Taken and cleared before the first await, so that a PIN typed while this one is
+  // being checked is not wiped with it.
+  const pin = state.pinUnlock.pin;
+  state.pinUnlock.pin = "";
   // Another tab, or an offline signature, may have used up attempts since.
   await hydratePersistedLockout();
   if (state.pinUnlock.isLockedOut) {
-    state.pinUnlock.pin = "";
     showPinLockout();
     return;
   }
 
-  const pin = state.pinUnlock.pin;
   if (!pin) {
     state.pinUnlock.error = "Please enter your security PIN.";
     return;
@@ -244,10 +246,6 @@ export async function handlePINUnlockSubmit() {
       state.pinUnlock.error =
         "We could not unlock your saved answers just now. Please try again.";
     }
-  } finally {
-    state.pinUnlock.pin = "";
-    const el = document.getElementById("unlock-pin");
-    if (el) el.value = "";
   }
 }
 
