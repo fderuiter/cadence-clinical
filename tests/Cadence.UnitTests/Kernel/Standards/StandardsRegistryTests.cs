@@ -11,6 +11,7 @@ using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Standards;
 using Cadence.Standards;
 using Cadence.Standards.CdiscLibrary;
+using Cadence.Testing;
 
 using FluentAssertions;
 
@@ -233,6 +234,36 @@ public class StandardsRegistryTests
         profile.ControlledTerminologyRefs.Should().Equal(sdtmct);
         profile.ResolvedTerminology.Should().Equal(new ResolvedCodeSystemVersion(sdtmct, imported[sdtmct]));
         profile.LibraryPins.Should().Equal(pinV1.Id);
+    }
+
+    /// <summary>
+    /// A study may pin library items without declaring a standard, but never drops one it declared, because K-STD-1
+    /// would stop checking against it (CAD-3366).
+    /// </summary>
+    [Fact(DisplayName = "StudyStandardsProfile_Declare_PinsNeedNoStandard_AndADeclaredStandardStays")]
+    [Trait("Category", "Unit")]
+    [KernelRule("K-STD-1")]
+    public void StudyStandardsProfileDeclarePinsNeedNoStandardAndADeclaredStandardStays()
+    {
+        var sdtmig = Summary("SDTMIG", "3.4", GovernanceStatus.Approved);
+        var standards = new[] { sdtmig }.ToDictionary(s => s.Id);
+        var pin = Item("VS units", 1, GovernanceStatus.Approved);
+        var pins = new[] { pin }.ToDictionary(p => p.Id);
+        var none = new Dictionary<CodeSystemVersionRef, CodeSystemVersionId>();
+        var profile = StudyStandardsProfile.Create(StudyStandardsProfileId.New(), Tenant, StudyId.New());
+
+        profile.Declare([], [], [], standards, pins, none)!.Code.Should().Be(StandardsErrors.DeclarationInvalid.Code, "it declares nothing");
+
+        profile.Declare([], [], [pin.Id], standards, pins, none).Should().BeNull();
+        profile.StandardVersionIds.Should().BeEmpty();
+        profile.LibraryPins.Should().Equal(pin.Id);
+        profile.Declare([], [], [], standards, pins, none).Should().BeNull("the last pin can be removed");
+        profile.LibraryPins.Should().BeEmpty();
+        profile.Declare([], [], [], standards, pins, none)!.Code.Should().Be(StandardsErrors.DeclarationInvalid.Code, "there is nothing left to remove");
+
+        profile.Declare([sdtmig.Id], [], [pin.Id], standards, pins, none).Should().BeNull();
+        profile.Declare([], [], [pin.Id], standards, pins, none)!.Code.Should().Be(StandardsErrors.DeclarationInvalid.Code);
+        profile.StandardVersionIds.Should().Equal(sdtmig.Id);
     }
 
     /// <summary>
