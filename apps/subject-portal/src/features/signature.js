@@ -24,10 +24,14 @@ import {
 import { showView } from "./navigation.js";
 import { syncOfflineQueue } from "./sync.js";
 import { checkOnline } from "./sync-status.js";
+import { withSignatureFormLocked } from "./signature-form-lock.js";
 import { renderTasks } from "./tasks.js";
 
 const RECONSENT_EPRO_GATE_MESSAGE =
   "Action required: Please review and sign your updated study consent form before signing or submitting surveys.";
+
+const byId = (id) =>
+  typeof document === "undefined" ? null : document.getElementById(id);
 
 let signatureTrapBound = false;
 let signatureTrapWindowOnly = false;
@@ -96,10 +100,7 @@ export function resolveSignatureFallbackTarget() {
 function handleSignatureModalKeydown(event) {
   if (!state.signatureModalOpen || event.defaultPrevented) return;
   if (state.signatureBusy) return;
-  const modal =
-    typeof document !== "undefined"
-      ? document.getElementById("portal-sign-modal")
-      : null;
+  const modal = byId("portal-sign-modal");
   if (!modal || isManagedByClinicalModal(modal)) return;
   const topModal = getTopActiveModalContainer();
   if (topModal && topModal !== modal) {
@@ -145,10 +146,7 @@ function isManagedByClinicalModal(modal) {
 export function openSignatureModal(actionType = "epro") {
   const normalizedAction = actionType === "consent" ? "consent" : "epro";
   if (normalizedAction === "epro" && state.pendingReconsent) {
-    const formErr =
-      typeof document !== "undefined"
-        ? document.getElementById("questionnaire-form-error")
-        : null;
+    const formErr = byId("questionnaire-form-error");
     if (formErr) {
       formErr.setAttribute("role", "alert");
       formErr.setAttribute("aria-live", "assertive");
@@ -182,33 +180,18 @@ export function openSignatureModal(actionType = "epro") {
   if (typeof document !== "undefined") {
     state.previouslyFocusedElement = document.activeElement;
   }
-  const legacyUsernameEl =
-    typeof document !== "undefined"
-      ? document.getElementById("sign-username")
-      : null;
+  const legacyUsernameEl = byId("sign-username");
   if (legacyUsernameEl) {
     legacyUsernameEl.value = state.session.userId || "";
   }
-  const legacyPasswordEl =
-    typeof document !== "undefined"
-      ? document.getElementById("sign-password")
-      : null;
+  const legacyPasswordEl = byId("sign-password");
   if (legacyPasswordEl) {
     legacyPasswordEl.value = "";
   }
 
-  const reasonSelect =
-    typeof document !== "undefined"
-      ? document.getElementById("sign-reason")
-      : null;
-  const modalHeader =
-    typeof document !== "undefined"
-      ? document.getElementById("portal-modal-title")
-      : null;
-  const errorBanner =
-    typeof document !== "undefined"
-      ? document.getElementById("modal-error-banner")
-      : null;
+  const reasonSelect = byId("sign-reason");
+  const modalHeader = byId("portal-modal-title");
+  const errorBanner = byId("modal-error-banner");
   if (errorBanner) {
     errorBanner.style.display = "none";
     errorBanner.setAttribute("role", "status");
@@ -309,10 +292,7 @@ export function closeSignatureModal() {
         document.getElementById("sig-password")
       : null;
   if (passwordEl) passwordEl.value = "";
-  const modalEl =
-    typeof document !== "undefined"
-      ? document.getElementById("portal-sign-modal")
-      : null;
+  const modalEl = byId("portal-sign-modal");
   const managedByClinicalModal = isManagedByClinicalModal(modalEl);
   const wasOpen =
     Boolean(state.signatureModalOpen) ||
@@ -382,39 +362,27 @@ export function closeSignatureModal() {
   void handoffFocus(PORTAL_SIGNATURE_FALLBACK_SELECTORS);
 }
 
-let latestSubmission = 0;
-
 export async function verifyAndSubmitSignature(submittedPayload) {
-  // Before the first await: a form that locks later drops what is typed until then,
-  // and the last attempt's error would still look like the answer to this one.
-  const submission = ++latestSubmission;
-  state.signatureBusy = true;
-  state.modalError = "";
-  try {
-    return await submitSignature(submittedPayload);
-  } finally {
-    if (submission === latestSubmission) state.signatureBusy = false;
-  }
-}
-
-async function submitSignature(submittedPayload) {
-  const { executeSignatureSubmission } = await import("./signature-submit.js");
-  return executeSignatureSubmission(submittedPayload, {
-    checkOnline,
-    closeSignatureModal,
-    dispatchApi,
-    endpoint: PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,
-    expireConsentLiveness,
-    isAuthenticatedSession,
-    isConsentLivenessExpired,
-    livenessExpiredMessage: LIVENESS_EXPIRED_MESSAGE,
-    loadConsentDetails,
-    logAuditRecord,
-    reconsentEproGateMessage: RECONSENT_EPRO_GATE_MESSAGE,
-    renderCompliance,
-    renderTasks,
-    requestStepUpSignature,
-    showView,
-    syncOfflineQueue,
+  return withSignatureFormLocked(async () => {
+    const { executeSignatureSubmission } =
+      await import("./signature-submit.js");
+    return executeSignatureSubmission(submittedPayload, {
+      checkOnline,
+      closeSignatureModal,
+      dispatchApi,
+      endpoint: PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,
+      expireConsentLiveness,
+      isAuthenticatedSession,
+      isConsentLivenessExpired,
+      livenessExpiredMessage: LIVENESS_EXPIRED_MESSAGE,
+      loadConsentDetails,
+      logAuditRecord,
+      reconsentEproGateMessage: RECONSENT_EPRO_GATE_MESSAGE,
+      renderCompliance,
+      renderTasks,
+      requestStepUpSignature,
+      showView,
+      syncOfflineQueue,
+    });
   });
 }

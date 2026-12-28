@@ -14,6 +14,7 @@ import {
   state,
   unmountApp,
 } from "../src/index.js";
+import { signInForNewTries } from "../src/features/pin.js";
 import { resetPortalRouterForTests } from "../src/router/index.js";
 import {
   clearInMemoryKey,
@@ -23,6 +24,8 @@ import {
   getDraft,
   getInMemorySessionKey,
   getPinLockoutState,
+  getQueuedSubmissions,
+  openDatabase,
   queueSubmission,
   saveDraft,
   setActiveUserId,
@@ -282,6 +285,25 @@ describe("New PIN tries after an online sign-in (CAD-3319, ADR-2360)", () => {
     expectLockedOut();
   });
 
+  it("a device with no recorded sign-in records the first one and gives tries from the next", async () => {
+    await lockOutWithUnsentAnswers();
+    // As left by a build from before sign-ins were recorded.
+    const db = await openDatabase(PARTICIPANT);
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("config", "readwrite");
+      tx.objectStore("config").delete("pin_sign_in");
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+
+    enterPassword();
+    await openPortal();
+    expectLockedOut();
+    enterPassword();
+    await openPortal();
+    expectNewTries();
+  });
+
   it("a sign-in that does not say when the password was entered gives nothing", async () => {
     await lockOutWithUnsentAnswers();
     enterPassword();
@@ -362,8 +384,23 @@ describe("New PIN tries after an online sign-in (CAD-3319, ADR-2360)", () => {
     await signInAgain();
     expectLockedOut();
     // Nothing was erased: that still takes the participant's own reset.
-    const [queued] = await getAllSubmissions();
-    expect(queued).toMatchObject({ status: "QUEUED", locked: true });
+    const [kept] = await getQueuedSubmissions();
+    expect(kept.locked).toBe(true);
+    expect(kept.unrecoverable).toBeFalsy();
+  });
+
+  it("tells the participant when the sign-in they were sent to gave nothing", async () => {
+    await lockOutWithUnsentAnswers();
+    window.keycloakInstance = { login: vi.fn() };
+    await signInForNewTries();
+    expect(window.keycloakInstance.login).toHaveBeenCalledOnce();
+
+    // They came back without entering the password.
+    await openPortal();
+    expectLockedOut();
+    expect(state.pinUnlock.error).toContain("did not give you new tries");
+    await openPortal();
+    expect(state.pinUnlock.error).not.toContain("did not give you new tries");
   });
 
   it("asks the identity provider for the password when the PIN is paused", async () => {
@@ -410,6 +447,7 @@ describe("New PIN tries after an online sign-in (CAD-3319, ADR-2360)", () => {
       window.keycloakInstance = { login: vi.fn() };
 
       setOnline(false);
+      state.session.isOfflineMode = true;
       byId("btn-pin-sign-in-new-tries").click();
       await vi.waitFor(() =>
         expect(byId("pin-unlock-error").textContent).toContain("offline")
@@ -417,6 +455,7 @@ describe("New PIN tries after an online sign-in (CAD-3319, ADR-2360)", () => {
       expect(window.keycloakInstance.login).not.toHaveBeenCalled();
 
       setOnline(true);
+      state.session.isOfflineMode = false;
       byId("btn-pin-sign-in-new-tries").click();
       await vi.waitFor(() =>
         expect(window.keycloakInstance.login).toHaveBeenCalledOnce()

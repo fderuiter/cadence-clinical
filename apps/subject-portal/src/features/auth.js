@@ -51,7 +51,7 @@ import { renderCompliance } from "./compliance.js";
 import { clearHandDrawnViews } from "./hand-drawn-views.js";
 import { renderInbox } from "./inbox.js";
 import { checkPINWrapper, clearPendingResetMasterKey } from "./pin.js";
-import { resetPinUnlockState } from "./pin-vault.js";
+import { NEW_PIN_TRIES_REQUEST_KEY, resetPinUnlockState } from "./pin-vault.js";
 import {
   flushActiveQuestionnaireDraft,
   hasUnsavedQuestionnaireDrafts,
@@ -414,6 +414,33 @@ export async function restoreSession() {
   }
 }
 
+async function createKeycloakClient() {
+  const KeycloakClass =
+    window.Keycloak || (await import("keycloak-js")).default;
+  if (!KeycloakClass) return null;
+  const defaultKeycloakUrl = import.meta.env.PROD
+    ? ""
+    : "http://localhost:8080/";
+  const keycloak = new KeycloakClass({
+    url: import.meta.env.VITE_KEYCLOAK_URL || defaultKeycloakUrl,
+    realm: import.meta.env.VITE_KEYCLOAK_REALM || "cadence",
+    clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "cadence-participant",
+  });
+  window.keycloakInstance = keycloak;
+  portalSessionCoordinator.attachKeycloak(keycloak);
+  return keycloak;
+}
+
+async function applySignInToPinCount(keycloak, userId) {
+  try {
+    const { noteOnlineSignIn } = await import("./pin-new-tries.js");
+    await noteOnlineSignIn(keycloak, userId, getAuthStoragePort().session);
+  } catch (err) {
+    // A paused PIN stays paused.
+    console.warn("Could not apply the sign-in to the PIN count:", err);
+  }
+}
+
 // Signs in through injected storage credentials (non-prod/demo only) or Keycloak (check-sso).
 // Outside explicit demo builds, never silently falls back to demo mode or a synthetic user ID.
 export async function signIn() {
@@ -458,20 +485,8 @@ export async function signIn() {
       return;
     } else {
       try {
-        const KeycloakClass =
-          window.Keycloak || (await import("keycloak-js")).default;
-        if (KeycloakClass) {
-          const defaultKeycloakUrl = import.meta.env.PROD
-            ? ""
-            : "http://localhost:8080/";
-          const keycloak = new KeycloakClass({
-            url: import.meta.env.VITE_KEYCLOAK_URL || defaultKeycloakUrl,
-            realm: import.meta.env.VITE_KEYCLOAK_REALM || "cadence",
-            clientId:
-              import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "cadence-participant",
-          });
-          window.keycloakInstance = keycloak;
-          portalSessionCoordinator.attachKeycloak(keycloak);
+        const keycloak = await createKeycloakClient();
+        if (keycloak) {
           keycloak.onAuthLogout = () => {
             if (!portalSessionCoordinator.isSessionExpired()) {
               expirePortalSession();
@@ -508,6 +523,7 @@ export async function signIn() {
             );
             portalSessionCoordinator.markAuthenticated(keycloak.token);
             transitionParticipantScope(authenticatedUserId);
+            await applySignInToPinCount(keycloak, authenticatedUserId);
 
             if (authenticatedUserId) {
               try {
@@ -621,20 +637,8 @@ export async function login(options = {}) {
       let keycloak =
         typeof window !== "undefined" ? window.keycloakInstance : null;
       if (!keycloak && typeof window !== "undefined") {
-        const KeycloakClass =
-          window.Keycloak || (await import("keycloak-js")).default;
-        if (KeycloakClass) {
-          const defaultKeycloakUrl = import.meta.env.PROD
-            ? ""
-            : "http://localhost:8080/";
-          keycloak = new KeycloakClass({
-            url: import.meta.env.VITE_KEYCLOAK_URL || defaultKeycloakUrl,
-            realm: import.meta.env.VITE_KEYCLOAK_REALM || "cadence",
-            clientId:
-              import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "cadence-participant",
-          });
-          window.keycloakInstance = keycloak;
-          portalSessionCoordinator.attachKeycloak(keycloak);
+        keycloak = await createKeycloakClient();
+        if (keycloak) {
           await keycloak.init({ pkceMethod: "S256" });
         }
       } else if (
@@ -654,6 +658,7 @@ export async function login(options = {}) {
           redirectUri,
           // Ask for the password again instead of reusing the remembered session.
           ...(state.idleLock.isOpen ||
+          state.pinUnlock.isLockedOut ||
           isIdleLockHeld(getAuthStoragePort().local)
             ? { prompt: "login" }
             : {}),
@@ -717,6 +722,7 @@ function clearPortalStorageOnLogout() {
       localStorage.removeItem(k);
     }
     sessionStorage.removeItem("oidc_pending_pin_reset");
+    sessionStorage.removeItem(NEW_PIN_TRIES_REQUEST_KEY);
     clearMockStorageAuthKeys(getAuthStoragePort());
   } catch (err) {
     console.warn("Failed to clear session storage keys on logout:", err);

@@ -1,4 +1,5 @@
 // Lazy-loaded 21 CFR Part 11 signature submission orchestrator for ePRO and eConsent.
+// verifyAndSubmitSignature keeps the form locked for as long as this runs.
 import { state } from "../stores/state.js";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { showToast } from "../widgets/toast.js";
@@ -40,22 +41,16 @@ async function handleConsentSignatureSubmission(ctx) {
   }
   const meta = resolveConsentMeta();
   if (deps.isAuthenticatedSession()) {
-    state.signatureBusy = true;
-    let result;
-    try {
-      const { submitOnlineConsentSignature } =
-        await import("./consent-online-signing.js");
-      result = await submitOnlineConsentSignature({
-        cleanUsername,
-        cleanPassword,
-        finalReason,
-        ...meta,
-        onSuccessClose: deps.closeSignatureModal,
-        deps,
-      });
-    } finally {
-      state.signatureBusy = false;
-    }
+    const { submitOnlineConsentSignature } =
+      await import("./consent-online-signing.js");
+    const result = await submitOnlineConsentSignature({
+      cleanUsername,
+      cleanPassword,
+      finalReason,
+      ...meta,
+      onSuccessClose: deps.closeSignatureModal,
+      deps,
+    });
     if (result && !result.ok) {
       displayModalOrToastError(errorBanner, result.message);
       if (result.focusPassword) focusPasswordInput(passwordInput);
@@ -93,19 +88,13 @@ function closeForMissingSurvey(deps) {
 async function queueSignedDiary(ctx, submission) {
   const { queueOfflineEproSubmission } =
     await import("./epro-offline-queue.js");
-  state.signatureBusy = true;
-  let result;
-  try {
-    result = await queueOfflineEproSubmission({
-      ...submission,
-      cleanUsername: ctx.cleanUsername,
-      finalReason: ctx.finalReason,
-      onQueued: ctx.deps.closeSignatureModal,
-      deps: ctx.deps,
-    });
-  } finally {
-    state.signatureBusy = false;
-  }
+  const result = await queueOfflineEproSubmission({
+    ...submission,
+    cleanUsername: ctx.cleanUsername,
+    finalReason: ctx.finalReason,
+    onQueued: ctx.deps.closeSignatureModal,
+    deps: ctx.deps,
+  });
   if (!result.ok) {
     displayModalOrToastError(ctx.errorBanner, result.message);
     focusPasswordInput(ctx.passwordInput);
@@ -127,7 +116,6 @@ async function handleOnlineEproSubmission(ctx) {
     return;
   }
   const rawAnswers = JSON.parse(JSON.stringify(active.answers));
-  state.signatureBusy = true;
   let directOutcome;
   let onlineEpro;
   let directError = null;
@@ -143,8 +131,6 @@ async function handleOnlineEproSubmission(ctx) {
     });
   } catch (err) {
     directError = err;
-  } finally {
-    state.signatureBusy = false;
   }
   if (directError) {
     displayModalOrToastError(
@@ -197,13 +183,7 @@ async function handleEproSignatureSubmission(ctx) {
   }
   const { verifyOfflinePinCredential } =
     await import("./epro-offline-queue.js");
-  state.signatureBusy = true;
-  let pinResult;
-  try {
-    pinResult = await verifyOfflinePinCredential({ cleanPassword });
-  } finally {
-    state.signatureBusy = false;
-  }
+  const pinResult = await verifyOfflinePinCredential({ cleanPassword });
   if (!pinResult.ok) {
     displayModalOrToastError(errorBanner, pinResult.message);
     focusPasswordInput(passwordInput);
@@ -220,7 +200,6 @@ async function handleEproSignatureSubmission(ctx) {
 
 export async function executeSignatureSubmission(submittedPayload, deps) {
   const inputs = readSignatureInputs(submittedPayload);
-  state.modalError = "";
   if (inputs.errorBanner) {
     inputs.errorBanner.style.display = "none";
     inputs.errorBanner.setAttribute("role", "status");

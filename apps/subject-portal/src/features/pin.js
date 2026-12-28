@@ -28,6 +28,7 @@ import {
   hydrateEncryptedOfflineVault,
   hydratePersistedLockout,
   markPendingOidcReset,
+  NEW_PIN_TRIES_REQUEST_KEY,
   PIN_LOCKOUT_MESSAGE,
   recordFailedPinAttempt,
   resetPinUnlockState,
@@ -71,6 +72,43 @@ export function hasVerifiedParticipantIdentity() {
   });
 }
 
+/** Whether a paused PIN can still get new tries from an online sign-in. */
+export function canSignInForNewTries() {
+  return (
+    state.pinUnlock.isLockedOut &&
+    !state.pinUnlock.newTriesSpent &&
+    !isDemoModeActive()
+  );
+}
+
+function focusPinUnlockEntry() {
+  nextTick(() => {
+    const targetId = !state.pinUnlock.isLockedOut
+      ? "unlock-pin"
+      : canSignInForNewTries()
+        ? "btn-pin-sign-in-new-tries"
+        : "btn-pin-unlock-reset";
+    document.getElementById(targetId)?.focus();
+  });
+}
+
+/** Sends the participant to sign in with their password for a new set of tries. */
+export async function signInForNewTries() {
+  if (!checkOnline()) {
+    state.pinUnlock.error =
+      "You are offline. Connect to the internet, then sign in to get new tries.";
+    return;
+  }
+  state.pinUnlock.error = "";
+  markPendingOidcReset(
+    NEW_PIN_TRIES_REQUEST_KEY,
+    tabStorage(),
+    state.session.userId
+  );
+  await login();
+  state.pinUnlock.error = state.authError;
+}
+
 export async function checkPINWrapper() {
   const isVaultOpen = Boolean(getInMemorySessionKey());
   if (
@@ -95,13 +133,7 @@ export async function checkPINWrapper() {
     state.pinSetup.isOpen = false;
     state.pinUnlock.confirmingReset = false;
     state.pinUnlock.isOpen = true;
-    nextTick(() => {
-      const targetId = state.pinUnlock.isLockedOut
-        ? "btn-pin-unlock-reset"
-        : "unlock-pin";
-      const el = document.getElementById(targetId);
-      if (el) el.focus();
-    });
+    focusPinUnlockEntry();
   } else if (
     isAuthenticatedSession() ||
     (!isDemoModeActive() && Boolean(state.session.userId))
@@ -176,10 +208,7 @@ export async function handlePINSetupSubmit() {
 function showPinLockout() {
   state.pinUnlock.isLockedOut = true;
   state.pinUnlock.error = PIN_LOCKOUT_MESSAGE;
-  nextTick(() => {
-    const resetBtn = document.getElementById("btn-pin-unlock-reset");
-    if (resetBtn) resetBtn.focus();
-  });
+  focusPinUnlockEntry();
 }
 
 async function openVaultWithPin(pin, config) {
@@ -216,6 +245,7 @@ export async function handlePINUnlockSubmit() {
     return;
   }
 
+  state.pinUnlock.gotNewTries = false;
   if (!pin) {
     state.pinUnlock.error = "Please enter your security PIN.";
     return;
@@ -268,13 +298,7 @@ export function cancelPINReset() {
   consumePendingReset();
   state.pinUnlock.confirmingReset = false;
   state.pinUnlock.error = "";
-  nextTick(() => {
-    const targetId = state.pinUnlock.isLockedOut
-      ? "btn-pin-unlock-reset"
-      : "unlock-pin";
-    const el = document.getElementById(targetId);
-    if (el) el.focus();
-  });
+  focusPinUnlockEntry();
 }
 
 export async function reauthenticateForPINReset() {

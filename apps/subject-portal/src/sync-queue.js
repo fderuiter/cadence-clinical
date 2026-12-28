@@ -1,17 +1,20 @@
 import { deriveSessionKey, encryptAESGCM, decryptAESGCM } from "ui/signing";
 import { validateEproPayload } from "usdm-schemas/epro";
 import {
-  deletePinLockoutState,
   destroyParticipantDatabaseImpl,
   getEncryptedVaultCollection,
   getEncryptedVaultRecord,
   openSubmissionField,
-  readPinLockoutState,
   saveEncryptedVaultCollection,
   scrubPlaintextResolvedAnswers,
   sealSubmissionField,
-  writePinLockoutState,
 } from "./infrastructure/offline-vault.js";
+import {
+  deletePinLockoutState,
+  PIN_SIGN_IN_KEY,
+  readPinLockoutState,
+  writePinLockoutState,
+} from "./infrastructure/pin-count-store.js";
 import {
   createDemoPrng,
   demoNowMs,
@@ -1041,6 +1044,7 @@ export async function clearLockedOfflineData(userId) {
     configStore.delete("pbkdf2_salt");
     configStore.delete("session_key");
     configStore.delete("pin_lockout_state");
+    configStore.delete(PIN_SIGN_IN_KEY);
     tx.oncomplete = () => {
       hasPotentialUnsyncedLocalRecords = false;
       clearDecryptedSubmissionCache(db.name);

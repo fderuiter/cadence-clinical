@@ -2,6 +2,7 @@
 // marker (BEAC-NFR-701, BEAC-NFR-702).
 import { decryptAESGCM, deriveKeyFromPIN } from "ui/signing";
 
+import { MAX_NEW_PIN_TRY_SETS } from "../infrastructure/pin-count-store.js";
 import { runVaultUnlockHooks } from "../infrastructure/session-security.js";
 import { state } from "../stores/state.js";
 import {
@@ -18,8 +19,11 @@ import {
 
 export const MAX_PIN_UNLOCK_ATTEMPTS = 5;
 
+/** Set in this tab while the participant is away signing in for new tries. */
+export const NEW_PIN_TRIES_REQUEST_KEY = "pin_new_tries_requested";
+
 export const PIN_LOCKOUT_MESSAGE =
-  "Too many failed PIN attempts (5 of 5). PIN unlock is paused — please sign in to reset your PIN, sign out, or contact your study site.";
+  "Too many failed PIN attempts (5 of 5). PIN unlock is paused. Sign in again when you are online, or contact your study site.";
 
 async function syncAssignmentsVault() {
   if (Array.isArray(state.assignments) && state.assignments.length > 0) {
@@ -59,15 +63,17 @@ export async function hydrateEncryptedOfflineVault() {
 
 export async function hydratePersistedLockout() {
   const lockout = await getPinLockoutState();
-  state.pinUnlock.failedAttempts = Math.max(
-    state.pinUnlock.failedAttempts || 0,
+  const { pinUnlock } = state;
+  pinUnlock.newTriesSpent = lockout.newTrySets >= MAX_NEW_PIN_TRY_SETS;
+  pinUnlock.failedAttempts = Math.max(
+    pinUnlock.failedAttempts || 0,
     lockout.failedAttempts || 0
   );
-  state.pinUnlock.isLockedOut =
+  pinUnlock.isLockedOut =
     Boolean(lockout.isLockedOut) ||
-    state.pinUnlock.failedAttempts >= MAX_PIN_UNLOCK_ATTEMPTS;
-  if (state.pinUnlock.isLockedOut && !state.pinUnlock.error) {
-    state.pinUnlock.error = PIN_LOCKOUT_MESSAGE;
+    pinUnlock.failedAttempts >= MAX_PIN_UNLOCK_ATTEMPTS;
+  if (pinUnlock.isLockedOut && !pinUnlock.error) {
+    pinUnlock.error = PIN_LOCKOUT_MESSAGE;
   }
 }
 
@@ -94,11 +100,17 @@ export async function recordFailedPinAttempt() {
   return lockedOut;
 }
 
+const NO_FAILED_ATTEMPTS = {
+  failedAttempts: 0,
+  isLockedOut: false,
+  newTriesSpent: false,
+  gotNewTries: false,
+  requiresReauth: false,
+};
+
 export async function clearFailedPinAttempts() {
   await clearPinLockoutState();
-  state.pinUnlock.failedAttempts = 0;
-  state.pinUnlock.isLockedOut = false;
-  state.pinUnlock.requiresReauth = false;
+  Object.assign(state.pinUnlock, NO_FAILED_ATTEMPTS);
 }
 
 /**
@@ -112,9 +124,7 @@ export function resetPinUnlockState() {
     pin: "",
     error: "",
     confirmingReset: false,
-    failedAttempts: 0,
-    isLockedOut: false,
-    requiresReauth: false,
+    ...NO_FAILED_ATTEMPTS,
   });
 }
 
