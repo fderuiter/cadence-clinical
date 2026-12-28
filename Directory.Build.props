@@ -17,7 +17,7 @@
     <DotNetServicingVersion>11.0.1</DotNetServicingVersion>
     <AspireHostingVersion>17.0.2</AspireHostingVersion>
     <IdentityModelVersion>8.25.0</IdentityModelVersion>
-    <DotNetAiVersion>10.11.1</DotNetAiVersion>
+    <DotNetAiVersion>11.1.0</DotNetAiVersion>
     <OpenTelemetryVersion>1.22.0</OpenTelemetryVersion>
     <OpenTelemetryInstrumentationVersion>1.22.0</OpenTelemetryInstrumentationVersion>
     <MassTransitVersion>8.5.13</MassTransitVersion>
