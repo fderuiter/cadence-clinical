@@ -2,7 +2,7 @@
 
 - **ID:** ADR-2360
 - **Date:** 2026-08-11
-- **Last-Revised:** 2026-12-27
+- **Last-Revised:** 2026-12-28
 - **Status:** Amended
 - **Category:** legacy
 - **Scope:** Folio
@@ -14,7 +14,7 @@
 - **Enforced-By:** Scheduled: Phase 5
 
 > [!NOTE]
-> **Amended (2026-12-01, 2026-12-27).** The dated amendments of [2026-12-01](#amendment-2026-12-01) and [2026-12-27](#amendment-2026-12-27) define how to apply this decision.
+> **Amended (2026-12-01, 2026-12-27, 2026-12-28).** The dated amendments of [2026-12-01](#amendment-2026-12-01), [2026-12-27](#amendment-2026-12-27) and [2026-12-28](#amendment-2026-12-28) define how to apply this decision. The last is proposed with the change that adds it, and merging that change accepts it.
 
 - **Authors:** @jules
 - **Deciders:** @jules, @fderuiter
@@ -90,3 +90,18 @@ These rules apply to the participant portal's offline store (BEAC-NFR-702, BEAC-
 - Unlocking and offline signing share one count of wrong PINs, stored in the participant's own database. The fifth wrong PIN pauses both.
 - A pending PIN reset names the participant who asked for it. Any other marker is discarded and erases nothing.
 - When a session with no PIN goes idle, the portal empties its stores and shows a lock that only a fresh sign-in opens, including after a reload. The encrypted database stays on the device.
+
+## Amendment (2026-12-28)
+
+Proposed by the change that adds it. @fderuiter accepts it by merging that change.
+
+Until now, five wrong PINs left only a PIN reset, which erases the answers a participant has not sent. This amendment adds a way back that keeps them.
+
+- After five wrong PINs, a fresh online sign-in by the same participant, still assigned to the study recorded at their last sign-in before the pause, gives five new tries.
+- The sign-in never opens the vault. The key is still wrapped by the PIN alone, and the encryption is unchanged.
+- Fresh means that the password was entered for this sign-in. The portal asks the identity provider for it (`prompt=login`) and then checks the ID token: `auth_time` must be later than the last one this device recorded for the participant, and at most two minutes before the token was issued. Both times are the identity provider's, so changing the device's clock has no effect. A session that was already open keeps its old `auth_time` and gives nothing.
+- The record of the last sign-in is kept in the participant's own database, beside the count. One transaction spends the sign-in and clears the count, so each sign-in gives new tries once.
+- A participant can get three sets of new tries in a row, which allows 20 wrong PINs in all. The right PIN starts that count again. After the third set only a PIN reset is left, with its warning. A limit is needed because someone who knows the account password could otherwise keep guessing the PIN and read answers that were never sent.
+- Offline, the pause holds as before. A token without `auth_time` gives nothing. Keycloak puts the claim in the ID token through its default `basic` client scope, so a realm must keep that scope on the participant client.
+
+These checks run on the device. They stop someone who uses the portal, not someone who copies its database and guesses the PIN elsewhere. That limit is unchanged.

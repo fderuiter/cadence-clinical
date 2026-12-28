@@ -46,6 +46,8 @@ export const useSessionStore = defineStore("session", {
         failedAttempts: 0,
         maxAttempts: 5,
         isLockedOut: false,
+        newTriesSpent: false,
+        gotNewTries: false,
         requiresReauth: false,
       },
       idleLock: {

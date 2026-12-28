@@ -734,8 +734,9 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
     expect(telLink).not.toBeNull();
     expect(mailLink).not.toBeNull();
 
-    // Shift+Tab from first enabled element (#btn-pin-unlock-reset) wraps directly to mailto link (1 interaction!)
-    resetBtn.focus();
+    // Shift+Tab from first enabled element (#btn-pin-sign-in-new-tries) wraps directly to mailto link (1 interaction!)
+    const newTriesBtn = document.getElementById("btn-pin-sign-in-new-tries");
+    newTriesBtn.focus();
     const shiftTabEvt = new KeyboardEvent("keydown", {
       key: "Tab",
       shiftKey: true,
@@ -745,7 +746,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
     modal.dispatchEvent(shiftTabEvt);
     expect(document.activeElement).toBe(mailLink);
 
-    // Tab from last element (mailto link) wraps directly back to #btn-pin-unlock-reset
+    // Tab from last element (mailto link) wraps directly back to #btn-pin-sign-in-new-tries
     const forwardTabEvt = new KeyboardEvent("keydown", {
       key: "Tab",
       shiftKey: false,
@@ -753,7 +754,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
       cancelable: true,
     });
     modal.dispatchEvent(forwardTabEvt);
-    expect(document.activeElement).toBe(resetBtn);
+    expect(document.activeElement).toBe(newTriesBtn);
 
     // Request PIN reset while unauthenticated -> requires OIDC identity verification
     requestPINReset();

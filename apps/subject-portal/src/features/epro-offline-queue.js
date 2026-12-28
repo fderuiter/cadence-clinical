@@ -15,14 +15,14 @@ import {
   activateMasterKeyInMemory,
   clearFailedPinAttempts,
   hydratePersistedLockout,
-  PIN_LOCKOUT_MESSAGE,
+  pinLockoutMessage,
   recordFailedPinAttempt,
   unwrapMasterKeyWithPin,
 } from "./pin-vault.js";
 
-const PIN_PAUSED_RESULT = Object.freeze({
+const pinPausedResult = () => ({
   ok: false,
-  message: `Signature Verification Rejected: ${PIN_LOCKOUT_MESSAGE}`,
+  message: `Signature Verification Rejected: ${pinLockoutMessage()}`,
 });
 
 export async function verifyOfflinePinCredential({ cleanPassword }) {
@@ -38,7 +38,7 @@ export async function verifyOfflinePinCredential({ cleanPassword }) {
   }
   await hydratePersistedLockout();
   if (state.pinUnlock.isLockedOut) {
-    return PIN_PAUSED_RESULT;
+    return pinPausedResult();
   }
   if (!/^\d+$/.test(cleanPassword)) {
     return {
@@ -52,7 +52,7 @@ export async function verifyOfflinePinCredential({ cleanPassword }) {
     masterKey = await unwrapMasterKeyWithPin(cleanPassword, wrappedConfig);
   } catch {
     if (await recordFailedPinAttempt()) {
-      return PIN_PAUSED_RESULT;
+      return pinPausedResult();
     }
     return {
       ok: false,
