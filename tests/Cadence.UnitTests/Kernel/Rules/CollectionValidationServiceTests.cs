@@ -619,6 +619,135 @@ public sealed class CollectionValidationServiceTests
         return allocated;
     }
 
+    [Theory(DisplayName = "CollectionValidationService_NamesTheDeclaredItem_InPreviewsAndRecordedFindings")]
+    [Trait("Category", "Unit")]
+    [KernelRule("K-FIND-1")]
+    [InlineData("obs.reason", "reason")]
+    [InlineData("reason", "reason")]
+    [InlineData(null, "mode")]
+    [InlineData("screening.consent", "mode")]
+    [InlineData("obs.not_on_the_form", "mode")]
+    public async Task CollectionValidationServiceNamesTheDeclaredItemInPreviewsAndRecordedFindings(string? declared, string expected)
+    {
+        var form = ManualForm(EnrollmentId.New(), BaseTime);
+        var sender = new CapturingCommandSender();
+        var (service, packId) = ManualReasonService(declared, [form], new StubValidationFindings(), sender);
+        var ct = TestContext.Current.CancellationToken;
+
+        var preview = await service.PreviewFormAsync(
+            Tenant, form, new Dictionary<string, ObservationValue?>(StringComparer.Ordinal), AsOf, ct);
+        var packPreview = await service.PreviewRulePackAsync(Tenant, Study, packId, AsOf, ct);
+        await service.ValidateStudyCollectionsAsync(Tenant, Study, AsOf, BaseTime.AddHours(1), "idem-declared", "Declared item check", cancellationToken: ct);
+
+        preview.Should().ContainSingle().Which.ItemId.Should().Be(expected);
+        packPreview.Violations.Should().ContainSingle().Which.ItemId.Should().Be(expected);
+        sender.LastRun!.Detections.Should().ContainSingle().Which.Target.Variable.Should().Be(expected);
+    }
+
+    [Theory(DisplayName = "CollectionValidationService_KeepsTheItemOfAnUnresolvedFinding_UntilItResolves")]
+    [Trait("Category", "Unit")]
+    [KernelRule("K-FIND-1")]
+    [InlineData(FindingStatus.Open, "mode")]
+    [InlineData(FindingStatus.Investigating, "mode")]
+    [InlineData(FindingStatus.Accepted, "mode")]
+    [InlineData(FindingStatus.Explained, "mode")]
+    [InlineData(FindingStatus.Resolved, "reason")]
+    public async Task CollectionValidationServiceKeepsTheItemOfAnUnresolvedFindingUntilItResolves(FindingStatus status, string expected)
+    {
+        var form = ManualForm(EnrollmentId.New(), BaseTime);
+
+        // The finding on this form is past the first page of the study's findings.
+        var findings = Enumerable.Range(0, FindingQuery.MaxTake)
+            .Select(_ => ManualFinding(CollectionInstanceId.New(), FindingStatus.Open))
+            .Append(ManualFinding(form.CollectionInstanceId, status))
+            .ToList();
+        var sender = new CapturingCommandSender();
+        var (service, _) = ManualReasonService("obs.reason", [form], new StubValidationFindings(findings), sender);
+
+        await service.ValidateStudyCollectionsAsync(
+            Tenant, Study, AsOf, BaseTime.AddHours(1), "idem-unresolved", "Unresolved item check", cancellationToken: TestContext.Current.CancellationToken);
+
+        sender.LastRun!.Detections.Should().ContainSingle().Which.Target.Variable.Should().Be(expected);
+    }
+
+    [Fact(DisplayName = "CollectionValidationService_BlindedPreviewMasksARuleThatDeclaresABlindedItem")]
+    [Trait("Category", "Unit")]
+    public async Task CollectionValidationServiceBlindedPreviewMasksARuleThatDeclaresABlindedItem()
+    {
+        var form = Form(
+            EnrollmentId.New(),
+            ParticipantId.New(),
+            "obs",
+            BaseTime,
+            ("mode", new TextValue("MANUAL")),
+            ("reason", null),
+            ("treatment_assignment", new TextValue("ACTIVE_DRUG")));
+        var (service, packId) = ManualReasonService("obs.treatment_assignment", [form], new StubValidationFindings(), new CapturingCommandSender());
+        var ct = TestContext.Current.CancellationToken;
+        var noDraft = new Dictionary<string, ObservationValue?>(StringComparer.Ordinal);
+
+        (await service.PreviewFormAsync(Tenant, form, noDraft, AsOf, unblinded: false, ct)).Should().BeEmpty();
+        (await service.PreviewRulePackAsync(
+            Tenant, Study, packId, AsOf, Actor.Person("blinded.cra@cadence.test"), unblindedEnrollments: new HashSet<EnrollmentId>(), ct))
+            .Violations.Should().BeEmpty();
+        (await service.PreviewFormAsync(Tenant, form, noDraft, AsOf, unblinded: true, ct))
+            .Should().ContainSingle().Which.ItemId.Should().Be("treatment_assignment");
+    }
+
+    private const string ManualPackKey = "sponsor.manual";
+    private const string ManualRuleId = "MANUAL-REASON";
+
+    private static CollectionInstanceRecord ManualForm(EnrollmentId enrollment, DateTimeOffset openedAt) =>
+        Form(enrollment, ParticipantId.New(), "obs", openedAt, ("signal", new QuantityValue(50m, "1")), ("mode", new TextValue("MANUAL")), ("reason", null));
+
+    /// <summary>A service over a rule shaped like ARC-01 EC02: it reads the mode first and is about the reason.</summary>
+    private static (CollectionValidationService Service, LibraryItemId PackId) ManualReasonService(
+        string? declared, IReadOnlyList<CollectionInstanceRecord> forms, IValidationFindings findings, IKernelCommandSender sender)
+    {
+        var pack = new RulePack(
+            RuleAuthority.Sponsor,
+            "Manual reason pack",
+            [
+                MakeRule(
+                    ManualRuleId,
+                    "obs",
+                    And(Eq(Var("obs.mode"), Txt("MANUAL")), new FunctionExpression(RuleFunction.IsEmpty, [Var("obs.reason")])),
+                    declared),
+            ]);
+        var packId = LibraryItemId.New();
+        var registry = new StubStandardsRegistry(Study, packId, ManualPackKey, pack);
+        var service = new CollectionValidationService(
+            new RulePackLoader(registry), registry, new DotNetRuleEvaluator(), new StubCollectionRecords(forms), findings, sender);
+        return (service, packId);
+    }
+
+    private static ValidationFindingView ManualFinding(CollectionInstanceId form, FindingStatus status)
+    {
+        var target = new FindingTarget(FindingTargetKind.DatasetRecord, "obs", form.Value.ToString("D"), "mode");
+        return new ValidationFindingView(
+            ValidationFindingId.For(Tenant, new FindingIdentity(Study, ValidationStage.Collection, ManualPackKey, ManualRuleId, target)),
+            Study,
+            ValidationStage.Collection,
+            ManualPackKey,
+            LibraryItemId.New(),
+            ManualRuleId,
+            RuleVersion: 1,
+            ValidationSeverity.Warning,
+            target,
+            "Manual without a reason.",
+            Expected: null,
+            Observed: [],
+            Standard: null,
+            StandardVersion: null,
+            Agency: null,
+            status,
+            FirstDetectedRun: ValidationRunId.New(BaseTime),
+            LastDetectedRun: ValidationRunId.New(BaseTime),
+            ResolvedBy: null,
+            Classification: null,
+            Decision: null);
+    }
+
     private static CollectionInstanceRecord Form(
         EnrollmentId enrollment,
         ParticipantId participant,
@@ -667,13 +796,13 @@ public sealed class CollectionValidationServiceTests
             ContentHash: null);
     }
 
-    private static Rule MakeRule(string id, string dataset, RuleExpression condition) =>
+    private static Rule MakeRule(string id, string dataset, RuleExpression condition, string? variable = null) =>
         new(
             id,
             Version: 1,
             RuleAuthority.Sponsor,
             new SourceCitation("Sponsor Edit Check Specification", "§1", null),
-            new RuleApplicability(ValidationStage.Collection, null, null, null, dataset),
+            new RuleApplicability(ValidationStage.Collection, null, null, null, dataset, variable),
             ValidationSeverity.Warning,
             condition,
             $"Rule {id} triggered.",
@@ -814,7 +943,7 @@ public sealed class CollectionValidationServiceTests
         }
     }
 
-    private sealed class StubValidationFindings : IValidationFindings
+    private sealed class StubValidationFindings(params IReadOnlyList<ValidationFindingView> views) : IValidationFindings
     {
         public int ListCalls { get; private set; }
 
@@ -824,7 +953,7 @@ public sealed class CollectionValidationServiceTests
         public Task<FindingPage> ListAsync(TenantId tenant, FindingQuery query, CancellationToken cancellationToken)
         {
             ListCalls++;
-            return Task.FromResult(new FindingPage([], 0));
+            return Task.FromResult(new FindingPage([.. views.Skip(query.Skip).Take(query.Take)], views.Count));
         }
 
         public Task<ValidationRunSummary?> FindRunAsync(TenantId tenant, ValidationRunId run, CancellationToken cancellationToken) =>
