@@ -35,28 +35,28 @@ public static partial class DoctorProvisioningService
     {
         [(ProvisioningPlatform.Linux, Architecture.X64)] = (
             "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8", // pragma: allowlist secret
-            "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507", // pragma: allowlist secret
-            "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"), // pragma: allowlist secret
+            "f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3", // pragma: allowlist secret
+            "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"), // pragma: allowlist secret
         [(ProvisioningPlatform.Linux, Architecture.Arm64)] = (
             "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6", // pragma: allowlist secret
-            "f6198ef8090f404dbb771abfee086eb8c48ac177f30da7fd3510aca35b344b5d", // pragma: allowlist secret
-            "12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588"), // pragma: allowlist secret
+            "10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf", // pragma: allowlist secret
+            "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491"), // pragma: allowlist secret
         [(ProvisioningPlatform.MacOS, Architecture.X64)] = (
             "5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644", // pragma: allowlist secret
-            "ffe9bb18b23d5ed1eae50237aecdbb523d016e96da0bd4e7aa432040acfc3fde", // pragma: allowlist secret
-            "3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6"), // pragma: allowlist secret
+            "e72f0589bdc81a19cc83e4f5ca2f8c74be812fc6c158aacc04a3b56cfe944dc4", // pragma: allowlist secret
+            "31b90f7479ff233e612e5a30b8120bd16194bc7453e9dfdbec40328ad791850a"), // pragma: allowlist secret
         [(ProvisioningPlatform.MacOS, Architecture.Arm64)] = (
             "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f", // pragma: allowlist secret
-            "5c09f3213f8e40406abe048233d985eebef336d4a6a20021be47fadb6cf480a2", // pragma: allowlist secret
-            "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79"), // pragma: allowlist secret
+            "bb33421eb8104943f62039656aeb8396a2fbc129a3f83f658217c54ca10c04f2", // pragma: allowlist secret
+            "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a"), // pragma: allowlist secret
         [(ProvisioningPlatform.Windows, Architecture.X64)] = (
             "6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9", // pragma: allowlist secret
-            "01d927294962b5387f9ead4f18679158452be4f17c765ad0bdffe5264b9c7b0a", // pragma: allowlist secret
-            "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e"), // pragma: allowlist secret
+            "c091485e4f0aff4756fb55162f47de3188e052f80dcc2faf01b456ab3bd0795a", // pragma: allowlist secret
+            "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507"), // pragma: allowlist secret
         [(ProvisioningPlatform.Windows, Architecture.Arm64)] = (
             "cadcf7ea4efe3a68728893813643cebe1185e5b1d4be5b96245f65c9a4d5ea41", // pragma: allowlist secret
-            "01d927294962b5387f9ead4f18679158452be4f17c765ad0bdffe5264b9c7b0a", // pragma: allowlist secret
-            "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e"), // pragma: allowlist secret
+            "c091485e4f0aff4756fb55162f47de3188e052f80dcc2faf01b456ab3bd0795a", // pragma: allowlist secret
+            "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507"), // pragma: allowlist secret
     };
 
     public static IReadOnlyDictionary<(ProvisioningPlatform Platform, Architecture Arch), (string ActionlintSha, string HadolintSha, string ShellcheckSha)> GetPinnedChecksumMatrix() =>

@@ -14,8 +14,8 @@ namespace Cadence.ToolingCore.Services;
 public static partial class CliLinterGateService
 {
     public const string ActionlintVersion = "1.7.12";
-    public const string HadolintVersion = "2.15.1";
-    public const string ShellcheckVersion = "0.11.0";
+    public const string HadolintVersion = "2.17.0";
+    public const string ShellcheckVersion = "0.12.0";
     private const int MaxFilesPerBatch = 100;
 
     private static readonly string[] ExcludedDirectories =
