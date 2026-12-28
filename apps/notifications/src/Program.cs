@@ -1,4 +1,3 @@
-using Cadence.Apps.Notifications.Domain;
 using Cadence.Apps.Notifications.Endpoints;
 using Cadence.Apps.Notifications.Infrastructure;
 using Cadence.Apps.Notifications.Infrastructure.Consumers;
@@ -39,9 +38,6 @@ builder.Services.AddMassTransit(x =>
 
 // The brand name and portal link notifications carry come from configuration, never the request (#4983).
 builder.Services.AddNotificationBranding(builder.Configuration);
-
-FluidTemplateRenderer.RegisterType<NotificationPayload>();
-FluidTemplateRenderer.RegisterType<NotificationRenderModel>();
 
 var app = builder.Build();
 app.UseCadenceWebDefaults();

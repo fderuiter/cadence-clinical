@@ -1,5 +1,4 @@
 using Cadence.Apps.Ctms;
-using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
 using Cadence.Database;
@@ -31,9 +30,6 @@ builder.Services.AddMassTransit(x =>
         cfg.ConfigureEndpoints(context);
     });
 });
-
-FluidTemplateRenderer.RegisterType<SiteVisitFindingModel>();
-FluidTemplateRenderer.RegisterType<SiteVisitLetterModel>();
 
 var app = builder.Build();
 app.UseCadenceWebDefaults();

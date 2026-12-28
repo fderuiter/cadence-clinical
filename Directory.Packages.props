@@ -22,8 +22,7 @@
     <!-- FluentAssertions 8.x is commercially licensed; stay on Apache-2.0 7.2.0 until migrating to AwesomeAssertions (ADR-SECURITY-20261219-unified-spdx-license-gate-fluentassertions-apache-pin-and-cyclonedx-sboms). -->
     <PackageVersion Include="FluentAssertions" Version="7.2.0" />
     <PackageVersion Include="FluentValidation" Version="$(FluentValidationVersion)" />
-    <!-- Stay on Fluid.Core 2.41.x (security-patched 2.x) until FluidTemplateRenderer migrates to Fluid 3.x APIs (#5948). -->
-    <PackageVersion Include="Fluid.Core" Version="2.41.2" />
+    <PackageVersion Include="Fluid.Core" Version="3.0.1" />
     <PackageVersion Include="fo-dicom" Version="5.2.6" />
     <PackageVersion Include="MassTransit" Version="$(MassTransitVersion)" />
     <PackageVersion Include="MassTransit.EntityFrameworkCore" Version="$(MassTransitVersion)" />

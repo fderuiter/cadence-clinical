@@ -28,12 +28,6 @@ namespace Cadence.UnitTests.Notifications.Consumers;
 
 public class EconsentReconsentConsumerTests
 {
-    static EconsentReconsentConsumerTests()
-    {
-        FluidTemplateRenderer.RegisterType<NotificationPayload>();
-        FluidTemplateRenderer.RegisterType<NotificationRenderModel>();
-    }
-
     private static ServiceProvider CreateServiceProvider(DbContextOptions<NotificationsDbContext> options)
     {
         var services = new ServiceCollection();
