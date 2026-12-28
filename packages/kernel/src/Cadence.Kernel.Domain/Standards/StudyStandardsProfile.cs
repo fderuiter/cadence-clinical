@@ -60,7 +60,8 @@ public sealed class StudyStandardsProfile : AggregateRoot<StudyStandardsProfileI
 
     /// <summary>
     /// Replaces the declaration. It may name no standard only while the study has declared none and names no terminology:
-    /// a declared standard is never dropped, because K-STD-1 would stop checking against it.
+    /// a declared standard is never dropped, because K-STD-1 would stop checking against it. It may be empty only to remove
+    /// the study's last pins.
     /// <paramref name="standards"/> and <paramref name="pins"/> are the approved records the caller resolved for the
     /// requested ids; each id must appear in them. <paramref name="terminology"/> holds the Concept Registry versions the
     /// caller found for the declared terminology; each declared version must appear in it.
@@ -84,6 +85,12 @@ public sealed class StudyStandardsProfile : AggregateRoot<StudyStandardsProfileI
         {
             return StandardsErrors.DeclarationInvalid.WithMessage(
                 "A study that has declared a standard, or declares terminology, names at least one standard version.");
+        }
+
+        // Removing the last pin is a change worth recording. Declaring nothing when there is nothing to remove is not.
+        if (standardVersionIds.Count == 0 && libraryPins.Count == 0 && LibraryPins.Length == 0)
+        {
+            return StandardsErrors.DeclarationInvalid.WithMessage("A declaration names at least one standard version or library item.");
         }
 
         foreach (var id in standardVersionIds)
