@@ -49,17 +49,17 @@ A pack is a JSON object, stored as the content of a library item of kind `RulePa
 }
 ```
 
-| Property               | Rule                                                                                                                                           |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `authority`            | `CDISC`, `FDA`, `PMDA`, `NMPA`, `EMA`, `Sponsor` or `Study`; a rule without one takes the pack's                                               |
-| `id`                   | Letters, digits, `.`, `_`, `-`; up to 64 characters; unique in the pack                                                                        |
-| `version`              | 1 or more; raise it whenever the rule's meaning changes                                                                                        |
-| `citation`             | `document` required; `section` and an http(s) `uri` optional                                                                                   |
-| `applicability.stage`  | `Design`, `Collection`, `Standardization`, `Analysis` or `Submission` (spec §10.2)                                                             |
+| Property               | Rule                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `authority`            | `CDISC`, `FDA`, `PMDA`, `NMPA`, `EMA`, `Sponsor` or `Study`; a rule without one takes the pack's                                  |
+| `id`                   | Letters, digits, `.`, `_`, `-`; up to 64 characters; unique in the pack                                                           |
+| `version`              | 1 or more; raise it whenever the rule's meaning changes                                                                           |
+| `citation`             | `document` required; `section` and an http(s) `uri` optional                                                                      |
+| `applicability.stage`  | `Design`, `Collection`, `Standardization`, `Analysis` or `Submission` (spec §10.2)                                                |
 | `applicability` others | Optional (`standard`, `standardVersion`, `agency`, `dataset`, `variable`); `variable` names the item the rule is about, see below |
-| `severity`             | `Error`, `Warning` or `Notice`                                                                                                                 |
-| `condition`            | An expression that is `true` when the record **violates** the rule                                                                             |
-| `effective`            | Optional; `from` is inclusive and `until` exclusive, compared with the run's as-of date                                                        |
+| `severity`             | `Error`, `Warning` or `Notice`                                                                                                    |
+| `condition`            | An expression that is `true` when the record **violates** the rule                                                                |
+| `effective`            | Optional; `from` is inclusive and `until` exclusive, compared with the run's as-of date                                           |
 
 At the `Collection` stage, `variable` is where the automated query and the preview warning go: the declared item when the
 form has it, written with or without the form's prefix (`OBS.BC_REASON` or `BC_REASON`). Without one, or when it is on
