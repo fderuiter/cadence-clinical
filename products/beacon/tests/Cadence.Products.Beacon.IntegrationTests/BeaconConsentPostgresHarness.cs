@@ -48,7 +48,6 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
         new Dictionary<string, string>(StringComparer.Ordinal) { ["q1"] = "yes" };
 
     private readonly ServiceProvider _services;
-    private readonly ReplayCache _usedTokens = new(new FakeClock(Start));
     private readonly AesGcmDemographicsEncryptionService _encryption = new(new HkdfDemographicsKeyProvider(
         Options.Create(new DemographicsEncryptionOptions { KeyBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) })));
 
@@ -110,7 +109,7 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
             Clock,
             Audit,
             _services.GetRequiredService<IGxPESignatureService>(),
-            new SigTokenUseStoreGxPAdapter(_usedTokens),
+            new SigTokenUseStoreGxPAdapter(_services.GetRequiredService<ISigTokenUseStore>()),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
             Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }))));
 
@@ -143,13 +142,21 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
         Clock.Advance(TimeSpan.FromMinutes(1));
     }
 
+    /// <summary>Passes both checks and returns the submission, which reuses the same two attestations each time it is called.</summary>
     internal async Task<Func<Task<ParticipantConsentCaptureOutcome>>> PrepareSignatureAsync(
         ClinicalParticipantId participant, string revision, CancellationToken ct, string form = FormCode, ClinicalStudyId? study = null)
     {
+        ConsentAttestations attestations = await PassChecksAsync(participant, revision, ct, form, study);
+        return () => SubmitConsentAsync(participant, revision, attestations, ct, form, study);
+    }
+
+    /// <summary>Passes the comprehension and liveness checks for one consent form.</summary>
+    internal async Task<ConsentAttestations> PassChecksAsync(
+        ClinicalParticipantId participant, string revision, CancellationToken ct, string form = FormCode, ClinicalStudyId? study = null)
+    {
         ClinicalStudyId studyKey = study ?? Study;
-        GxPCallerContext caller = Participant(participant, studyKey);
         ParticipantComprehensionAttemptOutcome attempt = await ConsentAsync(c => c.SubmitComprehensionAttemptAsync(
-            caller,
+            Participant(participant, studyKey),
             new ParticipantComprehensionAttemptRequest(Tenant, studyKey, participant, form, revision, "en-US", Digest, AnswerKey),
             ct));
         attempt.Passed.Should().BeTrue(attempt.ToString());
@@ -164,10 +171,32 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
             issuerId: participant.ToString(),
             studyId: studyKey.ToString(),
             siteId: Site.ToString());
-        return () => ConsentAsync(c => c.SubmitConsentAsync(
-            caller,
+        return new ConsentAttestations(attempt.AttestationToken!, liveness);
+    }
+
+    internal Task<ParticipantConsentCaptureOutcome> SubmitConsentAsync(
+        ClinicalParticipantId participant,
+        string revision,
+        ConsentAttestations attestations,
+        CancellationToken ct,
+        string form = FormCode,
+        ClinicalStudyId? study = null)
+    {
+        ClinicalStudyId studyKey = study ?? Study;
+        return ConsentAsync(c => c.SubmitConsentAsync(
+            Participant(participant, studyKey),
             new ParticipantConsentSubmissionRequest(
-                Tenant, studyKey, Site, participant, form, revision, "en-US", attempt.AttestationToken!, liveness, "I consent", Digest),
+                Tenant,
+                studyKey,
+                Site,
+                participant,
+                form,
+                revision,
+                "en-US",
+                attestations.Comprehension,
+                attestations.Liveness,
+                "I consent",
+                Digest),
             ct));
     }
 
@@ -209,3 +238,6 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
 
     private static HashSet<string> Set(params string[] values) => new(values, StringComparer.OrdinalIgnoreCase);
 }
+
+/// <summary>The two single-use attestations a participant earns before signing a consent form.</summary>
+internal sealed record ConsentAttestations(string Comprehension, string Liveness);
