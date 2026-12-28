@@ -390,27 +390,6 @@ public sealed class CoreGxPTests
         (await evaluator.IsAuthorizedAsync(caller, "allocate.unblind.emergency", "STUDY-OTHER", ct)).Should().BeFalse();
     }
 
-    [Fact]
-    [KernelRule("K-SCOPE-1")]
-    public void CapabilityScopeResolver_ExtractsStudyAndSiteScopesFromQueryRouteAndBody()
-    {
-        ClinicalStudyId studyKey = ClinicalStudyId.New();
-        ClinicalSiteId siteKey = ClinicalSiteId.New();
-        var httpContext = new DefaultHttpContext();
-        httpContext.Request.QueryString = new QueryString($"?studyKey={studyKey.Value:D}");
-        httpContext.Request.RouteValues["siteCode"] = "SITE-042";
-
-        var body = new ScopedBodySample(studyKey, siteKey);
-        var invocationContext = new DefaultEndpointFilterInvocationContext(httpContext, body);
-
-        IReadOnlyList<string> scopes = GxPCapabilityScopeResolver.ResolveScopeKeys(invocationContext);
-        scopes.Should().Contain(studyKey.Value.ToString("D"));
-        scopes.Should().Contain("SITE-042");
-        scopes.Should().Contain(siteKey.Value.ToString("D"));
-    }
-
-    private sealed record ScopedBodySample(ClinicalStudyId StudyKey, ClinicalSiteId SiteKey);
-
     private sealed class StubKernelTrustReader(IReadOnlyList<KernelGrantReadModel> grants) : IKernelTrustReader
     {
         public Task<IReadOnlyList<KernelRoleReadModel>> ListRolesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>

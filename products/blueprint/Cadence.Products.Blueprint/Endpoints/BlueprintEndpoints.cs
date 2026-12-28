@@ -53,7 +53,7 @@ public static class BlueprintEndpoints
         group.MapGet("/compilations/{buildId:guid}", GetCompilationAsync)
             .WithName("BlueprintGetCompilation")
             .RequireGxPCapability("blueprint.compilations.read")
-            .AddEndpointFilter(new BlueprintBuildScopeFilter("blueprint.compilations.read"))
+            .RequireGxPRecordScope(new BlueprintBuildScopeFilter("blueprint.compilations.read"))
             .Produces<BlueprintCompilationDetail>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -62,7 +62,7 @@ public static class BlueprintEndpoints
         group.MapGet("/compilations/{buildId:guid}/artifacts/{artifactType}", DownloadCompilationArtifactAsync)
             .WithName("BlueprintDownloadCompilationArtifact")
             .RequireGxPCapability("blueprint.compilations.read")
-            .AddEndpointFilter(new BlueprintBuildScopeFilter("blueprint.compilations.read"))
+            .RequireGxPRecordScope(new BlueprintBuildScopeFilter("blueprint.compilations.read"))
             .Produces(StatusCodes.Status200OK, contentType: "application/json")
             .Produces(StatusCodes.Status200OK, contentType: "application/xml")
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -73,7 +73,7 @@ public static class BlueprintEndpoints
         group.MapPost("/compilations/{buildId:guid}/promote", PromoteCompilationAsync)
             .WithName("BlueprintPromoteCompilation")
             .RequireGxPCapability("blueprint.compilations.promote")
-            .AddEndpointFilter(new BlueprintBuildScopeFilter("blueprint.compilations.promote"))
+            .RequireGxPRecordScope(new BlueprintBuildScopeFilter("blueprint.compilations.promote"))
             .RequireGxPProductSignature(
                 "blueprint.compilations.promote",
                 static http => http.Request.Path.Value ?? "/api/v1/blueprint/compilations/promote")
