@@ -1,18 +1,18 @@
 {
   "summary": {
     "total": 671,
-    "active": 448,
+    "active": 449,
     "byStatus": {
-      "Accepted": 190,
+      "Accepted": 191,
       "Amended": 258,
-      "Proposed": 1,
+      "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 318,
+    "activeWithConcreteEnforcement": 319,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.98
+    "enforcementCoveragePercent": 71.05
   },
   "adrs": [
     {
@@ -15412,8 +15412,8 @@
       "category": "kernel",
       "path": "docs/adr/kernel/2026-12-27-compiled-forms-keep-structure-and-item-value-format.md",
       "date": "2026-12-27",
-      "lastRevised": "2026-12-27",
-      "status": "Proposed",
+      "lastRevised": "2026-12-28",
+      "status": "Accepted",
       "scope": [
         "Core",
         "Blueprint"
