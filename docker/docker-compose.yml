@@ -152,7 +152,7 @@ services:
       [
         "sh",
         "-c",
-        "npm install -g pnpm@10.34.6 && pnpm config set confirmModulesPurge false && CI=true pnpm install --frozen-lockfile --store-dir /var/cache/pnpm-store && pnpm --filter ui exec vite build && pnpm --filter web dev --host 0.0.0.0 --port 3000",
+        "npm install -g pnpm@10.34.10 && pnpm config set confirmModulesPurge false && CI=true pnpm install --frozen-lockfile --store-dir /var/cache/pnpm-store && pnpm --filter ui exec vite build && pnpm --filter web dev --host 0.0.0.0 --port 3000",
       ]
     volumes:
       - ..:/app
@@ -186,7 +186,7 @@ services:
       [
         "sh",
         "-c",
-        "npm install -g pnpm@10.34.6 && pnpm config set confirmModulesPurge false && CI=true pnpm install --frozen-lockfile --store-dir /var/cache/pnpm-store && pnpm --filter subject-portal dev --host 0.0.0.0 --port 5174",
+        "npm install -g pnpm@10.34.10 && pnpm config set confirmModulesPurge false && CI=true pnpm install --frozen-lockfile --store-dir /var/cache/pnpm-store && pnpm --filter subject-portal dev --host 0.0.0.0 --port 5174",
       ]
     volumes:
       - ..:/app

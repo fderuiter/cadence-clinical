@@ -67,18 +67,18 @@
   "homepage": "https://github.com/fderuiter/cadence-clinical#readme",
   "private": true,
   "devDependencies": {
-    "@babel/parser": "^8.1.7",
+    "@babel/parser": "^8.1.9",
     "@eslint/js": "^10.0.1",
     "@typescript-eslint/eslint-plugin": "catalog:",
     "@typescript-eslint/parser": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "axe-core": "catalog:",
     "dependency-cruiser": "18.9.1",
-    "eslint": "^10.15.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-vue": "catalog:",
     "eslint-plugin-vuejs-accessibility": "^2.6.3",
     "globals": "catalog:",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
     "vitepress": "2.0.0-alpha.21",
@@ -89,5 +89,5 @@
   "engines": {
     "node": "^22.13.0 || >=24"
   },
-  "packageManager": "pnpm@10.34.6+sha512.7e1ae66a83a9143c118cc1944f37cc4f2b8acddeda4b001cfa78908f6e46e45e15292739ca6c9d026426cc757e9318cc98c5551d6a16c165097b0028ba87b4e6"
+  "packageManager": "pnpm@10.34.10+sha512.d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a"
 }

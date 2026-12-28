@@ -145,7 +145,7 @@ RUN set -eu; \
     tar -xJf "/tmp/${node_tarball}" -C /usr/local --strip-components=1 --no-same-owner; \
     rm -f "/tmp/${node_tarball}" /tmp/node.sha256; \
     corepack enable; \
-    corepack prepare pnpm@10.34.6 --activate; \
+    corepack prepare pnpm@10.34.10 --activate; \
     git config --system --add safe.directory /workspace
 
 # ------------------------------------------------------------------------------

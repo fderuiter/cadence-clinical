@@ -22,7 +22,6 @@ js-tokens
 json-schema-traverse
 local-pkg
 magic-string
-muggle-string
 pkg-types
 quansync
 string-width

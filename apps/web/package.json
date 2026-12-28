@@ -1,7 +1,7 @@
 {
   "author": "",
   "dependencies": {
-    "@tanstack/vue-query": "5.108.7",
+    "@tanstack/vue-query": "5.108.9",
     "demo-fixtures": "workspace:*",
     "keycloak-js": "catalog:",
     "lucide-vue-next": "catalog:",
@@ -10,7 +10,7 @@
     "ui": "workspace:*",
     "usdm-schemas": "workspace:*",
     "vue": "catalog:",
-    "vue-i18n": "^11.5.0",
+    "vue-i18n": "^11.5.2",
     "vue-router": "catalog:",
     "vuedraggable": "4.1.0"
   },
