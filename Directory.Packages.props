@@ -7,11 +7,11 @@
   <ItemGroup>
     <!-- Keep PackageVersion pins globally sorted alphabetically (OrdinalIgnoreCase); enforced by DependencyValidatorService. -->
     <!-- AI model port and providers (ADR-2630). -->
-    <PackageVersion Include="Anthropic" Version="13.14.0" />
-    <PackageVersion Include="Anthropic.Aws" Version="1.0.2" />
-    <PackageVersion Include="Anthropic.Bedrock" Version="1.0.6" />
-    <PackageVersion Include="Anthropic.Foundry" Version="1.0.0" />
-    <PackageVersion Include="Anthropic.Vertex" Version="1.0.3" />
+    <PackageVersion Include="Anthropic" Version="13.23.0" />
+    <PackageVersion Include="Anthropic.Aws" Version="1.0.5" />
+    <PackageVersion Include="Anthropic.Bedrock" Version="1.2.1" />
+    <PackageVersion Include="Anthropic.Foundry" Version="1.0.2" />
+    <PackageVersion Include="Anthropic.Vertex" Version="1.1.0" />
     <!-- Aspire AppHost & Orchestration (keep all Aspire.Hosting.* packages aligned with Aspire.AppHost.Sdk in Cadence.AppHost.csproj). -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="$(AspireHostingVersion)" />
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="$(AspireHostingVersion)" />
@@ -54,7 +54,7 @@
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="$(IdentityModelVersion)" />
     <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="$(IdentityModelVersion)" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <!-- AI agent tools (ADR-2633): the provider-neutral function abstraction and the official MCP C# SDK. -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     <PackageVersion Include="Npgsql" Version="$(NpgsqlVersion)" />
@@ -66,18 +66,18 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="$(OpenTelemetryInstrumentationVersion)" />
     <!-- OpenTelemetry.Instrumentation.Runtime skipped 1.20.2 (1.20.1 -> 1.21.0); pin to $(OpenTelemetryVersion) to avoid NU1603/CADDEP001. -->
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="$(OpenTelemetryVersion)" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.2.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
     <!-- Stay on SonarAnalyzer.CSharp 10.6.0.109712 until new 10.37+ security-hotspot and nullability rules (S5332, S6444, S8969) are baselined (#6030). -->
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
-    <PackageVersion Include="SSH.NET" Version="2026.0.0" />
-    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="SSH.NET" Version="2026.0.1" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="$(IdentityModelVersion)" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- Transitive pin to remediate GHSA-r5w3-c3gf-w53h (affects < 18.1.2; fixed in 18.1.2). -->
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
