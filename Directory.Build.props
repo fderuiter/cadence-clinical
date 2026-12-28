@@ -20,7 +20,7 @@
     <DotNetAiVersion>10.11.1</DotNetAiVersion>
     <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
     <OpenTelemetryInstrumentationVersion>1.21.0</OpenTelemetryInstrumentationVersion>
-    <MassTransitVersion>8.5.12</MassTransitVersion>
+    <MassTransitVersion>8.5.13</MassTransitVersion>
     <FluentValidationVersion>12.2.0</FluentValidationVersion>
     <NpgsqlVersion>11.0.0</NpgsqlVersion>
 
