@@ -7,6 +7,10 @@ import {
   DEMO_SPONSOR,
   DEMO_STUDY,
 } from "demo-fixtures";
+import { isDemoBuild } from "demo-fixtures/runtime";
+
+// A participant's build carries none of the made-up surveys below.
+const IS_DEPLOYED = import.meta.env.PROD && !isDemoBuild();
 
 const DEMO_BASE_EPOCH_MS = DEMO_EPOCH_MS || Date.UTC(2026, 0, 5, 9, 0, 0);
 const DEMO_SUBJECT_ID = DEFAULT_DEMO_PARTICIPANT?.subjectCode || "";
@@ -14,7 +18,7 @@ const DEMO_STUDY_ID = DEMO_STUDY?.code || "";
 const DEMO_SITE_ID = DEFAULT_DEMO_SITE?.code || "";
 const DEMO_SPONSOR_ID = DEMO_SPONSOR?.code || "";
 
-export const MOCK_ASSIGNMENTS = [
+const demoAssignments = () => [
   {
     id: "assign_01",
     subject_id: DEMO_SUBJECT_ID,
@@ -50,8 +54,9 @@ export const MOCK_ASSIGNMENTS = [
     submitted_at: new Date(DEMO_BASE_EPOCH_MS - 47 * 3600 * 1000).toISOString(),
   },
 ];
+export const MOCK_ASSIGNMENTS = IS_DEPLOYED ? [] : demoAssignments();
 
-export const MOCK_INSTRUMENTS = {
+const demoInstruments = () => ({
   inst_daily_diary: {
     id: "inst_daily_diary",
     name: "Daily Health & Vital Diary",
@@ -119,9 +124,10 @@ export const MOCK_INSTRUMENTS = {
       },
     },
   },
-};
+});
+export const MOCK_INSTRUMENTS = IS_DEPLOYED ? {} : demoInstruments();
 
-export const MOCK_NOTIFICATIONS = [
+const demoNotifications = () => [
   {
     id: "notif_01",
     subject_id: DEMO_SUBJECT_ID,
@@ -144,6 +150,7 @@ export const MOCK_NOTIFICATIONS = [
     is_read: false,
   },
 ];
+export const MOCK_NOTIFICATIONS = IS_DEPLOYED ? [] : demoNotifications();
 export const MOCK_APPROVED_CONTENT = {
   template_id: "template-icf",
   template_name: "Main Informed Consent Form",

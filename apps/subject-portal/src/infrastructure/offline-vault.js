@@ -1,4 +1,4 @@
-// AES-256-GCM offline vault helpers, persisted PIN lockout state, and participant DB destruction.
+// AES-256-GCM offline vault helpers and participant DB destruction.
 import { decryptAESGCM, encryptAESGCM } from "ui/signing";
 
 const vaultEncoder = new TextEncoder();
@@ -175,67 +175,6 @@ export async function getEncryptedVaultRecord(
     console.error(`Failed to retrieve ${prefix} ${id} from IndexedDB:`, err);
     return null;
     /* v8 ignore stop */
-  }
-}
-
-export async function readPinLockoutState(openDatabase, userId) {
-  try {
-    const db = await openDatabase(userId);
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction("config", "readonly");
-      const req = tx.objectStore("config").get("pin_lockout_state");
-      req.onsuccess = () => {
-        const value = req.result?.value;
-        resolve({
-          failedAttempts:
-            typeof value?.failedAttempts === "number"
-              ? value.failedAttempts
-              : 0,
-          isLockedOut: Boolean(value?.isLockedOut),
-          lockedAt: value?.lockedAt || null,
-        });
-      };
-      /* v8 ignore start */
-      req.onerror = () => reject(req.error);
-      /* v8 ignore stop */
-    });
-  } catch {
-    return { failedAttempts: 0, isLockedOut: false, lockedAt: null };
-  }
-}
-
-export async function writePinLockoutState(openDatabase, lockoutState, userId) {
-  const db = await openDatabase(userId);
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("config", "readwrite");
-    tx.objectStore("config").put({
-      key: "pin_lockout_state",
-      value: {
-        failedAttempts: Number(lockoutState?.failedAttempts) || 0,
-        isLockedOut: Boolean(lockoutState?.isLockedOut),
-        lockedAt: lockoutState?.lockedAt || null,
-      },
-    });
-    tx.oncomplete = () => resolve();
-    /* v8 ignore start */
-    tx.onerror = () => reject(tx.error);
-    /* v8 ignore stop */
-  });
-}
-
-export async function deletePinLockoutState(openDatabase, userId) {
-  try {
-    const db = await openDatabase(userId);
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction("config", "readwrite");
-      tx.objectStore("config").delete("pin_lockout_state");
-      tx.oncomplete = () => resolve();
-      /* v8 ignore start */
-      tx.onerror = () => reject(tx.error);
-      /* v8 ignore stop */
-    });
-  } catch {
-    // Ignore cleanup errors when database is unavailable
   }
 }
 

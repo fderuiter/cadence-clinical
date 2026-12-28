@@ -35,6 +35,14 @@
         older locked offline entries without showing your health information.
         Answers already sent to your study team are not affected.
       </div>
+      <p
+        v-if="canGetNewTries"
+        id="pin-reset-alternative"
+        class="pin-reset-prompt"
+      >
+        If you may still remember your PIN, cancel and sign in for new tries
+        first. That keeps your unsent answers.
+      </p>
       <p v-if="requiresIdentitySignIn" class="pin-reset-prompt">
         Please sign in with your participant account to verify your identity
         before setting a new security PIN, or contact your study site for
@@ -61,21 +69,39 @@
       />
     </div>
 
+    <!-- The body can scroll, so a paused PIN needs something in it to focus. -->
     <form v-else id="pin-unlock-form" @submit.prevent="handlePINUnlockSubmit">
-      <p>
+      <p v-if="!isLockedOut">
         Please enter your numeric security PIN to access the clinical portal and
         decrypt your offline data.
       </p>
       <div
-        v-if="isLockedOut"
+        v-else
         id="pin-lockout-banner"
+        :tabindex="canGetNewTries ? undefined : 0"
         class="pin-warning-alert"
         role="alert"
       >
         <strong>PIN Unlock Paused:</strong> Maximum failed PIN attempts (5 of 5)
-        reached. Sign in again to reset your PIN, sign out, or contact your
-        study coordinator below.
+        reached.
+        <template v-if="canGetNewTries">
+          Sign in again with your password to get {{ maxAttempts }} new tries.
+          Your unsent answers stay on this device.
+        </template>
+        <template v-else>
+          Contact your study coordinator below before you reset your PIN. A
+          reset clears the answers you have not sent.
+        </template>
       </div>
+      <p
+        v-if="sessionStore.pinUnlock.gotNewTries"
+        id="pin-new-tries"
+        role="status"
+        aria-live="polite"
+      >
+        You have {{ maxAttempts }} new tries. Your unsent answers are still
+        saved on this device.
+      </p>
       <div
         v-if="sessionStore.pinUnlock.error"
         id="pin-unlock-error"
@@ -84,6 +110,16 @@
         aria-live="polite"
       >
         {{ sessionStore.pinUnlock.error }}
+      </div>
+      <div v-if="canGetNewTries" class="form-group mb-12">
+        <button
+          id="btn-pin-sign-in-new-tries"
+          type="button"
+          class="btn btn-primary"
+          @click="signInForNewTries"
+        >
+          Sign In for New Tries
+        </button>
       </div>
       <p
         v-if="failedAttempts > 0 && !isLockedOut"
@@ -209,12 +245,14 @@ import { ClinicalModal, SignOutConfirmModal } from "ui/components";
 
 import {
   MAX_PIN_UNLOCK_ATTEMPTS,
+  canSignInForNewTries,
   cancelPINReset,
   confirmPINReset,
   handlePINUnlockSubmit,
   hasVerifiedParticipantIdentity,
   reauthenticateForPINReset,
   requestPINReset,
+  signInForNewTries,
   usePinModalGuard,
 } from "../features/pin.js";
 import { useSessionStore } from "../stores/session.js";
@@ -238,6 +276,8 @@ const isLockedOut = computed(
     Boolean(sessionStore.pinUnlock.isLockedOut) ||
     failedAttempts.value >= maxAttempts.value
 );
+
+const canGetNewTries = computed(() => canSignInForNewTries());
 
 const remainingAttempts = computed(() =>
   Math.max(0, maxAttempts.value - failedAttempts.value)

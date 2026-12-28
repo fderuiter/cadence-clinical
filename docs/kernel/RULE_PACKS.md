@@ -101,8 +101,9 @@ in the canonical form.
    (`K.Standards.LibraryItemInvalid`) with the problems listed.
 2. The approver signs an `Approved` attestation (`Attest`) over the version's content hash, then sends
    `ApproveLibraryItem` with it. That approval is the release; drafts never load (`K.Rules.PackNotReleased`).
-3. A study pins the version in `DeclareStudyStandards`. `RulePackLoader.LoadForStudyAsync` loads the pinned versions,
-   even after deprecation.
+3. A study pins the version in `DeclareStudyStandards`, before or after its protocol is submitted. A pin declares no
+   standard for the study (CAD-3366). `RulePackLoader.LoadForStudyAsync` loads the pinned versions, even after
+   deprecation.
 4. Evaluate buffered records with `IRuleEvaluator.Evaluate(pack, new RuleEvaluationContext(stage, asOf) { Standard = …, … }, records)`,
    stream rows without allocating per-record maps or violation lists via `IRuleEvaluator.Evaluate(pack, context, cursor, sink)`
    (`IRuleRecordCursor` / `IRuleViolationSink`), or validate and record the result in one step with

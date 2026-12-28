@@ -229,6 +229,212 @@ test.describe("Idle lock on the deployed portal build", () => {
   });
 });
 
+// After five wrong PINs, on the build a participant uses. The stand-in for the
+// identity provider keeps its own sign-in time and, like Keycloak, moves it only
+// when the password is entered again.
+test.describe("New PIN tries after an online sign-in", () => {
+  test.use({
+    baseURL: "http://127.0.0.1:5174/subject-portal/",
+    serviceWorkers: "block",
+  });
+
+  const OWNER = "subject.site101";
+  const OTHER = "subject.site102";
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/**", (route) =>
+      route.fulfill(json({ error: "Not available" }, 503))
+    );
+    await page.addInitScript((owner) => {
+      const read = () => JSON.parse(localStorage.getItem("idp") || "null");
+      const write = (session) =>
+        localStorage.setItem("idp", JSON.stringify(session));
+      const typePassword = (sub) =>
+        write({
+          sub,
+          authTime: Math.max(
+            Math.floor(Date.now() / 1000),
+            (read()?.authTime || 0) + 1
+          ),
+        });
+      if (!read()) typePassword(owner);
+      window.Keycloak = class {
+        async init() {
+          const { sub, authTime } = read();
+          const iat = Math.max(Math.floor(Date.now() / 1000), authTime);
+          this.authenticated = true;
+          this.subject = sub;
+          this.token = "oidc_stub_access_token"; // pragma: allowlist secret
+          this.tokenParsed = { sub, study_ids: ["CADENCE-101"], iat };
+          this.idTokenParsed = { sub, auth_time: authTime, iat };
+          return true;
+        }
+        async login(options) {
+          if (options.prompt === "login") {
+            typePassword(localStorage.getItem("idp_next_user") || owner);
+          }
+          window.location.assign(options.redirectUri);
+        }
+        async updateToken() {
+          return false;
+        }
+        async logout() {}
+      };
+    }, OWNER);
+  });
+
+  async function lockOutWithAnUnsentAnswer(page) {
+    await page.goto("");
+    await setUpPin(page);
+    await page.evaluate(
+      async ({ note, owner }) => {
+        const { queueSubmission } =
+          await import("/subject-portal/src/sync-queue.js");
+        await queueSubmission({
+          subject_id: owner,
+          diary_id: "inst_daily_diary",
+          assignment_id: "assign_01",
+          answers: { vssbp: 120, symptom_note: note },
+          change_reason: "Initial Questionnaire Completion",
+          username: owner,
+        });
+      },
+      { note: FREE_TEXT, owner: OWNER }
+    );
+    await page.reload();
+    for (let left = 4; left >= 0; left--) {
+      await page.fill("#unlock-pin", "111111");
+      await page.click("#btn-pin-unlock-confirm");
+      if (left > 0) {
+        await expect(page.locator("#pin-attempts-remaining")).toContainText(
+          `${left} of 5`
+        );
+      }
+    }
+    await expect(page.locator("#pin-lockout-banner")).toBeVisible();
+  }
+
+  /** On a desktop and on a small phone, where the dialog has to scroll. */
+  async function expectAccessibleLockScreen(page) {
+    const desktop = page.viewportSize();
+    for (const viewport of [{ width: 375, height: 667 }, desktop]) {
+      await page.setViewportSize(viewport);
+      const axe = await new AxeBuilder({ page })
+        .include("#portal-pin-unlock-modal")
+        .withTags(WCAG_AA_TAGS)
+        .analyze();
+      expect(axe.violations).toEqual([]);
+    }
+  }
+
+  test("after three sets of new tries, only the reset is left, with its warning", async ({
+    page,
+  }) => {
+    await lockOutWithAnUnsentAnswer(page);
+    await page.evaluate(async (owner) => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open(`SubjectPortalSyncDB_${owner}`);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("config", "readwrite");
+        const config = tx.objectStore("config");
+        const req = config.get("pin_sign_in");
+        req.onsuccess = () => {
+          req.result.value.newTrySets = 3;
+          config.put(req.result);
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    }, OWNER);
+    await page.reload();
+
+    await expect(page.locator("#pin-lockout-banner")).toContainText(
+      "clears the answers you have not sent"
+    );
+    await expect(page.locator("#btn-pin-sign-in-new-tries")).toBeHidden();
+    await expectAccessibleLockScreen(page);
+    await page.click("#btn-pin-unlock-reset");
+    await expect(page.locator("#pin-reset-warning")).toContainText(
+      "will permanently clear unsent survey drafts"
+    );
+    expect(await readSubmissionsOnDevice(page)).toHaveLength(1);
+  });
+
+  test("a reload keeps the lock, a fresh sign-in gives new tries, and the PIN opens the unsent answers", async ({
+    page,
+  }, testInfo) => {
+    await lockOutWithAnUnsentAnswer(page);
+
+    // The browser is still signed in, which is not enough.
+    await page.reload();
+    await expect(page.locator("#pin-lockout-banner")).toBeVisible();
+    await expect(page.locator("#unlock-pin")).toBeDisabled();
+
+    const signIn = page.locator("#btn-pin-sign-in-new-tries");
+    await expect(signIn).toBeFocused();
+    await expectAccessibleLockScreen(page);
+    await page.screenshot({ path: testInfo.outputPath("pin-paused.png") });
+
+    await signIn.click();
+    await expect(page.locator("#pin-new-tries")).toContainText("5 new tries");
+    await expect(page.locator("#pin-lockout-banner")).toBeHidden();
+    await page.screenshot({ path: testInfo.outputPath("pin-new-tries.png") });
+    expect(JSON.stringify(await readSubmissionsOnDevice(page))).not.toContain(
+      FREE_TEXT
+    );
+
+    await page.fill("#unlock-pin", PIN);
+    await page.click("#btn-pin-unlock-confirm");
+    await expect(page.locator("#portal-pin-unlock-modal")).toBeHidden();
+    const opened = await page.evaluate(async () => {
+      const { refreshSubmissionsState, state } =
+        await import("/subject-portal/src/index.js");
+      await refreshSubmissionsState();
+      return JSON.parse(JSON.stringify(state.submissions));
+    });
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatchObject({
+      status: "QUEUED",
+      answers: { vssbp: 120, symptom_note: FREE_TEXT },
+    });
+  });
+
+  test("someone else's sign-in leaves the first participant's lock and answers alone", async ({
+    page,
+  }) => {
+    await lockOutWithAnUnsentAnswer(page);
+    const before = await readSubmissionsOnDevice(page);
+    expect(before).toHaveLength(1);
+
+    await page.evaluate(
+      (other) => localStorage.setItem("idp_next_user", other),
+      OTHER
+    );
+    await page.click("#btn-pin-sign-in-new-tries");
+
+    // The other participant has their own, empty, database and chooses a PIN.
+    await setUpPin(page);
+    expect(await page.content()).not.toContain(FREE_TEXT);
+    expect(await readSubmissionsOnDevice(page)).toEqual(before);
+
+    // Back to the first participant, whose browser session is all there is.
+    await page.evaluate((owner) => {
+      const idp = JSON.parse(localStorage.getItem("idp"));
+      localStorage.setItem(
+        "idp",
+        JSON.stringify({ sub: owner, authTime: idp.authTime - 3600 })
+      );
+    }, OWNER);
+    await page.reload();
+    await expect(page.locator("#pin-lockout-banner")).toBeVisible();
+    await expect(page.locator("#unlock-pin")).toBeDisabled();
+  });
+});
+
 // The diary screens exist only in the demo build today.
 test.describe("Signing a diary offline and through a dropped connection", () => {
   test.use({

@@ -632,23 +632,15 @@ public static class KernelValidationEndpoints
             }
         }
 
-        IReadOnlyList<StandardVersionId> standardVersions = currentProfile?.StandardVersions ?? [];
-        if (standardVersions.Count == 0)
-        {
-            var allStandards = await registry.ListStandardVersionsAsync(tenant, cancellationToken).ConfigureAwait(false);
-            standardVersions = [.. allStandards
-                .Where(s => s.Status == GovernanceStatus.Approved)
-                .GroupBy(s => s.StandardCode, StringComparer.Ordinal)
-                .Select(g => g.Last().Id)];
-        }
-
+        // Pinning keeps the standards the study declared and never declares one for it: K-STD-1 would then refuse to
+        // submit a protocol whose Concepts nobody meant to map (CAD-3366).
         var mergedPins = preservedPins.Concat(requestedRulePacks).Distinct().ToList();
         var declareResult = await sender.SendAsync(
             new DeclareStudyStandards(
                 tenant,
                 studyId,
                 profileId,
-                standardVersions,
+                currentProfile?.StandardVersions ?? [],
                 currentProfile?.ControlledTerminology ?? [],
                 mergedPins,
                 idempotencyKey,

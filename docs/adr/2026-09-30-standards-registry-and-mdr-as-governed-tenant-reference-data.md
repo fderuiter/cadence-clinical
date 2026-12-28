@@ -93,6 +93,8 @@ tenant boundary stays uniform across the kernel.
 - A study profile accepts only **approved** standard versions and library items, one version per standard code,
   one version per terminology code system and one pin per `(kind, key)`. Deprecation stops new pins but never
   changes a study that already pinned the item.
+- A study may pin library items without declaring a standard. Pinning a rule pack over HTTP keeps the standards the
+  study declared and adds none, so it never brings a study under K-STD-1 (CAD-3366).
 
 ### 4.2 Terminology binding to the Concept Registry
 
