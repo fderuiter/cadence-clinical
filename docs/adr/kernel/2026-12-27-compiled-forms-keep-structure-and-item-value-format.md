@@ -2,8 +2,8 @@
 
 - **ID:** ADR-KERNEL-20261227-compiled-forms-keep-structure-and-item-value-format
 - **Date:** 2026-12-27
-- **Last-Revised:** 2026-12-27
-- **Status:** Proposed
+- **Last-Revised:** 2026-12-28
+- **Status:** Accepted
 - **Category:** kernel
 - **Scope:** Core, Blueprint
 - **GxP-Impact:** USDM/DDF, Data Integrity
