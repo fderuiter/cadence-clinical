@@ -17,9 +17,9 @@ The `Cadence.Platform.Host` service (default HTTP port `8020`, `PLATFORM_HOST_SE
 `RequireGxPCapability(...)` authorizes a request against every study and site it names, in its route, query and body, not
 against any one of them:
 
-- **One authority covers the whole request.** A study-level grant covers its own study and that study's sites. A site-level
-  grant covers its site only together with the study it was issued for. A country-level grant covers a site only when the
-  study directory places it in that country. Grants for different scopes do not combine.
+- **One authority covers the whole request.** A study-level grant covers its own study and the sites the study
+  directory links to it, and a country-level grant those in its country. A site-level grant covers its site only together
+  with the study it was issued for. Grants for different scopes do not combine.
 - **What the handler reads is what counts.** A study named where the handler never looks can narrow the request but not
   open it. A route that names no study, such as one that takes only a record's identifier, needs tenant-wide authority.
 - **Record routes can check the record's own study.** `RequireGxPRecordScope(filter)` hands that decision to a filter that

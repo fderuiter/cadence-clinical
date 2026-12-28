@@ -250,6 +250,12 @@ public sealed class BlueprintAmendmentImpactPostgresTests(ThrowawayPostgresDatab
         BlueprintCompilationArtifact ownBuild = await CompileAsync(outsiderClient, tenant, ownStudy, "v1.0", Usdm());
         (await outsiderClient.GetAsync($"/api/v1/blueprint/compilations/{ownBuild.BuildId:D}{own}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
         await AnalyzeAsync(outsiderClient, ImpactRequest(tenant, ownStudy));
+
+        // A build route names no study, so the build's own study decides without the caller repeating it.
+        (await outsiderClient.GetAsync($"/api/v1/blueprint/compilations/{ownBuild.BuildId:D}", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await outsiderClient.GetAsync(buildPath, Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsiderClient.GetAsync(buildPath + "/artifacts/usdm", Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await SendPromoteAsync(host, outsiderClient, outsider.UserId, tenant, build.BuildId)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

@@ -164,6 +164,11 @@ public static class GxPEndpointExtensions
             // tenant-wide authority, unless a record filter checks the record's own study next.
             GxPRequestScopes scopes = requestScopes.Resolve(context);
             bool recordIsChecked = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<GxPRecordScopeMetadata>() is not null;
+            if (recordIsChecked && scopes.All.Count == 0)
+            {
+                return true;
+            }
+
             if (!recordIsChecked
                 && !await evaluator.IsAuthorizedForAllAsync(caller, capability, scopes.Bound, cancellationToken).ConfigureAwait(false))
             {

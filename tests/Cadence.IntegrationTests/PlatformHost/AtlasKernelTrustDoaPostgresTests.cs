@@ -376,6 +376,22 @@ public sealed class AtlasKernelTrustDoaPostgresTests(ExecutionFormModulePostgres
             TenantId: tenantCode,
             StudyIds: [study.Value.ToString("D")]));
 
+        // A study-level grant covers only the sites the real directory links to the study.
+        using (IServiceScope scope = host.Services.CreateScope())
+        {
+            IGxPAuthorityEvaluator evaluator = scope.ServiceProvider.GetRequiredService<IGxPAuthorityEvaluator>();
+            var pi = new GxPCallerContext(
+                PiActor, tenantKey, new HashSet<string>(["principal_investigator"]), new HashSet<string>(["*"]), new HashSet<string>(["*"]), false, null);
+            Task<bool> Covers(Guid site) => evaluator.IsAuthorizedForAllAsync(
+                pi,
+                "atlas.delegation.manage",
+                [new(GxPScopeKind.Study, study.Value.ToString("D")), new(GxPScopeKind.Site, site.ToString("D"))],
+                Ct);
+            (await Covers(kernelSiteAId)).Should().BeTrue();
+            (await Covers(studySiteB.Value)).Should().BeTrue();
+            (await Covers(unlinkedSiteKey.Value)).Should().BeFalse();
+        }
+
         // 1. Grant using kernel SiteId: must resolve to StudySite(studySiteA) and NEVER create a Study-scope grant.
         string grantAction = AtlasDelegationEndpoints.BuildDoaSignatureAction(
             "grant", studyKey, siteAKey, CrcActor, "collection.record", kernelSiteAId.ToString("D"));

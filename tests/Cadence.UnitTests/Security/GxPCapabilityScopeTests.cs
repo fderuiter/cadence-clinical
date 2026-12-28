@@ -50,6 +50,7 @@ public sealed class GxPCapabilityScopeTests : IAsyncLifetime
     private static readonly Guid StudyB = Guid.CreateVersion7();
     private static readonly Guid SiteX = Guid.CreateVersion7();
     private static readonly Guid SiteY = Guid.CreateVersion7();
+    private static readonly Guid SiteOutsideA = Guid.CreateVersion7();
     private static readonly Guid StudySiteAX = Guid.CreateVersion7();
     private static readonly Guid StudySiteBX = Guid.CreateVersion7();
 
@@ -82,6 +83,7 @@ public sealed class GxPCapabilityScopeTests : IAsyncLifetime
         _app.MapGet("/studies/{studyId}", (string studyId) => studyId).RequireGxPCapability(Capability);
         _app.MapGet("/sites/{siteId}", (string siteId) => siteId).RequireGxPCapability(Capability);
         _app.MapGet("/records/{id}", (string id) => id).RequireGxPCapability(Capability);
+        _app.MapGet("/checked-records/{id}", (string id) => id).RequireGxPCapability(Capability).RequireGxPRecordScope(new OwnRecordFilter());
         _app.MapGet("/list", (string? studyId, [FromQuery(Name = "study_code")] string? code, string? siteId, string? studySiteId) =>
             $"{studyId}{code}{siteId}{studySiteId}").RequireGxPCapability(Capability);
         _app.MapPost("/studies/{studyId}/entries", (string studyId, Body body) => studyId + body.Note).RequireGxPCapability(Capability);
@@ -107,6 +109,7 @@ public sealed class GxPCapabilityScopeTests : IAsyncLifetime
         await ShouldPass($"/studies/{StudyA}");
         await ShouldPass($"/list?studyId={StudyA}&study_code={StudyACode}");
         await ShouldPass($"/list?studyId={StudyA}&siteId={SiteX}");
+        await ShouldPass($"/list?studyId={StudyA}&siteId={SiteXCode}");
         await ShouldPass("/entries", new Body(StudyA, SiteX));
         await ShouldPass($"/studies/{StudyA}/entries", new Body(StudyA, null, Entries: [new Entry(StudyA)]));
     }
@@ -159,6 +162,34 @@ public sealed class GxPCapabilityScopeTests : IAsyncLifetime
         await ShouldRefuse($"/entries?scopeKey={StudyA}", new Body(StudyB, null));
         await ShouldRefuse("/entries", new Body(StudyA, null, Entries: [new Entry(StudyA), new Entry(StudyB)]));
         await ShouldRefuse("/entries", new Body(StudyA, null, Detail: new Entry(StudyB)));
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    [KernelRule("K-AUTH-1")]
+    public async Task StudyGrant_DoesNotReachASiteTheDirectoryDoesNotPlaceInThatStudy()
+    {
+        _grants.Add(Grant(ScopeLevel.Study));
+
+        await ShouldRefuse($"/list?studyId={StudyA}&siteId={SiteOutsideA}");
+        await ShouldRefuse($"/list?studyId={StudyA}&siteId=SITE-B");
+        await ShouldRefuse($"/studies/{StudyA}?siteId={SiteOutsideA}");
+        await ShouldRefuse("/entries", new Body(StudyA, SiteOutsideA));
+        await ShouldRefuse("/entries", new Body(StudyA, SiteOutsideA, ScopeKey: SiteOutsideA.ToString("D")));
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    [KernelRule("K-AUTH-1")]
+    public async Task RecordRoute_LeavesTheDecisionToItsRecordFilter_WhenTheRequestNamesNothing()
+    {
+        _grants.Add(Grant(ScopeLevel.Study));
+
+        await ShouldPass("/checked-records/own");
+        await ShouldPass($"/checked-records/own?studyId={StudyA}");
+        (await Send("/checked-records/other", null)).Should().Be(HttpStatusCode.NotFound);
+        (await Send($"/checked-records/other?studyId={StudyA}", null)).Should().Be(HttpStatusCode.NotFound);
+        await ShouldRefuse($"/checked-records/own?studyId={StudyB}");
     }
 
     [Fact]
@@ -305,6 +336,13 @@ public sealed class GxPCapabilityScopeTests : IAsyncLifetime
             ? await client.GetAsync(new Uri(path, UriKind.Relative), Ct)
             : await client.PostAsJsonAsync(path, body, Ct);
         return response.StatusCode;
+    }
+
+    /// <summary>Stands in for a product's record filter: only the record named "own" is in the caller's study.</summary>
+    private sealed class OwnRecordFilter : IEndpointFilter
+    {
+        public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+            context.GetArgument<string>(0) == "own" ? await next(context) : Results.NotFound();
     }
 
     private sealed record Body(Guid? StudyId, Guid? SiteId, IReadOnlyList<Entry>? Entries = null, Entry? Detail = null, string? ScopeKey = null, string Note = "ok");
