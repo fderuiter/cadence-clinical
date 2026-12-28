@@ -10,7 +10,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 REHEARSAL_KIND="${REHEARSAL_KIND:-pre-release}"
-EXPECTED_POSTGRES_IMAGE="${EXPECTED_POSTGRES_IMAGE:-postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5}"
+EXPECTED_POSTGRES_IMAGE="${EXPECTED_POSTGRES_IMAGE:-postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5}"
 OUTPUT_DIR="${OUTPUT_DIR:-tmp_etmf/annex11-recovery-rehearsal}"
 MAX_RTO_SECONDS="${MAX_RTO_SECONDS:-3600}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
@@ -70,11 +70,11 @@ NOT_EXECUTED_COUNT=0
 if [ "${#TRX_FILES[@]}" -gt 0 ]; then
   while IFS= read -r line; do
     [ -z "$line" ] && continue
-    if printf '%s\n' "$line" | grep -q 'outcome="Passed"'; then
+    if grep -q 'outcome="Passed"' <<<"$line"; then
       PASSED_COUNT=$((PASSED_COUNT + 1))
-    elif printf '%s\n' "$line" | grep -q 'outcome="NotExecuted"'; then
+    elif grep -q 'outcome="NotExecuted"' <<<"$line"; then
       NOT_EXECUTED_COUNT=$((NOT_EXECUTED_COUNT + 1))
-    elif printf '%s\n' "$line" | grep -Eq 'outcome="(Failed|Error|Timeout|Aborted|Disconnected)"'; then
+    elif grep -Eq 'outcome="(Failed|Error|Timeout|Aborted|Disconnected)"' <<<"$line"; then
       FAILED_COUNT=$((FAILED_COUNT + 1))
     fi
   done < <(awk '{ gsub(/<UnitTestResult/, "\n<UnitTestResult"); gsub(/>/, ">\n"); print }' "${TRX_FILES[@]}" 2>/dev/null | grep -F '<UnitTestResult' || true)
