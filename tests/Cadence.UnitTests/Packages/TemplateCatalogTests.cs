@@ -86,6 +86,20 @@ public sealed class TemplateCatalogTests
 
     [Fact]
     [Trait("Category", "GxP_OQ")]
+    public async Task Renderer_ReadsAMember_InSnakeCamelAndDotNetSpelling()
+    {
+        var catalog = new TemplateCatalog(
+            typeof(TemplateCatalogTests).Assembly,
+            new Dictionary<string, string> { ["spellings"] = "member_spellings.liquid" });
+
+        string rendered = await FluidTemplateRenderer.Instance.RenderAsync(
+            catalog, "spellings", new SpellingModel(new SpellingPatient("P-7")));
+
+        rendered.Trim().Should().Be("P-7|P-7|P-7");
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
     public async Task SameKeyInTwoModules_RendersEachModulesOwnTemplate()
     {
         var ctms = new TemplateCatalog(
@@ -103,4 +117,8 @@ public sealed class TemplateCatalogTests
         fromDdf.Should().NotContain("CONFIRMATION OF CLINICAL MONITORING VISIT");
         fromCtmsAgain.Should().Be(fromCtms);
     }
+
+    private sealed record SpellingModel(SpellingPatient Patient);
+
+    private sealed record SpellingPatient(string PatientId);
 }

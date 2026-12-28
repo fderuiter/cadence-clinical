@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** ADR-2527
 - **Related-ADRs:** ADR-2508, ADR-2524, ADR-2525, ADR-2533, ADR-TOOLING-20261130-extend-dependency-reachability-lockfile-and-bundle-sentinels
-- **Enforced-By:** tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs, tests/Cadence.UnitTests/Packages/AdrPackageJsonChangeTests.cs
+- **Enforced-By:** tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs, tests/Cadence.UnitTests/Packages/AdrPackageJsonChangeTests.cs, tests/Cadence.ArchitectureTests/Architecture/TemplateSourceBoundaryTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-001
@@ -75,6 +75,8 @@ ever offered, and every npm pull request failed the required checks. The job log
   `Anthropic.*` platform packages release on separate version lines and are exempt.
 - **Fluid.Core 3:** its hold is gone. `FluidTemplateRenderer` builds immutable options once and reads members through the
   snake-case comparer, which also accepts the .NET and camel-case spellings, so hosts no longer register model types.
+  A template can read every public member its model reaches, as the old automatic registration already allowed. Templates
+  therefore come only from resources embedded in the module that renders them, which an architecture test now enforces.
 
 ## 5. Consequences & Trade-offs
 

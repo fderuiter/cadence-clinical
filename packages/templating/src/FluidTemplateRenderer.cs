@@ -74,7 +74,8 @@ public class FluidTemplateRenderer : ITemplateRenderer
         return RenderAsync(catalog, key, model).GetAwaiter().GetResult();
     }
 
-    // Fluid 3 reads the public members of any model object. The snake-case comparer also matches the .NET and
+    // Fluid 3 reads the public members of any model object, so the model is the template's data boundary and only
+    // embedded templates may render (TemplateSourceBoundaryTests). The snake-case comparer also matches the .NET and
     // camel-case spellings, so `patient_id`, `patientId` and `PatientId` all read the same member.
     private static TemplateOptions CreateDefaultOptions() => new TemplateOptionsBuilder()
         .WithModelNamesComparer(StringComparers.SnakeCase)
