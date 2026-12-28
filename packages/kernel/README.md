@@ -631,6 +631,8 @@ Standard definitions and the governed library are tenant-scoped kernel data (spe
   and checks its datasets and variables, CT versions, codelists and Concepts, linking each as `DefinedBy`.
   `DeclareStudyStandards` refuses pins that `StudyMappings.Resolve` cannot combine (an override without its base, a
   mapping into an undeclared standard, a Concept mapped twice).
+- A study may pin library items without declaring a standard. `PUT /api/v1/kernel/studies/{studyRef}/standards` pins rule
+  packs, keeps the standards the study declared and adds none, so a pin never brings a study under K-STD-1 (CAD-3366).
 - K-STD-1: `SubmitProtocolVersionForReview` runs every registered `IProtocolSubmissionCheck`; `AddKernelStandards()`
   registers `MappingCoverageCheck`, which refuses (`K.Standards.MappingMissing`) a design whose collected Concepts are
   neither mapped nor accepted gaps (`MappingGap`), and links the mapping versions used as `MappedBy`. It reads findings

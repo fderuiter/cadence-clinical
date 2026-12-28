@@ -169,6 +169,13 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
 
     private async Task EffectiveVitalsAndAeVersionAsync(TenantId tenant, StudyId study, CancellationToken ct)
     {
+        var id = await DraftVitalsAndAeVersionAsync(tenant, study, ct);
+        var inReview = await _scenario.OkAsync(new SubmitProtocolVersionForReview(tenant, id, FolioEcrfScenario.Key(), "Ready for review"), ct);
+        await ApproveAndMakeEffectiveAsync(tenant, study, inReview, ct);
+    }
+
+    private async Task<ProtocolVersionId> DraftVitalsAndAeVersionAsync(TenantId tenant, StudyId study, CancellationToken ct)
+    {
         var codeSystemId = await _scenario.OkAsync(
             new RegisterCodeSystem(
                 tenant,
@@ -246,7 +253,12 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
         var id = ProtocolVersionId.New();
         var draft = await _scenario.CreateDraftAsync(tenant, study, id, ct, Cadence.Kernel.Protocol.Design.ProtocolDesignDocument.Write(design));
         draft.IsSuccess.Should().BeTrue(draft.Error?.Message);
-        var inReview = await _scenario.OkAsync(new SubmitProtocolVersionForReview(tenant, id, FolioEcrfScenario.Key(), "Ready for review"), ct);
+        return id;
+    }
+
+    private async Task ApproveAndMakeEffectiveAsync(TenantId tenant, StudyId study, ProtocolVersionState inReview, CancellationToken ct)
+    {
+        var id = inReview.ProtocolVersionId;
         var signature = await _scenario.OkAsync(_scenario.AttestCommand(tenant, AttestationMeaning.Approved, FolioEcrfScenario.Target(inReview)), ct);
         await _scenario.OkAsync(new ApproveProtocolVersion(tenant, id, signature, FolioEcrfScenario.Key(), "Approved protocol"), ct);
 

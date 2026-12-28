@@ -11,7 +11,8 @@ namespace Cadence.Kernel.Domain.Standards;
 /// <summary>
 /// What one study declared it uses (spec §6.3, K-STD-1): standard versions (at most one per standard), controlled
 /// terminology versions (at most one per code system, each resolved to a version the tenant imported into the Concept
-/// Registry, ADR-2460 §4.2) and pinned library item versions (at most one per kind and key).
+/// Registry, ADR-2460 §4.2) and pinned library item versions (at most one per kind and key). A study may pin library
+/// items, such as rule packs, without declaring a standard (CAD-3366).
 /// The declaration is revised as a whole; each revision is a new <see cref="AggregateRootBase.VersionIndex"/>, with the
 /// previous one in the audit trail. Whether each reference was approved is checked when it is declared, so a later
 /// deprecation never changes it.
@@ -58,9 +59,11 @@ public sealed class StudyStandardsProfile : AggregateRoot<StudyStandardsProfileI
         new(id, tenantId, studyId);
 
     /// <summary>
-    /// Replaces the declaration. <paramref name="standards"/> and <paramref name="pins"/> are the approved records the
-    /// caller resolved for the requested ids; each id must appear in them. <paramref name="terminology"/> holds the
-    /// Concept Registry versions the caller found for the declared terminology; each declared version must appear in it.
+    /// Replaces the declaration. It may name no standard only while the study has declared none and names no terminology:
+    /// a declared standard is never dropped, because K-STD-1 would stop checking against it.
+    /// <paramref name="standards"/> and <paramref name="pins"/> are the approved records the caller resolved for the
+    /// requested ids; each id must appear in them. <paramref name="terminology"/> holds the Concept Registry versions the
+    /// caller found for the declared terminology; each declared version must appear in it.
     /// </summary>
     public KernelError? Declare(
         IReadOnlyList<StandardVersionId> standardVersionIds,
@@ -77,9 +80,10 @@ public sealed class StudyStandardsProfile : AggregateRoot<StudyStandardsProfileI
         ArgumentNullException.ThrowIfNull(pins);
         ArgumentNullException.ThrowIfNull(terminology);
 
-        if (standardVersionIds.Count == 0)
+        if (standardVersionIds.Count == 0 && (StandardVersionIds.Length > 0 || controlledTerminology.Count > 0))
         {
-            return StandardsErrors.DeclarationInvalid.WithMessage("A study declares at least one standard version.");
+            return StandardsErrors.DeclarationInvalid.WithMessage(
+                "A study that has declared a standard, or declares terminology, names at least one standard version.");
         }
 
         foreach (var id in standardVersionIds)

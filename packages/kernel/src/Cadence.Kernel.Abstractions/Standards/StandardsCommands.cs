@@ -125,7 +125,8 @@ public sealed record DeprecateLibraryItem(
 /// Declares, or revises, the standards a study uses (spec §6.3, K-STD-1): at most one version per standard, the
 /// controlled-terminology versions, and pinned library item versions (at most one per kind and key). Everything
 /// declared must be <see cref="GovernanceStatus.Approved"/> when it is declared; later deprecation never changes the
-/// declaration. The declaration replaces the previous one as a whole.
+/// declaration. The declaration replaces the previous one as a whole. <see cref="StandardVersions"/> may be empty for a
+/// study that only pins library items: until it declares a standard, K-STD-1 has nothing to map into.
 /// </summary>
 [KernelCapability("study.declare_standards", VerbClass.Execute, Resource = nameof(DeclareStudyStandards.StudyId))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]

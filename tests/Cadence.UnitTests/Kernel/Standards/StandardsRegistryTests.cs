@@ -236,6 +236,33 @@ public class StandardsRegistryTests
     }
 
     /// <summary>
+    /// A study may pin library items without declaring a standard, but never drops one it declared, because K-STD-1
+    /// would stop checking against it (CAD-3366).
+    /// </summary>
+    [Fact(DisplayName = "StudyStandardsProfile_Declare_PinsNeedNoStandard_AndADeclaredStandardStays")]
+    [Trait("Category", "Unit")]
+    [KernelRule("K-STD-1")]
+    public void StudyStandardsProfileDeclarePinsNeedNoStandardAndADeclaredStandardStays()
+    {
+        var sdtmig = Summary("SDTMIG", "3.4", GovernanceStatus.Approved);
+        var standards = new[] { sdtmig }.ToDictionary(s => s.Id);
+        var pin = Item("VS units", 1, GovernanceStatus.Approved);
+        var pins = new[] { pin }.ToDictionary(p => p.Id);
+        var none = new Dictionary<CodeSystemVersionRef, CodeSystemVersionId>();
+        var profile = StudyStandardsProfile.Create(StudyStandardsProfileId.New(), Tenant, StudyId.New());
+
+        profile.Declare([], [], [pin.Id], standards, pins, none).Should().BeNull();
+        profile.StandardVersionIds.Should().BeEmpty();
+        profile.LibraryPins.Should().Equal(pin.Id);
+        profile.Declare([], [], [], standards, pins, none).Should().BeNull("the last pin can be removed");
+        profile.LibraryPins.Should().BeEmpty();
+
+        profile.Declare([sdtmig.Id], [], [pin.Id], standards, pins, none).Should().BeNull();
+        profile.Declare([], [], [pin.Id], standards, pins, none)!.Code.Should().Be(StandardsErrors.DeclarationInvalid.Code);
+        profile.StandardVersionIds.Should().Equal(sdtmig.Id);
+    }
+
+    /// <summary>
     /// A study can declare only terminology its tenant imported: a CDISC CT package type or a code-system URI that the
     /// Concept Registry holds at that version (ADR-2460 §4.2).
     /// </summary>
