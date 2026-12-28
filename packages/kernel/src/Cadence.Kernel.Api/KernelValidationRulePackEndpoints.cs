@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +13,7 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Standards;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Standards;
@@ -30,7 +32,7 @@ namespace Cadence.Kernel.Api;
 /// writing anything, and dispatches <see cref="DraftLibraryItem"/> in one audited transaction under
 /// <c>library_item.draft</c>.
 /// </summary>
-public static class KernelValidationRulePackEndpoints
+public static partial class KernelValidationRulePackEndpoints
 {
     /// <summary>Maximum accepted JSON request payload size (4 MiB) for rule-pack drafts.</summary>
     public const long MaxRulePackPayloadBytes = 4L * 1024L * 1024L;
@@ -51,8 +53,8 @@ public static class KernelValidationRulePackEndpoints
             .WithSummary("Drafts a versioned RulePack library item from a JSON pack with required SHA-256 verification (library_item.draft).")
             .WithDescription(
                 "Validates the JSON rule pack with the rule-pack reader, verifies 'expected_sha256' against the UTF-8 content bytes before writing anything, "
-                + "records the SHA-256 digest, actor, and reason in the audit trail in one transaction, replays identical content idempotently, "
-                + "and creates a new Draft version when content changes without altering approved versions.")
+                + "records the SHA-256 digest, actor, and reason in the audit trail in one transaction, replays content identical to the newest version idempotently, "
+                + "and otherwise creates a new Draft version, also when the content matches an older version, without altering earlier versions.")
             .WithMetadata(new RulePackRequestSizeLimitMetadata(MaxRulePackPayloadBytes))
             .Produces<KernelDraftRulePackResponse>(StatusCodes.Status200OK)
             .Produces<KernelDraftRulePackResponse>(StatusCodes.Status201Created)
@@ -82,6 +84,7 @@ public static class KernelValidationRulePackEndpoints
         IAuthorizationProbe authorizationProbe,
         IKernelChangeReason changeReason,
         IEnumerable<ILibraryContentValidator> validators,
+        IAuditEvidenceReader auditEvidence,
         CancellationToken cancellationToken)
     {
         if (context.Request.ContentLength is > MaxRulePackPayloadBytes)
@@ -218,25 +221,22 @@ public static class KernelValidationRulePackEndpoints
                 return InvalidRulePackProblem([$"A title of 1 to {LibraryItem.MaxTitleLength} characters is required."]);
             }
 
+            // Only the newest version answers a repeat. Content that matches an older version is a return to it, which
+            // is a new version (CAD-3365).
             var canonicalHash = CanonicalJson.Hash(root);
-            var itemId = LibraryItemId.FromGuid(DeriveGuid(tenant, "rule-pack", $"{key}:{actualSha256}"));
-
-            var existingById = await registry.FindLibraryItemAsync(tenant, itemId, cancellationToken).ConfigureAwait(false);
-            if (existingById is not null)
+            var newest = (await registry.ListLibraryItemVersionsAsync(tenant, LibraryItemKind.RulePack, key, cancellationToken).ConfigureAwait(false))
+                .MaxBy(v => v.Version);
+            if (newest is not null && string.Equals(newest.ContentHash, canonicalHash, StringComparison.Ordinal))
             {
-                return TypedResults.Ok(KernelDraftRulePackResponse.From(existingById, actualSha256, replayed: true));
+                return TypedResults.Ok(await ReplayedAsync(auditEvidence, tenant, newest, cancellationToken).ConfigureAwait(false));
             }
 
-            var existingVersions = await registry.ListLibraryItemVersionsAsync(tenant, LibraryItemKind.RulePack, key, cancellationToken).ConfigureAwait(false);
-            var existingByCanonicalHash = existingVersions.FirstOrDefault(v =>
-                string.Equals(v.ContentHash, canonicalHash, StringComparison.Ordinal));
-            if (existingByCanonicalHash is not null)
-            {
-                return TypedResults.Ok(KernelDraftRulePackResponse.From(existingByCanonicalHash, actualSha256, replayed: true));
-            }
+            // Named by the content and the version it follows, so identical requests that arrive together draft one
+            // version while a later return to the same content drafts another.
+            var itemId = LibraryItemId.FromGuid(DeriveGuid(tenant, "rule-pack", $"{key}:{canonicalHash}:after-{newest?.Version ?? 0}"));
 
             var auditedReason = FormatAuditedReason(callerReason, actualSha256);
-            var idempotencyKey = $"rule-pack:{key}:{actualSha256}";
+            var idempotencyKey = $"rule-pack:{itemId}";
             var draftResult = await sender.SendAsync(
                 new DraftLibraryItem(
                     tenant,
@@ -258,12 +258,12 @@ public static class KernelValidationRulePackEndpoints
                     return KernelErrorEndpoints.Problem(StandardsErrors.LibraryItemUnknown);
                 }
 
-                var response = KernelDraftRulePackResponse.From(drafted, actualSha256, draftResult.Replayed);
                 if (draftResult.Replayed)
                 {
-                    return TypedResults.Ok(response);
+                    return TypedResults.Ok(await ReplayedAsync(auditEvidence, tenant, drafted, cancellationToken).ConfigureAwait(false));
                 }
 
+                var response = KernelDraftRulePackResponse.From(drafted, actualSha256, replayed: false);
                 var location = $"{KernelApiEndpointRouteBuilderExtensions.RoutePrefix}/library-items/{Uri.EscapeDataString(response.Ref)}";
                 return TypedResults.Created(location, response);
             }
@@ -274,7 +274,7 @@ public static class KernelValidationRulePackEndpoints
                 var concurrent = await registry.FindLibraryItemAsync(tenant, itemId, cancellationToken).ConfigureAwait(false);
                 if (concurrent is not null)
                 {
-                    return TypedResults.Ok(KernelDraftRulePackResponse.From(concurrent, actualSha256, replayed: true));
+                    return TypedResults.Ok(await ReplayedAsync(auditEvidence, tenant, concurrent, cancellationToken).ConfigureAwait(false));
                 }
             }
 
@@ -303,10 +303,30 @@ public static class KernelValidationRulePackEndpoints
             : null;
     }
 
-    private static string FormatAuditedReason(string callerReason, string sha256) =>
-        callerReason.Contains(sha256, StringComparison.OrdinalIgnoreCase)
-            ? callerReason
-            : $"{callerReason} [sha256:{sha256}]";
+    /// <summary>The caller's reason followed by the verified digest, always last so <see cref="RecordedSha256"/> can read it back.</summary>
+    private static string FormatAuditedReason(string callerReason, string sha256) => $"{callerReason} [sha256:{sha256}]";
+
+    /// <summary>
+    /// The response for an already-drafted version. The digest is the one the audit trail holds for that version: this
+    /// request may carry the same rules in other bytes.
+    /// </summary>
+    private static async Task<KernelDraftRulePackResponse> ReplayedAsync(
+        IAuditEvidenceReader auditEvidence, TenantId tenant, LibraryItemView item, CancellationToken cancellationToken)
+    {
+        // An item's first audit entry is the one that created it.
+        var evidence = await auditEvidence.ReadAsync(
+            tenant, new AuditEvidenceQuery(NodeRef.For(item.Id), Limit: 1), cancellationToken).ConfigureAwait(false);
+        return KernelDraftRulePackResponse.From(item, RecordedSha256(evidence.Entries.FirstOrDefault()?.ReasonForChange), replayed: true);
+    }
+
+    /// <summary>The digest a draft's audited reason ends with, or null when the version was drafted without one.</summary>
+    private static string? RecordedSha256(string? auditedReason) =>
+        auditedReason is not null && Sha256Hex().Matches(auditedReason).LastOrDefault() is { } match
+            ? match.Value.ToLowerInvariant()
+            : null;
+
+    [GeneratedRegex(@"\b[0-9a-fA-F]{64}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Sha256Hex();
 
     private static Guid DeriveGuid(TenantId tenant, string kind, string seed)
     {
@@ -344,10 +364,14 @@ public sealed record KernelDraftRulePackRequest(
 /// <param name="Description">Optional description from the rule-pack JSON payload.</param>
 /// <param name="Status">Governance status (<c>Draft</c>, <c>Approved</c>, <c>Deprecated</c>).</param>
 /// <param name="ContentHash">Canonical SHA-256 content hash attested on approval.</param>
-/// <param name="SourceSha256">Verified 64-character lowercase hexadecimal SHA-256 digest of the uploaded JSON pack.</param>
+/// <param name="SourceSha256">
+/// SHA-256 digest (64 lowercase hexadecimal characters) of the JSON pack this version was drafted from, as recorded in the
+/// audit trail. On a replay it can differ from the request's digest, when the same rules arrive in other bytes. Null when
+/// the version was drafted without a recorded digest.
+/// </param>
 /// <param name="RuleCount">Total number of rules in the pack.</param>
 /// <param name="Rules">Summaries of the rules defined in the pack.</param>
-/// <param name="Replayed">True when the request replayed an already-drafted version without writing a duplicate.</param>
+/// <param name="Replayed">True when the request matched the newest version and returned it without writing a duplicate.</param>
 public sealed record KernelDraftRulePackResponse(
     string Ref,
     string Key,
@@ -356,12 +380,12 @@ public sealed record KernelDraftRulePackResponse(
     string? Description,
     string Status,
     string ContentHash,
-    string SourceSha256,
+    string? SourceSha256,
     int RuleCount,
     IReadOnlyList<KernelRuleSummaryResponse> Rules,
     bool Replayed)
 {
-    internal static KernelDraftRulePackResponse From(LibraryItemView item, string sourceSha256, bool replayed)
+    internal static KernelDraftRulePackResponse From(LibraryItemView item, string? sourceSha256, bool replayed)
     {
         var summary = KernelRulePackResponse.From(item, pinned: false);
         return new(
