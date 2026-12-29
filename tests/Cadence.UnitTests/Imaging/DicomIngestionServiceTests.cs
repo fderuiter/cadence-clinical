@@ -1264,7 +1264,10 @@ public sealed class DicomIngestionServiceTests
         {
             _ = GC.GetTotalMemory(forceFullCollection: true);
             var gcInfo = GC.GetGCMemoryInfo();
-            LiveLohBytesAtSaveChanges = gcInfo.GenerationInfo.Length > 3 ? gcInfo.GenerationInfo[3].SizeAfterBytes : 0L;
+            // SizeAfterBytes also counts the free gaps between objects. Their size depends on what ran before, so leave them out.
+            LiveLohBytesAtSaveChanges = gcInfo.GenerationInfo.Length > 3
+                ? gcInfo.GenerationInfo[3].SizeAfterBytes - gcInfo.GenerationInfo[3].FragmentationAfterBytes
+                : 0L;
             return base.SavingChangesAsync(eventData, result, cancellationToken);
         }
     }
