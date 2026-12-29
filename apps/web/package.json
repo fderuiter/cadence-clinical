@@ -10,7 +10,7 @@
     "ui": "workspace:*",
     "usdm-schemas": "workspace:*",
     "vue": "catalog:",
-    "vue-i18n": "^11.5.2",
+    "vue-i18n": "^11.5.3",
     "vue-router": "catalog:",
     "vuedraggable": "4.1.0"
   },
