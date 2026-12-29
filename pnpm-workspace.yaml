@@ -13,7 +13,7 @@ catalog:
   axe-core: "^4.14.1"
   eslint-plugin-vue: "^10.13.0"
   fake-indexeddb: "^6.2.9"
-  globals: "^17.15.0"
+  globals: "^17.15.1"
   jsdom: "^31.3.0"
   keycloak-js: "^26.2.5"
   lucide-vue-next: "^1.0.0"
