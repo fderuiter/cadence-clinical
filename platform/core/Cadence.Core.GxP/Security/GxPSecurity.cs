@@ -427,7 +427,7 @@ internal sealed partial class DefaultGxPAuthorityEvaluator(
             foreach (KernelGrantReadModel grant in grants)
             {
                 if (CoversRequest(grant, capability, scopes, restrictedHumanOnly)
-                    && await CoversCountryAsync(caller.TenantId, grant, scopes, cancellationToken).ConfigureAwait(false))
+                    && await CoversSitesAsync(caller.TenantId, grant, scopes, cancellationToken).ConfigureAwait(false))
                 {
                     return true;
                 }

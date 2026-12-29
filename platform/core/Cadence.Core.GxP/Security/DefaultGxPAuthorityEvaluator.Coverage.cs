@@ -79,22 +79,30 @@ internal sealed partial class DefaultGxPAuthorityEvaluator
     }
 
     /// <summary>
-    /// A country-level grant covers a site only when the directory places it in that country of the study. A site the
-    /// directory cannot place is refused. Other grants need no lookup.
+    /// A study-level grant covers a site only when the directory links it to the study, and a country-level grant only when
+    /// it is also in that country. A site-level grant names its own site and needs no lookup. A host without a directory
+    /// can't tell, so there a country-level grant is refused and a study-level one relies on the handler reading the site's
+    /// records within the study.
     /// </summary>
-    private async Task<bool> CoversCountryAsync(
+    private async Task<bool> CoversSitesAsync(
         ClinicalTenantId tenant,
         KernelGrantReadModel grant,
         IReadOnlyList<GxPScopeReference> scopes,
         CancellationToken cancellationToken)
     {
         List<string> sites = [.. scopes.Where(static s => s.Kind == GxPScopeKind.Site).Select(static s => s.Value)];
-        if (grant.ScopeLevel != ScopeLevel.StudyCountry || sites.Count == 0)
+        if (sites.Count == 0 || grant.ScopeLevel is ScopeLevel.Tenant or ScopeLevel.StudySite)
         {
             return true;
         }
 
-        if (_studyDirectory is null || grant.StudyId is not { } study || string.IsNullOrWhiteSpace(grant.ScopeCountry))
+        bool isCountryLevel = grant.ScopeLevel == ScopeLevel.StudyCountry;
+        if (_studyDirectory is null)
+        {
+            return !isCountryLevel;
+        }
+
+        if (grant.StudyId is not { } study || (isCountryLevel && string.IsNullOrWhiteSpace(grant.ScopeCountry)))
         {
             return false;
         }
@@ -103,7 +111,7 @@ internal sealed partial class DefaultGxPAuthorityEvaluator
             .ListStudySitesAsync(new TenantId(tenant.Value), study, cancellationToken)
             .ConfigureAwait(false);
         return sites.TrueForAll(site => studySites.Any(s =>
-            string.Equals(s.Country, grant.ScopeCountry, StringComparison.OrdinalIgnoreCase)
+            (!isCountryLevel || string.Equals(s.Country, grant.ScopeCountry, StringComparison.OrdinalIgnoreCase))
             && (MatchesScopeToken(s.SiteCode, site)
                 || MatchesScopeToken(s.SiteId.Value.ToString("D"), site)
                 || MatchesScopeToken(s.StudySiteId.Value.ToString("D"), site))));
