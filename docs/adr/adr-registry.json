@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 671,
-    "active": 449,
+    "total": 672,
+    "active": 450,
     "byStatus": {
-      "Accepted": 191,
+      "Accepted": 192,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 319,
+    "activeWithConcreteEnforcement": 320,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.05
+    "enforcementCoveragePercent": 71.11
   },
   "adrs": [
     {
@@ -17073,6 +17073,38 @@
       "enforcedBy": [
         "packages/tooling_core/src/Services/MswContractParityValidatorService.cs",
         "tests/Cadence.E2ETests/Journeys/LiveStackBrowserE2ETests.cs"
+      ]
+    },
+    {
+      "id": "ADR-TOOLING-20261228-let-dependabot-updates-run-to-completion",
+      "title": "Let Dependabot Updates Run to Completion",
+      "category": "tooling",
+      "path": "docs/adr/tooling/2026-12-28-let-dependabot-updates-run-to-completion.md",
+      "date": "2026-12-28",
+      "lastRevised": "2026-12-28",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-2527"
+      ],
+      "relatedAdrs": [
+        "ADR-2508",
+        "ADR-2524",
+        "ADR-2525",
+        "ADR-2533",
+        "ADR-TOOLING-20261130-extend-dependency-reachability-lockfile-and-bundle-sentinels"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs",
+        "tests/Cadence.UnitTests/Packages/AdrPackageJsonChangeTests.cs",
+        "tests/Cadence.ArchitectureTests/Architecture/TemplateSourceBoundaryTests.cs"
       ]
     }
   ]
