@@ -20,8 +20,10 @@ notification bodies, safety ICSR XML and the DDF compiler's ODM/OpenRosa output.
   Other templates (plain text) are written as is. `FluidTemplateRenderer.EncoderFor(fileName)` returns the
   encoder a file name gets. Templates should not add `escape` filters of their own; `xml_escape` is kept and is
   not escaped a second time.
-- Models are registered for member access together with the records and list element types they reach, so
-  nested values such as `icsr.patient.patient_id` render without each host registering every type.
+- A template can read every public member of its model and of the objects the model reaches, in snake-case,
+  camel-case or .NET spelling, so `icsr.patient.patient_id` renders without registering a type. That makes the model the
+  data boundary: only templates embedded in a module may render, which `TemplateSourceBoundaryTests` enforces. A template
+  supplied by a study, a sponsor or a user would need a model with only the data it may show.
 
 ---
 

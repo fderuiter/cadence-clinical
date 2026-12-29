@@ -50,7 +50,7 @@
     },
     {
       "key": "HADOLINT_DOWNLOAD_URL",
-      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (`http://`, `https://`, or `file://` download source override for `hadolint` `2.15.1` during `cadence doctor --auto-fix`)",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (`http://`, `https://`, or `file://` download source override for `hadolint` `2.17.0` during `cadence doctor --auto-fix`)",
       "default": "GitHub release asset for the active OS/architecture",
       "example_value": ""
     },
@@ -62,7 +62,7 @@
     },
     {
       "key": "SHELLCHECK_DOWNLOAD_URL",
-      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (`http://`, `https://`, or `file://` download source override for `shellcheck` `0.11.0` during `cadence doctor --auto-fix`)",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (`http://`, `https://`, or `file://` download source override for `shellcheck` `0.12.0` during `cadence doctor --auto-fix`)",
       "default": "GitHub release asset for the active OS/architecture",
       "example_value": ""
     },

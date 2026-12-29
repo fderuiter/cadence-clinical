@@ -30,7 +30,7 @@ assert_contains() {
   local substring="$1"
   local content="$2"
   local msg="$3"
-  if echo "$content" | grep -q "$substring"; then
+  if grep -q "$substring" <<<"$content"; then
     echo -e "  \033[32m[PASS]\033[0m $msg"
     TESTS_PASSED=$((TESTS_PASSED + 1))
   else

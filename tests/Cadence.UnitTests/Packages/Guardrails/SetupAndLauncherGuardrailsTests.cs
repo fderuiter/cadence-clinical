@@ -465,13 +465,13 @@ public sealed class SetupAndLauncherGuardrailsTests : GuardrailsTestBase
         }
 
         string hadolintBin = Path.Combine(payloadDir, "hadolint-bin");
-        File.WriteAllText(hadolintBin, "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.15.1'\n");
+        File.WriteAllText(hadolintBin, "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.17.0'\n");
         File.SetUnixFileMode(hadolintBin, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-        string scExtractDir = Path.Combine(payloadDir, "shellcheck-v0.11.0");
+        string scExtractDir = Path.Combine(payloadDir, "shellcheck-v0.12.0");
         Directory.CreateDirectory(scExtractDir);
         string fakeShellcheck = Path.Combine(scExtractDir, "shellcheck");
-        File.WriteAllText(fakeShellcheck, "#!/bin/sh\necho 'version: 0.11.0'\n");
+        File.WriteAllText(fakeShellcheck, "#!/bin/sh\necho 'version: 0.12.0'\n");
         File.SetUnixFileMode(fakeShellcheck, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         string shellcheckTar = Path.Combine(payloadDir, "shellcheck.tar.xz");
@@ -484,7 +484,7 @@ public sealed class SetupAndLauncherGuardrailsTests : GuardrailsTestBase
         };
         scTarPsi.ArgumentList.Add("-cJf");
         scTarPsi.ArgumentList.Add(shellcheckTar);
-        scTarPsi.ArgumentList.Add("shellcheck-v0.11.0/shellcheck");
+        scTarPsi.ArgumentList.Add("shellcheck-v0.12.0/shellcheck");
         using (var sp = Process.Start(scTarPsi)!)
         {
             sp.WaitForExit();
@@ -763,13 +763,13 @@ public sealed class SetupAndLauncherGuardrailsTests : GuardrailsTestBase
         }
 
         string hadolintPayload = Path.Combine(payloadDir, "hadolint-bin");
-        File.WriteAllText(hadolintPayload, "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.15.1'\n");
+        File.WriteAllText(hadolintPayload, "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.17.0'\n");
         File.SetUnixFileMode(hadolintPayload, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-        string scExtractDir = Path.Combine(payloadDir, "shellcheck-v0.11.0");
+        string scExtractDir = Path.Combine(payloadDir, "shellcheck-v0.12.0");
         Directory.CreateDirectory(scExtractDir);
         string fakeShellcheck = Path.Combine(scExtractDir, "shellcheck");
-        File.WriteAllText(fakeShellcheck, "#!/bin/sh\necho 'version: 0.11.0'\n");
+        File.WriteAllText(fakeShellcheck, "#!/bin/sh\necho 'version: 0.12.0'\n");
         File.SetUnixFileMode(fakeShellcheck, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         string scTarPath = Path.Combine(payloadDir, "shellcheck.tar.xz");
@@ -782,7 +782,7 @@ public sealed class SetupAndLauncherGuardrailsTests : GuardrailsTestBase
         };
         scTarPsi.ArgumentList.Add("-cJf");
         scTarPsi.ArgumentList.Add(scTarPath);
-        scTarPsi.ArgumentList.Add("shellcheck-v0.11.0/shellcheck");
+        scTarPsi.ArgumentList.Add("shellcheck-v0.12.0/shellcheck");
         using (var scTarProc = Process.Start(scTarPsi)!)
         {
             scTarProc.WaitForExit();
@@ -822,8 +822,8 @@ public sealed class SetupAndLauncherGuardrailsTests : GuardrailsTestBase
             scSha);
         okExit.Should().Be(0, okOut);
         okOut.Should().Contain("actionlint 1.7.12 SHA-256 verified");
-        okOut.Should().Contain("hadolint 2.15.1 SHA-256 verified");
-        okOut.Should().Contain("shellcheck 0.11.0 SHA-256 verified");
+        okOut.Should().Contain("hadolint 2.17.0 SHA-256 verified");
+        okOut.Should().Contain("shellcheck 0.12.0 SHA-256 verified");
         File.Exists(Path.Combine(binOut, "actionlint")).Should().BeTrue();
         File.Exists(Path.Combine(binOut, "hadolint")).Should().BeTrue();
         File.Exists(Path.Combine(binOut, "shellcheck")).Should().BeTrue();
@@ -895,7 +895,7 @@ public sealed class SetupAndLauncherGuardrailsTests : GuardrailsTestBase
         }
 
         string hadolintPayload = Path.Combine(payloadDir, "hadolint-bin");
-        File.WriteAllText(hadolintPayload, "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.15.1'\n");
+        File.WriteAllText(hadolintPayload, "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.17.0'\n");
         File.SetUnixFileMode(hadolintPayload, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         string alSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(tarPath)));

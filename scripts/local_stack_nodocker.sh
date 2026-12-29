@@ -35,7 +35,7 @@ up() {
   if ! su postgres -c "$PG_BIN/pg_ctl -D $STATE/pg/data status" >/dev/null 2>&1; then
     su postgres -c "$PG_BIN/pg_ctl -D $STATE/pg/data -o '-p $PG_PORT -k /tmp' -l $STATE/pg/log start" >/dev/null
   fi
-  psql -h 127.0.0.1 -p $PG_PORT -U postgres -tAc "select 1 from pg_database where datname='cadence'" | grep -q 1 \
+  grep -q 1 < <(psql -h 127.0.0.1 -p $PG_PORT -U postgres -tAc "select 1 from pg_database where datname='cadence'") \
     || psql -h 127.0.0.1 -p $PG_PORT -U postgres -qc "create database cadence"
   echo "postgres  ok  ($CONN)"
 

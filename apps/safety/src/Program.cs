@@ -1,5 +1,4 @@
 using Cadence.Apps.Safety.Application;
-using Cadence.Apps.Safety.Domain;
 using Cadence.Apps.Safety.Endpoints;
 using Cadence.Apps.Safety.Infrastructure.Persistence;
 using Cadence.Database;
@@ -25,18 +24,6 @@ builder.AddCadencePostgresDbContext<SafetyDbContext>();
 builder.Services.AddCadenceDurableSigTokenStore<SafetyDbContext>();
 builder.Services.AddScoped<IDsurApplicationService, DsurApplicationService>();
 builder.Services.AddFluidTemplating();
-
-FluidTemplateRenderer.RegisterType<IcsrHeader>();
-FluidTemplateRenderer.RegisterType<IcsrSafetyReport>();
-FluidTemplateRenderer.RegisterType<IcsrOtherCaseIdentifier>();
-FluidTemplateRenderer.RegisterType<IcsrPrimarySource>();
-FluidTemplateRenderer.RegisterType<IcsrSender>();
-FluidTemplateRenderer.RegisterType<IcsrStudy>();
-FluidTemplateRenderer.RegisterType<IcsrPatient>();
-FluidTemplateRenderer.RegisterType<IcsrMeddraCoding>();
-FluidTemplateRenderer.RegisterType<IcsrReaction>();
-FluidTemplateRenderer.RegisterType<IcsrDrug>();
-FluidTemplateRenderer.RegisterType<IcsrReport>();
 
 var app = builder.Build();
 app.UseCadenceWebDefaults();

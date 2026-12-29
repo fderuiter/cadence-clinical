@@ -6,6 +6,11 @@ namespace Cadence.ToolingCore.Services;
 
 public static partial class DependencyValidatorService
 {
+    // Dependabot repeats a full solution discovery (about four minutes) for every NuGet group and is stopped after 55
+    // minutes, so the cohorts share a few groups (ADR-TOOLING-20261228-dependabot-updates-run-to-completion).
+    // $(...Version) properties, not separate groups, keep each cohort in lockstep.
+    private const int MaxNugetGroups = 6;
+
     private static readonly (string GroupName, string[] Patterns, string[] ExcludePatterns)[] RequiredNugetGroups =
     [
         (
@@ -14,22 +19,28 @@ public static partial class DependencyValidatorService
                 "Microsoft.AspNetCore.*",
                 "Microsoft.EntityFrameworkCore*",
                 "Microsoft.Extensions.*",
+                "Microsoft.IdentityModel.*",
+                "System.IdentityModel.*",
                 "System.Security.Cryptography.*",
                 "System.IO.*",
+                "Aspire.*",
+                "Npgsql*",
                 "dotnet-ef",
             ],
             ["Microsoft.Extensions.AI*"]
         ),
-        ("dotnet-ai", ["Microsoft.Extensions.AI*"], []),
-        ("aspire", ["Aspire.*"], []),
-        ("identitymodel", ["Microsoft.IdentityModel.*", "System.IdentityModel.*"], []),
-        ("opentelemetry", ["OpenTelemetry*"], []),
-        ("masstransit", ["MassTransit*"], []),
-        ("fluentvalidation", ["FluentValidation*"], []),
-        ("npgsql", ["Npgsql*"], []),
-        ("dotnet-testing", ["xunit*", "Microsoft.NET.Test.Sdk", "TngTech.ArchUnitNET*"], []),
-        ("analyzers", ["Microsoft.CodeAnalysis.*", "SonarAnalyzer.CSharp"], []),
-        ("anthropic", ["Anthropic*"], []),
+        ("dotnet-ai", ["Microsoft.Extensions.AI*", "Anthropic*", "ModelContextProtocol*"], []),
+        (
+            "dotnet-testing",
+            [
+                "xunit*",
+                "Microsoft.NET.Test.Sdk",
+                "TngTech.ArchUnitNET*",
+                "Microsoft.CodeAnalysis.*",
+                "SonarAnalyzer.CSharp",
+            ],
+            []
+        ),
     ];
 
     private static readonly string[] RequiredNugetMajorIgnores =
@@ -43,7 +54,6 @@ public static partial class DependencyValidatorService
         "dotnet-ef",
         "Aspire.*",
         "Npgsql*",
-        "Fluid.Core",
         "xunit*",
         "Microsoft.NET.Test.Sdk",
         "TngTech.ArchUnitNET*",
@@ -54,7 +64,7 @@ public static partial class DependencyValidatorService
 
     private static readonly (string DependencyName, string VersionRange)[] RequiredNugetVersionIgnores =
     [
-        ("SonarAnalyzer.CSharp", ">= 10.7.0"),
+        ("SonarAnalyzer.CSharp", ">= 10.38.0"),
     ];
 
     private static readonly HashSet<string> RequiredNugetGroupNames =
@@ -99,6 +109,13 @@ public static partial class DependencyValidatorService
         }
 
         int errors = 0;
+        if (block.OrderedGroups.Count > MaxNugetGroups)
+        {
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] {relativePath} (nuget '/') defines {block.OrderedGroups.Count} groups, more than {MaxNugetGroups}; Dependabot's NuGet job is stopped before it reaches the last ones.");
+            errors++;
+        }
+
         foreach (var (groupName, patterns, excludePatterns) in RequiredNugetGroups)
         {
             if (!block.Groups.TryGetValue(groupName, out var group))

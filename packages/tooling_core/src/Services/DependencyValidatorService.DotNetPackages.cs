@@ -8,6 +8,9 @@ namespace Cadence.ToolingCore.Services;
 
 public static partial class DependencyValidatorService
 {
+    // Anthropic releases its platform packages (Aws, Bedrock, Foundry, Vertex) on separate version lines.
+    private static readonly HashSet<string> IndependentlyVersionedFamilies = new(StringComparer.OrdinalIgnoreCase) { "Anthropic" };
+
     [GeneratedRegex(@"^(?i)(?:xunit(?:$|\.(?!v3(?:$|\.)|analyzers(?:$|\.)|runner\.visualstudio$))|TngTech\.ArchUnitNET\.xUnit$)", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyXunitPackageRegex();
 
@@ -85,16 +88,26 @@ public static partial class DependencyValidatorService
             errors++;
         }
 
-        foreach (var (literalVersion, packageIds) in literalOwnersByVersion.Where(kv => kv.Value.Count > 1))
+        foreach (var (literalVersion, packageIds) in literalOwnersByVersion)
         {
-            Console.WriteLine(
-                $"[DEPENDENCY VIOLATION] {relativePath} repeats literal version '{literalVersion}' across [{string.Join(", ", packageIds)}]; extract a shared cohort property in Directory.Build.props.");
-            errors++;
+            foreach (var family in packageIds.GroupBy(PackageFamily, StringComparer.OrdinalIgnoreCase)
+                         .Where(static f => f.Count() > 1 && !IndependentlyVersionedFamilies.Contains(f.Key)))
+            {
+                Console.WriteLine(
+                    $"[DEPENDENCY VIOLATION] {relativePath} repeats literal version '{literalVersion}' across [{string.Join(", ", family)}]; extract a shared cohort property in Directory.Build.props.");
+                errors++;
+            }
         }
 
         pinnedPackageIds = seenPackageIds;
         return errors;
     }
+
+    // Packages of one family usually move together, so a repeated literal means a missing cohort property. Two unrelated
+    // packages reaching the same number is a coincidence and must not fail a Dependabot bump.
+    // "OpenTelemetry.Instrumentation.Http" belongs to "OpenTelemetry.Instrumentation"; "MassTransit" is its own family.
+    private static string PackageFamily(string packageId) =>
+        packageId.LastIndexOf('.') is > 0 and var lastDot ? packageId[..lastDot] : packageId;
 
     private static void TrackTestCohortVersion(
         string id,
@@ -273,9 +286,9 @@ public static partial class DependencyValidatorService
 
     private static int ValidateNugetLiteralVersionBounds(string relativePath, string id, string version)
     {
-        if (string.Equals(id, "SonarAnalyzer.CSharp", StringComparison.Ordinal) && IsVersionAtLeast(version, 10, 7))
+        if (string.Equals(id, "SonarAnalyzer.CSharp", StringComparison.Ordinal) && IsVersionAtLeast(version, 10, 38))
         {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 10.7.0 until baselined.");
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 10.38.0: 10.38 widens S2365 to the kernel contracts, and docs/SDLC/license_policy.json exempts one exact version.");
             return 1;
         }
 
@@ -288,12 +301,6 @@ public static partial class DependencyValidatorService
         if (string.Equals(id, "FluentAssertions", StringComparison.Ordinal) && IsVersionAtLeast(version, 8, 0))
         {
             Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 8.0.0 (Apache-2.0); 8.x requires a commercial license.");
-            return 1;
-        }
-
-        if (string.Equals(id, "Fluid.Core", StringComparison.Ordinal) && IsVersionAtLeast(version, 3, 0))
-        {
-            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay on 2.x until FluidTemplateRenderer migrates.");
             return 1;
         }
 

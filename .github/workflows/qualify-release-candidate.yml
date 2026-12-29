@@ -162,7 +162,7 @@ jobs:
       attestations: write
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        image: mirror.gcr.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: cadence
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -175,7 +175,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      EXPECTED_POSTGRES_IMAGE: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+      EXPECTED_POSTGRES_IMAGE: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
       CADENCE_TEST_POSTGRES: Host=localhost;Port=5432;Database=cadence;Username=cadence
       REHEARSAL_KIND: pre-release
       OUTPUT_DIR: tmp_etmf/annex11-recovery-rehearsal

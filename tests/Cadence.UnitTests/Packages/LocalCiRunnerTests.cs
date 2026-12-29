@@ -1089,7 +1089,7 @@ public class LocalCiRunnerTests
 
         if (includeDatabaseMetadata)
         {
-            foreach (string assembly in DatabaseTestEvidence.DatabaseAssemblies)
+            foreach (string assembly in DatabaseTestEvidence.GetDatabaseAssemblies())
             {
                 File.WriteAllText(
                     Path.Combine(resultsDir, $"{assembly}.database.txt"),

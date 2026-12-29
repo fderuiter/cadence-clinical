@@ -49,11 +49,11 @@ if [ "$SDK_INSTALLED" = false ]; then
     if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
 
     if command -v apt-get &>/dev/null && [ -f /etc/debian_version ]; then
-        echo "  [ACTION] Installing dotnet-sdk-10.0 via apt..."
-        if $SUDO apt-get -o Acquire::http::Timeout="3" -o Acquire::https::Timeout="3" update -qq && $SUDO apt-get install -y --no-install-recommends dotnet-sdk-10.0; then
+        echo "  [ACTION] Installing dotnet-sdk-$TARGET_CHANNEL via apt..."
+        if $SUDO apt-get -o Acquire::http::Timeout="3" -o Acquire::https::Timeout="3" update -qq && $SUDO apt-get install -y --no-install-recommends "dotnet-sdk-$TARGET_CHANNEL"; then
             SDK_INSTALLED=true
         else
-            echo "  [INFO] apt install failed or dotnet-sdk-10.0 unavailable; falling back to dotnet-install.sh."
+            echo "  [INFO] apt install failed or dotnet-sdk-$TARGET_CHANNEL unavailable; falling back to dotnet-install.sh."
         fi
     fi
 

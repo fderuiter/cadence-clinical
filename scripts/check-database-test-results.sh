@@ -53,9 +53,9 @@ verify_browser_snapshot_evidence() {
   local line
   while IFS= read -r line; do
     [ -z "$line" ] && continue
-    if printf '%s\n' "$line" | grep -q 'outcome="Passed"'; then
+    if grep -q 'outcome="Passed"' <<<"$line"; then
       passed=$((passed + 1))
-    elif printf '%s\n' "$line" | grep -Eq 'outcome="(Failed|Error|Timeout|Aborted|Disconnected)"'; then
+    elif grep -Eq 'outcome="(Failed|Error|Timeout|Aborted|Disconnected)"' <<<"$line"; then
       failed=$((failed + 1))
     fi
   done < <(awk '{ gsub(/<UnitTestResult/, "\n<UnitTestResult"); gsub(/>/, ">\n"); print }' "${trx_files[@]}" 2>/dev/null | grep -F '<UnitTestResult' | grep -E "$browser_pattern" || true)

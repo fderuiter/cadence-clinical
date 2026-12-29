@@ -28,7 +28,7 @@
     {
       "package_id": "SonarAnalyzer.CSharp",
       "ecosystem": "nuget",
-      "version_constraint": "10.6.0.109712",
+      "version_constraint": "10.37.0.15768",
       "spdx_expression": "LicenseRef-Sonar-Source-Available-1.0",
       "scope": "build-time-only",
       "justification": "Static code analysis build-time analyzer referenced with PrivateAssets=\"all\" in Directory.Build.props; never ships in runtime publish artifacts or containers.",

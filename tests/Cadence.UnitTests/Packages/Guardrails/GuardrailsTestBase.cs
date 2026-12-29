@@ -116,7 +116,7 @@ public abstract class GuardrailsTestBase : IDisposable
         File.WriteAllText(
             hadolintPath,
             "#!/bin/sh\n" +
-            "if [ \"${1:-}\" = \"--version\" ]; then echo 'Haskell Dockerfile Linter 2.15.1'; exit 0; fi\n" +
+            "if [ \"${1:-}\" = \"--version\" ]; then echo 'Haskell Dockerfile Linter 2.17.0'; exit 0; fi\n" +
             "for f in \"$@\"; do\n" +
             "  if [ -f \"$f\" ] && grep -q 'INVALID_DOCKERFILE_MARKER' \"$f\" 2>/dev/null; then\n" +
             "    echo \"$f:2 DL3000 error: invalid dockerfile marker\"\n" +
@@ -130,7 +130,7 @@ public abstract class GuardrailsTestBase : IDisposable
         File.WriteAllText(
             shellcheckPath,
             "#!/bin/sh\n" +
-            "if [ \"${1:-}\" = \"--version\" ]; then echo 'ShellCheck - shell script analysis tool'; echo 'version: 0.11.0'; exit 0; fi\n" +
+            "if [ \"${1:-}\" = \"--version\" ]; then echo 'ShellCheck - shell script analysis tool'; echo 'version: 0.12.0'; exit 0; fi\n" +
             "if [ \"${1:-}\" != \"-x\" ]; then echo 'missing -x flag'; exit 1; fi\n" +
             "shift\n" +
             "for f in \"$@\"; do\n" +

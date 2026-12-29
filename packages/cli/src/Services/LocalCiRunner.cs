@@ -231,7 +231,7 @@ public static class LocalCiRunner
             {
                 Outcome = CiOutcome.Failed,
                 Note = Join(result.Note, $"No PostgreSQL fixture evidence (*.database.txt) found under {RtmGeneratorService.DefaultResultsDir} "
-                    + $"for all {DatabaseTestEvidence.DatabaseAssemblies.Count} database assemblies; pass --allow-db-skip to accept a run without them."),
+                    + $"for all {DatabaseTestEvidence.GetDatabaseAssemblies().Count} database assemblies; pass --allow-db-skip to accept a run without them."),
             };
         }
 

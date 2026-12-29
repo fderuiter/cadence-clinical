@@ -19,7 +19,9 @@ internal static class VigilE2BExport
     private const string TemplateName = "e2b_r3_icsr.xml.liquid";
 
     private static readonly Lazy<IFluidTemplate> Template = new(ParseTemplate);
-    private static readonly TemplateOptions Options = CreateOptions();
+    private static readonly TemplateOptions Options = new TemplateOptionsBuilder()
+        .WithModelNamesComparer(StringComparers.SnakeCase)
+        .Build();
     private static readonly TextEncoder XmlEncoder = HtmlEncoder.Create(UnicodeRanges.All);
 
     internal static async Task<IResult> RenderAsync(IcsrReport report, IGxPClock clock, IGxPScopeGuard scope, HttpContext http)
@@ -55,24 +57,5 @@ internal static class VigilE2BExport
         return parser.TryParse(reader.ReadToEnd(), out IFluidTemplate? template, out string? error)
             ? template
             : throw new InvalidOperationException(error);
-    }
-
-    private static TemplateOptions CreateOptions()
-    {
-        var options = new TemplateOptions();
-        var strategy = options.MemberAccessStrategy;
-        strategy.MemberNameStrategy = MemberNameStrategies.SnakeCase;
-        strategy.Register<IcsrHeader>();
-        strategy.Register<IcsrSafetyReport>();
-        strategy.Register<IcsrOtherCaseIdentifier>();
-        strategy.Register<IcsrPrimarySource>();
-        strategy.Register<IcsrSender>();
-        strategy.Register<IcsrStudy>();
-        strategy.Register<IcsrPatient>();
-        strategy.Register<IcsrMeddraCoding>();
-        strategy.Register<IcsrReaction>();
-        strategy.Register<IcsrDrug>();
-        strategy.Register<IcsrReport>();
-        return options;
     }
 }

@@ -104,8 +104,8 @@ public sealed class DoctorCommandTests : IDisposable
         Directory.CreateDirectory(payloadDir);
 
         (string alArchive, string alSha) = CreatePosixTarGzToolPayload(payloadDir, "actionlint", "#!/bin/sh\necho '1.7.12'\n");
-        (string hlBinary, string hlSha) = CreatePosixRawToolPayload(payloadDir, "hadolint-linux-x86_64", "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.15.1'\n");
-        (string scArchive, string scSha) = CreatePosixShellcheckZipPayload(payloadDir, "#!/bin/sh\necho 'version: 0.11.0'\n");
+        (string hlBinary, string hlSha) = CreatePosixRawToolPayload(payloadDir, "hadolint-linux-x86_64", "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.17.0'\n");
+        (string scArchive, string scSha) = CreatePosixShellcheckZipPayload(payloadDir, "#!/bin/sh\necho 'version: 0.12.0'\n");
 
         string emptyPathDir = Path.Combine(_tempDir, "isolated-path");
         Directory.CreateDirectory(emptyPathDir);
@@ -226,8 +226,8 @@ public sealed class DoctorCommandTests : IDisposable
         Directory.CreateDirectory(payloadDir);
 
         (string alArchive, string alSha) = CreatePosixTarGzToolPayload(payloadDir, "actionlint", "#!/bin/sh\necho '1.7.12'\n");
-        (string hlBinary, string hlSha) = CreatePosixRawToolPayload(payloadDir, "hadolint-linux-x86_64", "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.15.1'\n");
-        (string scArchive, string scSha) = CreatePosixShellcheckZipPayload(payloadDir, "#!/bin/sh\necho 'version: 0.11.0'\n");
+        (string hlBinary, string hlSha) = CreatePosixRawToolPayload(payloadDir, "hadolint-linux-x86_64", "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.17.0'\n");
+        (string scArchive, string scSha) = CreatePosixShellcheckZipPayload(payloadDir, "#!/bin/sh\necho 'version: 0.12.0'\n");
 
         var env = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
@@ -399,7 +399,7 @@ public sealed class DoctorCommandTests : IDisposable
 
                 if (fileName.EndsWith("shellcheck.exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    return new ProcessExecutionResult(0, "version: 0.11.0", string.Empty);
+                    return new ProcessExecutionResult(0, "version: 0.12.0", string.Empty);
                 }
 
                 if (fileName == "git")
@@ -772,8 +772,8 @@ public sealed class DoctorCommandTests : IDisposable
         Directory.CreateDirectory(emptyPathDir);
 
         WritePosixExecutable(Path.Combine(binDir, "actionlint"), "#!/bin/sh\necho '1.7.12'\n");
-        WritePosixExecutable(Path.Combine(binDir, "hadolint"), "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.15.1'\n");
-        WritePosixExecutable(Path.Combine(binDir, "shellcheck"), "#!/bin/sh\necho 'version: 0.11.0'\n");
+        WritePosixExecutable(Path.Combine(binDir, "hadolint"), "#!/bin/sh\necho 'Haskell Dockerfile Linter 2.17.0'\n");
+        WritePosixExecutable(Path.Combine(binDir, "shellcheck"), "#!/bin/sh\necho 'version: 0.12.0'\n");
 
         if (createNodeModules)
         {
@@ -996,7 +996,7 @@ public sealed class DoctorCommandTests : IDisposable
     private static (string ArchivePath, string Sha256) CreatePosixShellcheckZipPayload(string dir, string scriptContent)
     {
         string stagingDir = Path.Combine(dir, "stage-shellcheck");
-        string nestedDir = Path.Combine(stagingDir, "shellcheck-v0.11.0");
+        string nestedDir = Path.Combine(stagingDir, "shellcheck-v0.12.0");
         Directory.CreateDirectory(nestedDir);
         WritePosixExecutable(Path.Combine(nestedDir, "shellcheck"), scriptContent);
 

@@ -48,7 +48,7 @@ installs or validates the .NET 11 SDK and HTTPS dev certificate via `scripts/set
 verifies `dotnet`, `node`, and `pnpm` are active, and delegates workspace provisioning to
 `node scripts/run-cli.js doctor --auto-fix`. `cadence doctor --auto-fix` runs `dotnet tool restore`
 (`.config/dotnet-tools.json`) and `dotnet restore Cadence.slnx`, provisions SHA-256-verified `actionlint`
-(`1.7.12`), `hadolint` (`2.15.1`), and `shellcheck` (`0.11.0`) in `.cadence/bin`, installs the `pnpm` workspace (`pnpm install --frozen-lockfile`), creates
+(`1.7.12`), `hadolint` (`2.17.0`), and `shellcheck` (`0.12.0`) in `.cadence/bin`, installs the `pnpm` workspace (`pnpm install --frozen-lockfile`), creates
 `.env` from `.env.example` if absent, and enables `.githooks/pre-commit`
 (`git config core.hooksPath .githooks`) only after all blocking checks pass. `make setup` passes
 `--dev --minimal` to skip prompts, HTTPS cert trust prompts, and Playwright browser downloads; pass

@@ -7,24 +7,22 @@
   <ItemGroup>
     <!-- Keep PackageVersion pins globally sorted alphabetically (OrdinalIgnoreCase); enforced by DependencyValidatorService. -->
     <!-- AI model port and providers (ADR-2630). -->
-    <PackageVersion Include="Anthropic" Version="13.14.0" />
-    <PackageVersion Include="Anthropic.Aws" Version="1.0.2" />
-    <PackageVersion Include="Anthropic.Bedrock" Version="1.0.6" />
-    <PackageVersion Include="Anthropic.Foundry" Version="1.0.0" />
-    <PackageVersion Include="Anthropic.Vertex" Version="1.0.3" />
+    <PackageVersion Include="Anthropic" Version="13.23.0" />
+    <PackageVersion Include="Anthropic.Aws" Version="1.0.5" />
+    <PackageVersion Include="Anthropic.Bedrock" Version="1.2.1" />
+    <PackageVersion Include="Anthropic.Foundry" Version="1.0.2" />
+    <PackageVersion Include="Anthropic.Vertex" Version="1.1.0" />
     <!-- Aspire AppHost & Orchestration (keep all Aspire.Hosting.* packages aligned with Aspire.AppHost.Sdk in Cadence.AppHost.csproj). -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="$(AspireHostingVersion)" />
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="$(AspireHostingVersion)" />
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="$(AspireHostingVersion)" />
     <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireHostingVersion)" />
-    <!-- AWSSDK.S3 stays on 4.0.x until a reviewed bump; the net10.0 cap (AWSSDK.Core >= 4.1.0 needs System.IO.Hashing 11.0.0) no longer applies on net11.0. -->
-    <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- FluentAssertions 8.x is commercially licensed; stay on Apache-2.0 7.2.0 until migrating to AwesomeAssertions (ADR-SECURITY-20261219-unified-spdx-license-gate-fluentassertions-apache-pin-and-cyclonedx-sboms). -->
     <PackageVersion Include="FluentAssertions" Version="7.2.0" />
     <PackageVersion Include="FluentValidation" Version="$(FluentValidationVersion)" />
-    <!-- Stay on Fluid.Core 2.41.x (security-patched 2.x) until FluidTemplateRenderer migrates to Fluid 3.x APIs (#5948). -->
-    <PackageVersion Include="Fluid.Core" Version="2.41.2" />
+    <PackageVersion Include="Fluid.Core" Version="3.0.1" />
     <PackageVersion Include="fo-dicom" Version="5.2.6" />
     <PackageVersion Include="MassTransit" Version="$(MassTransitVersion)" />
     <PackageVersion Include="MassTransit.EntityFrameworkCore" Version="$(MassTransitVersion)" />
@@ -44,7 +42,6 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(DotNetServicingVersion)" />
-    <!-- Microsoft.Extensions.AI.* stays on 10.x until a reviewed bump; net11.0 no longer requires it (ADR-2630, ADR-PLATFORM-20261207-dotnet-11-platform-upgrade). -->
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="$(DotNetAiVersion)" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="$(DotNetAiVersion)" />
@@ -54,9 +51,9 @@
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="$(IdentityModelVersion)" />
     <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="$(IdentityModelVersion)" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <!-- AI agent tools (ADR-2633): the provider-neutral function abstraction and the official MCP C# SDK. -->
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageVersion Include="Npgsql" Version="$(NpgsqlVersion)" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlVersion)" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
@@ -66,18 +63,17 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="$(OpenTelemetryInstrumentationVersion)" />
     <!-- OpenTelemetry.Instrumentation.Runtime skipped 1.20.2 (1.20.1 -> 1.21.0); pin to $(OpenTelemetryVersion) to avoid NU1603/CADDEP001. -->
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="$(OpenTelemetryVersion)" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.2.0" />
-    <!-- Stay on SonarAnalyzer.CSharp 10.6.0.109712 until new 10.37+ security-hotspot and nullability rules (S5332, S6444, S8969) are baselined (#6030). -->
-    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
-    <PackageVersion Include="SSH.NET" Version="2026.0.0" />
-    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="SSH.NET" Version="2026.0.1" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="$(IdentityModelVersion)" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(DotNetServicingVersion)" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- Transitive pin to remediate GHSA-r5w3-c3gf-w53h (affects < 18.1.2; fixed in 18.1.2). -->
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
