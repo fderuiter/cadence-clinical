@@ -7,11 +7,11 @@
   <ItemGroup>
     <!-- Keep PackageVersion pins globally sorted alphabetically (OrdinalIgnoreCase); enforced by DependencyValidatorService. -->
     <!-- AI model port and providers (ADR-2630). -->
-    <PackageVersion Include="Anthropic" Version="13.23.0" />
-    <PackageVersion Include="Anthropic.Aws" Version="1.0.5" />
-    <PackageVersion Include="Anthropic.Bedrock" Version="1.2.1" />
+    <PackageVersion Include="Anthropic" Version="13.24.0" />
+    <PackageVersion Include="Anthropic.Aws" Version="1.0.6" />
+    <PackageVersion Include="Anthropic.Bedrock" Version="1.2.2" />
     <PackageVersion Include="Anthropic.Foundry" Version="1.0.2" />
-    <PackageVersion Include="Anthropic.Vertex" Version="1.1.0" />
+    <PackageVersion Include="Anthropic.Vertex" Version="1.1.1" />
     <!-- Aspire AppHost & Orchestration (keep all Aspire.Hosting.* packages aligned with Aspire.AppHost.Sdk in Cadence.AppHost.csproj). -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="$(AspireHostingVersion)" />
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="$(AspireHostingVersion)" />
@@ -20,7 +20,7 @@
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- FluentAssertions 8.x is commercially licensed; stay on Apache-2.0 7.2.0 until migrating to AwesomeAssertions (ADR-SECURITY-20261219-unified-spdx-license-gate-fluentassertions-apache-pin-and-cyclonedx-sboms). -->
-    <PackageVersion Include="FluentAssertions" Version="7.2.0" />
+    <PackageVersion Include="FluentAssertions" Version="7.2.2" />
     <PackageVersion Include="FluentValidation" Version="$(FluentValidationVersion)" />
     <PackageVersion Include="Fluid.Core" Version="3.0.1" />
     <PackageVersion Include="fo-dicom" Version="5.2.6" />
