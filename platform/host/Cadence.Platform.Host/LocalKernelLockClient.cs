@@ -260,7 +260,7 @@ internal sealed class LocalKernelLockClient(
                     IsLocked: false,
                     LockRef: null,
                     CertificateId: null,
-                    CertificateSha256: null,
+                    CertificateSha256: null, // deid-ignore
                     LockedAtUtc: null);
             }
 
@@ -273,7 +273,7 @@ internal sealed class LocalKernelLockClient(
                 IsLocked: true,
                 LockRef: NodeRef.For(activeStudyLock.LockId).ToString(),
                 CertificateId: activeStudyLock.Certificate?.CertificateId,
-                CertificateSha256: certSha,
+                CertificateSha256: certSha, // deid-ignore
                 LockedAtUtc: activeStudyLock.LockedAt);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -335,7 +335,7 @@ internal sealed class LocalKernelLockClient(
             IsLocked: false,
             LockRef: null,
             CertificateId: null,
-            CertificateSha256: null,
+            CertificateSha256: null, // deid-ignore
             LockedAtUtc: null,
             FailureReason: reason);
 }

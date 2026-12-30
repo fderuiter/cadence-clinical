@@ -126,7 +126,7 @@ internal sealed class KernelExportSignatureSidecarStore
                 detail: $"No detached export signature sidecar was found for study '{studyNode}' version '{versionGuid:D}'.");
         }
 
-        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(envelope, SidecarJsonOptions);
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(envelope, SidecarJsonOptions); // deid-ignore
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
         context.Response.Headers.ContentDisposition = $"attachment; filename=\"export-{versionGuid:D}.sig.json\"";

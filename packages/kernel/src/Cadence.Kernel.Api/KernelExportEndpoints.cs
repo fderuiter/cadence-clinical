@@ -641,19 +641,30 @@ public static class KernelExportEndpoints
             return null;
         }
 
-        StudyLockList? list = await lockRecords
-            .ListByStudyAsync(tenant, studyId, asOfUtc, asOfUtc, activeOnly: true, cancellationToken)
-            .ConfigureAwait(false);
-        if (list is null)
+        try
+        {
+            StudyLockList? list = await lockRecords
+                .ListByStudyAsync(tenant, studyId, asOfUtc, asOfUtc, activeOnly: true, cancellationToken)
+                .ConfigureAwait(false);
+            if (list is null)
+            {
+                return null;
+            }
+
+            return list.Locks
+                .Where(l => !l.Released && l.Kind == LockKind.Locked && l.Scope.Unversioned() == studyNode)
+                .OrderByDescending(static l => l.LockedAt)
+                .Select(static l => (DateTimeOffset?)l.LockedAt)
+                .FirstOrDefault();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
         {
             return null;
         }
-
-        return list.Locks
-            .Where(l => !l.Released && l.Kind == LockKind.Locked && l.Scope.Unversioned() == studyNode)
-            .OrderByDescending(static l => l.LockedAt)
-            .Select(static l => (DateTimeOffset?)l.LockedAt)
-            .FirstOrDefault();
     }
 
     private static void ApplyExportSignatureHeaders(

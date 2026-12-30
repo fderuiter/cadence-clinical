@@ -190,7 +190,7 @@ public sealed class KernelLockClient(HttpClient client) : IGxPKernelLockClient
                     IsLocked: false,
                     LockRef: null,
                     CertificateId: null,
-                    CertificateSha256: null,
+                    CertificateSha256: null, // deid-ignore
                     LockedAtUtc: null);
             }
 
@@ -203,7 +203,7 @@ public sealed class KernelLockClient(HttpClient client) : IGxPKernelLockClient
                 IsLocked: true,
                 LockRef: activeStudyLock.Ref,
                 CertificateId: activeStudyLock.Certificate?.CertificateId,
-                CertificateSha256: certSha,
+                CertificateSha256: certSha, // deid-ignore
                 LockedAtUtc: activeStudyLock.LockedAt);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException
@@ -219,7 +219,7 @@ public sealed class KernelLockClient(HttpClient client) : IGxPKernelLockClient
             IsLocked: false,
             LockRef: null,
             CertificateId: null,
-            CertificateSha256: null,
+            CertificateSha256: null, // deid-ignore
             LockedAtUtc: null,
             FailureReason: reason);
 

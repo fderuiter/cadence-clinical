@@ -29,18 +29,37 @@ namespace Cadence.Core.GxP.Execution;
 /// <c>core.study_enrollment_sequences</c> with forced PostgreSQL Tenant RLS and single-transaction
 /// Merkle audit chaining (CORE-NFR-703).
 /// </summary>
-public sealed class PostgresGxPEnrollmentService(
-    IServiceScopeFactory scopeFactory,
-    IGxPClock clock,
-    IGxPMerkleAuditService auditService,
-    IGxPClinicalWriteLock? writeLock = null) : IGxPEnrollmentService
+public sealed class PostgresGxPEnrollmentService : IGxPEnrollmentService
 {
     private const string AuditEntityName = "GxPEnrollment";
 
-    private readonly IServiceScopeFactory _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
-    private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
-    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IGxPClock _clock;
+    private readonly IGxPMerkleAuditService _auditService;
+    private readonly IGxPClinicalWriteLock? _writeLock;
+
+    /// <summary>Initializes the PostgreSQL enrollment service for DI activation, resolving <see cref="IGxPClinicalWriteLock"/> per operation.</summary>
+    [ActivatorUtilitiesConstructor]
+    public PostgresGxPEnrollmentService(
+        IServiceScopeFactory scopeFactory,
+        IGxPClock clock,
+        IGxPMerkleAuditService auditService)
+        : this(scopeFactory, clock, auditService, writeLock: null)
+    {
+    }
+
+    /// <summary>Initializes the PostgreSQL enrollment service with an explicit <see cref="IGxPClinicalWriteLock"/> override.</summary>
+    public PostgresGxPEnrollmentService(
+        IServiceScopeFactory scopeFactory,
+        IGxPClock clock,
+        IGxPMerkleAuditService auditService,
+        IGxPClinicalWriteLock? writeLock)
+    {
+        _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+        _writeLock = writeLock;
+    }
 
     /// <inheritdoc />
     public async Task<GxPEnrollmentRecord> ScreenAsync(

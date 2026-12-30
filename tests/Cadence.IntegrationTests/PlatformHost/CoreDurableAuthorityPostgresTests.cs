@@ -415,6 +415,16 @@ public sealed class CoreDurableAuthorityPostgresTests(PlatformHostPostgresFixtur
                 .UseSetting("ConnectionStrings:cadence", connectionString)
                 .UseSetting("GATEWAY_SECRET", TestSecurityContext.GatewaySecret)
                 .UseSetting("AUDIT_LOG_SECRET_KEY", TestSecurityContext.AuditLogSecretKey);
-            builder.ConfigureTestServices(services => services.RemoveAll<IHostedService>());
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>());
+            });
         });
+
+    private sealed class UnlockedClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
 }

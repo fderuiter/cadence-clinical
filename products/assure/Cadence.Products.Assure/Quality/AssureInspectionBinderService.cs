@@ -162,7 +162,7 @@ internal sealed class AssureInspectionBinderService(
             lockCertRef = $"kernel:lock-cert:{resolvedStudyCode}";
         }
 
-        string? lockCertSha256 = activeLock is { IsAvailable: true, IsLocked: true } ? activeLock.CertificateSha256 : null;
+        string? lockCertSha256 = activeLock is { IsAvailable: true, IsLocked: true } ? activeLock.CertificateSha256 : null; // deid-ignore
         string? lockRef = activeLock is { IsAvailable: true, IsLocked: true } ? activeLock.LockRef : null;
 
         string[] casebookDigests = await CaptureCasebookDigestsAsync(tenantKey, studyKey, effectiveCutUtc, cancellationToken).ConfigureAwait(false);

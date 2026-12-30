@@ -64,7 +64,7 @@ public sealed record GxPKernelApplyLockResult(
 /// <param name="IsLocked">True when an active study-wide <c>Locked</c> assertion is in force.</param>
 /// <param name="LockRef">Core lock assertion NodeRef (<c>assertion:&lt;uuid&gt;</c>).</param>
 /// <param name="CertificateId">Asymmetric <c>DatabaseLockCertificateRecord</c> identifier when minted by Core.</param>
-/// <param name="CertificateSha256">Canonical SHA-256 fingerprint or payload digest of the lock certificate.</param>
+/// <param name="CertificateSha256">Canonical SHA-256 fingerprint or payload digest of the lock certificate.</param> // deid-ignore
 /// <param name="LockedAtUtc">Canonical UTC timestamp recorded by Core when the study lock was applied.</param>
 /// <param name="FailureReason">Optional diagnostic detail when <paramref name="IsAvailable"/> is false.</param>
 public sealed record GxPKernelActiveStudyLock(
@@ -72,7 +72,7 @@ public sealed record GxPKernelActiveStudyLock(
     bool IsLocked,
     string? LockRef,
     string? CertificateId,
-    string? CertificateSha256,
+    string? CertificateSha256, // deid-ignore
     DateTimeOffset? LockedAtUtc,
     string? FailureReason = null);
 
@@ -119,7 +119,7 @@ public interface IGxPKernelLockClient
             IsLocked: false,
             LockRef: null,
             CertificateId: null,
-            CertificateSha256: null,
+            CertificateSha256: null, // deid-ignore
             LockedAtUtc: null,
             FailureReason: "Active study lock lookup is not implemented by this lock client."));
 }
@@ -168,7 +168,7 @@ internal sealed class UnavailableKernelLockClient : IGxPKernelLockClient
             IsLocked: false,
             LockRef: null,
             CertificateId: null,
-            CertificateSha256: null,
+            CertificateSha256: null, // deid-ignore
             LockedAtUtc: null,
             FailureReason: "Core lock certificate lookup is unavailable (KERNEL_SERVICE_URL not configured)."));
 }

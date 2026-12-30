@@ -7,6 +7,7 @@ using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Recovery;
 using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Time;
 using Cadence.Database;
 using Cadence.Kernel.Recovery;
 
@@ -129,7 +130,10 @@ public static class GxPProductPostgres
             migrationsHistoryTable: CoreAuthorityDbContext.MigrationsHistoryTableName);
 
         services.Replace(ServiceDescriptor.Singleton<IGxPAuthorityStore, PostgresGxPAuthorityStore>());
-        services.Replace(ServiceDescriptor.Singleton<IGxPEnrollmentService, PostgresGxPEnrollmentService>());
+        services.Replace(ServiceDescriptor.Singleton<IGxPEnrollmentService>(static sp => new PostgresGxPEnrollmentService(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<IGxPClock>(),
+            sp.GetRequiredService<IGxPMerkleAuditService>())));
         return services;
     }
 
