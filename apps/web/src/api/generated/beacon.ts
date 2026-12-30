@@ -289,6 +289,8 @@ export interface paths {
       parameters: {
         query: {
           participantKey: string;
+          limit?: number | string;
+          cursor?: string;
         };
         header?: never;
         path: {
@@ -305,6 +307,15 @@ export interface paths {
           };
           content: {
             "application/json": components["schemas"]["Platform_BeaconEproSubmissionSummary"][];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
           };
         };
         /** @description Unauthorized */
@@ -346,6 +357,8 @@ export interface paths {
       parameters: {
         query?: {
           participantKey?: string;
+          limit?: number | string;
+          cursor?: string;
         };
         header?: never;
         path: {
@@ -362,6 +375,15 @@ export interface paths {
           };
           content: {
             "application/json": components["schemas"]["Platform_BeaconEproQuarantineSummary"][];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
           };
         };
         /** @description Unauthorized */
@@ -403,6 +425,8 @@ export interface paths {
       parameters: {
         query?: {
           participantKey?: string;
+          limit?: number | string;
+          cursor?: string;
         };
         header?: never;
         path: {
@@ -419,6 +443,15 @@ export interface paths {
           };
           content: {
             "application/json": components["schemas"]["Platform_BeaconEproDefeatedSummary"][];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
           };
         };
         /** @description Unauthorized */
