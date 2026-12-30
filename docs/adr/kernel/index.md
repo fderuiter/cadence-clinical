@@ -28,3 +28,4 @@ Architectural Decision Record inventory for **0. Clinical Kernel (K001–K037)**
 - [ADR-KERNEL-20261227-compiled-forms-keep-structure-and-item-value-format: Compiled Forms Keep Their Structure, and Collection Items State a Value Format](2026-12-27-compiled-forms-keep-structure-and-item-value-format.md) (2026-12-27)
 - [ADR-KERNEL-20261227-protocol-decisions-commit-as-one: Protocol Decisions Commit as One and Name the Revision They Were Made On](2026-12-27-protocol-decisions-commit-as-one.md) (2026-12-27)
 - [ADR-KERNEL-20261227-query-assertions-join-the-module-command: Query Assertions Join the Module Command That States Them](2026-12-27-query-assertions-join-the-module-command.md) (2026-12-27)
+- [ADR-KERNEL-20261230-deferred-notification-delivery-and-outbox-requeue-semantics: Deferred Notification Per-Recipient Delivery Semantics and Authorized Outbox Requeue](2026-12-30-deferred-notification-delivery-and-outbox-requeue-semantics.md) (2026-12-30)
