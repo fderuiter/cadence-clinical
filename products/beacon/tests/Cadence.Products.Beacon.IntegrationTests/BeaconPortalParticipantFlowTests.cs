@@ -301,7 +301,7 @@ public sealed class BeaconPortalParticipantFlowTests : IClassFixture<WebApplicat
             "pi-reconsent-1",
             tenantKey,
             new HashSet<string>(["pi"], StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
             IsParticipant: false,
             ParticipantSubject: null);

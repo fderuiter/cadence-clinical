@@ -77,6 +77,14 @@ public sealed record BeaconEproDefeatedSummary(
     DateTime CreatedAtUtc);
 
 /// <summary>
+/// Bounded keyset-paginated slice of Beacon records with opaque next-page cursor metadata.
+/// </summary>
+public sealed record BeaconPage<T>(
+    IReadOnlyList<T> Items,
+    string? NextCursor,
+    bool HasMore);
+
+/// <summary>
 /// Public contract for durable ePRO submission ingestion, quarantine, and conflict-resolution persistence in Cadence Beacon.
 /// </summary>
 public interface IBeaconEproIngestionService
@@ -105,7 +113,7 @@ public interface IBeaconEproIngestionService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Lists durable ePRO submissions for a participant within a study.
+    /// Lists durable ePRO submissions for a participant within a study (bounded to default server page size).
     /// </summary>
     Task<IReadOnlyList<BeaconEproSubmissionSummary>> ListSubmissionsAsync(
         ClinicalTenantId tenantKey,
@@ -114,7 +122,18 @@ public interface IBeaconEproIngestionService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Lists quarantined ePRO submissions for a study, optionally filtered by participant.
+    /// Lists a bounded keyset-paginated page of durable ePRO submissions for a participant within a study.
+    /// </summary>
+    Task<BeaconPage<BeaconEproSubmissionSummary>> ListSubmissionsPageAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        int? limit = null,
+        string? cursor = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists quarantined ePRO submissions for a study, optionally filtered by participant (bounded to default server page size).
     /// </summary>
     Task<IReadOnlyList<BeaconEproQuarantineSummary>> ListQuarantinedAsync(
         ClinicalTenantId tenantKey,
@@ -123,11 +142,37 @@ public interface IBeaconEproIngestionService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Lists defeated ePRO submissions for a study, optionally filtered by participant.
+    /// Lists a bounded keyset-paginated page of quarantined ePRO submissions for a study,
+    /// optionally filtered by participant and caller site scope.
+    /// </summary>
+    Task<BeaconPage<BeaconEproQuarantineSummary>> ListQuarantinedPageAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId? participantKey = null,
+        GxPCallerContext? caller = null,
+        int? limit = null,
+        string? cursor = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists defeated ePRO submissions for a study, optionally filtered by participant (bounded to default server page size).
     /// </summary>
     Task<IReadOnlyList<BeaconEproDefeatedSummary>> ListDefeatedAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalParticipantId? participantKey = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists a bounded keyset-paginated page of defeated ePRO submissions for a study,
+    /// optionally filtered by participant and caller site scope.
+    /// </summary>
+    Task<BeaconPage<BeaconEproDefeatedSummary>> ListDefeatedPageAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId? participantKey = null,
+        GxPCallerContext? caller = null,
+        int? limit = null,
+        string? cursor = null,
         CancellationToken cancellationToken = default);
 }

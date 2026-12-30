@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Security;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -24,18 +25,21 @@ internal static class BeaconEproEndpoints
         staffStudies.MapGet("/epro/submissions", ListStaffSubmissionsAsync)
             .RequireGxPCapability("beacon.epro.read")
             .Produces<IReadOnlyList<BeaconEproSubmissionSummary>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         staffStudies.MapGet("/epro/quarantined", ListStaffQuarantinedAsync)
             .RequireGxPCapability("beacon.epro.read")
             .Produces<IReadOnlyList<BeaconEproQuarantineSummary>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         staffStudies.MapGet("/epro/defeated", ListStaffDefeatedAsync)
             .RequireGxPCapability("beacon.epro.read")
             .Produces<IReadOnlyList<BeaconEproDefeatedSummary>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
     }
@@ -52,54 +56,99 @@ internal static class BeaconEproEndpoints
 
         participant.MapGet("/studies/{studyKey:guid}/epro/submissions", ListParticipantEproAsync)
             .Produces<IReadOnlyList<BeaconEproSubmissionSummary>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
     }
 
     private static async Task<IResult> ListStaffSubmissionsAsync(
         Guid studyKey,
         Guid participantKey,
+        int? limit,
+        string? cursor,
         [FromServices] IBeaconEproIngestionService eproService,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(cursor) && !BeaconCursorCodec.TryDecode(cursor, out _, out _))
+        {
+            return BeaconCursorCodec.InvalidCursorProblem();
+        }
+
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        IReadOnlyList<BeaconEproSubmissionSummary> items = await eproService
-            .ListSubmissionsAsync(caller.TenantId, new ClinicalStudyId(studyKey), new ClinicalParticipantId(participantKey), cancellationToken)
+        BeaconPage<BeaconEproSubmissionSummary> page = await eproService
+            .ListSubmissionsPageAsync(
+                caller.TenantId,
+                new ClinicalStudyId(studyKey),
+                new ClinicalParticipantId(participantKey),
+                limit,
+                cursor,
+                cancellationToken)
             .ConfigureAwait(false);
-        return TypedResults.Ok(items);
+        BeaconCursorCodec.ApplyPaginationHeaders(httpContext.Response, page.NextCursor, page.HasMore);
+        return TypedResults.Ok(page.Items);
     }
 
     private static async Task<IResult> ListStaffQuarantinedAsync(
         Guid studyKey,
         Guid? participantKey,
+        int? limit,
+        string? cursor,
         [FromServices] IBeaconEproIngestionService eproService,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(cursor) && !BeaconCursorCodec.TryDecode(cursor, out _, out _))
+        {
+            return BeaconCursorCodec.InvalidCursorProblem();
+        }
+
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
         ClinicalParticipantId? pid = participantKey.HasValue ? new ClinicalParticipantId(participantKey.Value) : null;
-        IReadOnlyList<BeaconEproQuarantineSummary> items = await eproService
-            .ListQuarantinedAsync(caller.TenantId, new ClinicalStudyId(studyKey), pid, cancellationToken)
+        BeaconPage<BeaconEproQuarantineSummary> page = await eproService
+            .ListQuarantinedPageAsync(
+                caller.TenantId,
+                new ClinicalStudyId(studyKey),
+                pid,
+                caller,
+                limit,
+                cursor,
+                cancellationToken)
             .ConfigureAwait(false);
-        return TypedResults.Ok(items);
+        BeaconCursorCodec.ApplyPaginationHeaders(httpContext.Response, page.NextCursor, page.HasMore);
+        return TypedResults.Ok(page.Items);
     }
 
     private static async Task<IResult> ListStaffDefeatedAsync(
         Guid studyKey,
         Guid? participantKey,
+        int? limit,
+        string? cursor,
         [FromServices] IBeaconEproIngestionService eproService,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(cursor) && !BeaconCursorCodec.TryDecode(cursor, out _, out _))
+        {
+            return BeaconCursorCodec.InvalidCursorProblem();
+        }
+
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
         ClinicalParticipantId? pid = participantKey.HasValue ? new ClinicalParticipantId(participantKey.Value) : null;
-        IReadOnlyList<BeaconEproDefeatedSummary> items = await eproService
-            .ListDefeatedAsync(caller.TenantId, new ClinicalStudyId(studyKey), pid, cancellationToken)
+        BeaconPage<BeaconEproDefeatedSummary> page = await eproService
+            .ListDefeatedPageAsync(
+                caller.TenantId,
+                new ClinicalStudyId(studyKey),
+                pid,
+                caller,
+                limit,
+                cursor,
+                cancellationToken)
             .ConfigureAwait(false);
-        return TypedResults.Ok(items);
+        BeaconCursorCodec.ApplyPaginationHeaders(httpContext.Response, page.NextCursor, page.HasMore);
+        return TypedResults.Ok(page.Items);
     }
 
     private static async Task<IResult> SubmitParticipantEproAsync(
@@ -135,20 +184,34 @@ internal static class BeaconEproEndpoints
 
     private static async Task<IResult> ListParticipantEproAsync(
         Guid studyKey,
+        int? limit,
+        string? cursor,
         [FromServices] IBeaconEproIngestionService eproService,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(cursor) && !BeaconCursorCodec.TryDecode(cursor, out _, out _))
+        {
+            return BeaconCursorCodec.InvalidCursorProblem();
+        }
+
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
         if (!Guid.TryParse(caller.ParticipantSubject, out Guid parsed) || parsed == Guid.Empty)
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "Invalid participant subject scope.");
         }
 
-        IReadOnlyList<BeaconEproSubmissionSummary> items = await eproService
-            .ListSubmissionsAsync(caller.TenantId, new ClinicalStudyId(studyKey), new ClinicalParticipantId(parsed), cancellationToken)
+        BeaconPage<BeaconEproSubmissionSummary> page = await eproService
+            .ListSubmissionsPageAsync(
+                caller.TenantId,
+                new ClinicalStudyId(studyKey),
+                new ClinicalParticipantId(parsed),
+                limit,
+                cursor,
+                cancellationToken)
             .ConfigureAwait(false);
-        return TypedResults.Ok(items);
+        BeaconCursorCodec.ApplyPaginationHeaders(httpContext.Response, page.NextCursor, page.HasMore);
+        return TypedResults.Ok(page.Items);
     }
 }

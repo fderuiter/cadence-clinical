@@ -266,7 +266,7 @@ public interface IBeaconOfflineReplayService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Returns all attributable offline submission receipts recorded for a participant.
+    /// Returns attributable offline submission receipts recorded for a participant (bounded to default server page size).
     /// </summary>
     /// <param name="tenantKey">Typed tenant identifier.</param>
     /// <param name="studyKey">Typed study identifier.</param>
@@ -277,5 +277,23 @@ public interface IBeaconOfflineReplayService
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns a bounded keyset-paginated page of attributable offline submission receipts recorded for a participant.
+    /// </summary>
+    /// <param name="tenantKey">Typed tenant identifier.</param>
+    /// <param name="studyKey">Typed study identifier.</param>
+    /// <param name="participantKey">Typed participant identifier.</param>
+    /// <param name="limit">Optional page size clamped to 1..200 (default 50).</param>
+    /// <param name="cursor">Optional opaque keyset pagination cursor.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Paginated slice of offline submission receipts.</returns>
+    Task<BeaconPage<OfflineSubmissionResult>> ListReceiptsPageAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        int? limit = null,
+        string? cursor = null,
         CancellationToken cancellationToken = default);
 }

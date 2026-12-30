@@ -99,8 +99,9 @@ public static class Program
         var export = AddBranch(gxp, "export", "Offline DB-free cryptographic verification of protected clinical exports (CORE-NFR-710)");
         AddCommand(export, "verify", "Verifies ECDSA-P256-SHA256 signatures and SHA-256 digests on detached export files or ZIP archives without database access", GxPExportCommands.ConfigureVerify);
 
-        var compliance = AddBranch(gxp, "compliance", "Pre-deployment regulatory applicability matrix and control-evidence verification (CORE-NFR-701)");
+        var compliance = AddBranch(gxp, "compliance", "Pre-deployment regulatory applicability and ASVS 5.0.0 control-evidence verification (CORE-NFR-701, PLAT-NFR-701, CORE-NFR-702)");
         AddCommand(compliance, "verify", "Validates the 8-framework regulatory applicability matrix, owner approvals, deviations, and repository evidence paths offline", GxPComplianceCommands.ConfigureVerify);
+        AddCommand(compliance, "verify-asvs", "Validates the OWASP ASVS 5.0.0 L2/L3 control matrix, approved exclusions, and repository evidence paths offline", GxPComplianceCommands.ConfigureVerifyAsvs);
 
         var db = AddBranch(root, "db", "Database management and migrations");
         AddCommand(db, "reset", "Resets the local PostgreSQL database and applies all migrations", DbCommands.Reset);

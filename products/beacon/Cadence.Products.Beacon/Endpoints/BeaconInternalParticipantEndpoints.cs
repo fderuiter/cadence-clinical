@@ -387,19 +387,27 @@ public static partial class BeaconInternalParticipantEndpoints
 
     private static async Task<IResult> ListOfflineSubmissionsAsync(
         Guid studyKey,
+        int? limit,
+        string? cursor,
         [FromServices] IBeaconOfflineReplayService replayService,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(cursor) && !BeaconCursorCodec.TryDecode(cursor, out _, out _))
+        {
+            return BeaconCursorCodec.InvalidCursorProblem();
+        }
+
         if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey))
         {
             return ForbiddenScope("Invalid participant subject scope.");
         }
 
-        IReadOnlyList<OfflineSubmissionResult> receipts = await replayService
-            .ListReceiptsAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, cancellationToken)
+        BeaconPage<OfflineSubmissionResult> page = await replayService
+            .ListReceiptsPageAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, limit, cursor, cancellationToken)
             .ConfigureAwait(false);
-        return TypedResults.Ok(receipts);
+        BeaconCursorCodec.ApplyPaginationHeaders(httpContext.Response, page.NextCursor, page.HasMore);
+        return TypedResults.Ok(page.Items);
     }
 
     private static async Task<IResult> SubmitEproAsync(
@@ -447,19 +455,27 @@ public static partial class BeaconInternalParticipantEndpoints
 
     private static async Task<IResult> ListEproAsync(
         Guid studyKey,
+        int? limit,
+        string? cursor,
         [FromServices] IBeaconEproIngestionService eproService,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(cursor) && !BeaconCursorCodec.TryDecode(cursor, out _, out _))
+        {
+            return BeaconCursorCodec.InvalidCursorProblem();
+        }
+
         if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey))
         {
             return ForbiddenScope("Invalid participant subject scope.");
         }
 
-        IReadOnlyList<BeaconEproSubmissionSummary> items = await eproService
-            .ListSubmissionsAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, cancellationToken)
+        BeaconPage<BeaconEproSubmissionSummary> page = await eproService
+            .ListSubmissionsPageAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, limit, cursor, cancellationToken)
             .ConfigureAwait(false);
-        return TypedResults.Ok(items);
+        BeaconCursorCodec.ApplyPaginationHeaders(httpContext.Response, page.NextCursor, page.HasMore);
+        return TypedResults.Ok(page.Items);
     }
 
     private static bool TryResolveParticipant(

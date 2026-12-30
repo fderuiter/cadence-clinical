@@ -422,9 +422,19 @@ internal static class BeaconSubjectEndpoints
         }
 
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (SubjectAuthority.AuthorizeParticipantChange(caller, ReadRawTenantId(httpContext)) is { } authError)
+        {
+            return authError.ToProblemResult();
+        }
+
         if (!scopeGuard.CanAccessStudy(caller, request.StudyKey))
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: "BEACON.SCOPE_DENIED", detail: "Caller lacks study scope.");
+        }
+
+        if (await CheckSubjectScopeAsync(service, scopeGuard, caller, request.SubjectKey, ct).ConfigureAwait(false) is { } scopeDenied)
+        {
+            return scopeDenied;
         }
 
         Result<SubjectConsentResponse> result = await service.ReconsentAmendmentAsync(caller, request, reason, ct).ConfigureAwait(false);

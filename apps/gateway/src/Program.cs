@@ -44,7 +44,14 @@ if (string.IsNullOrWhiteSpace(oidcAudience) && !builder.Environment.IsDevelopmen
         "OIDC_AUDIENCE must be set outside Development to the API audience the web client's tokens carry (for example cadence-api).");
 }
 
+bool isDevOrTest = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test");
 string? oidcMetadataAddress = builder.Configuration["OIDC_METADATA_ADDRESS"];
+bool requireHttpsMetadata = builder.Configuration.GetValue("OIDC_REQUIRE_HTTPS_METADATA", true);
+if (!isDevOrTest && !requireHttpsMetadata)
+{
+    throw new InvalidOperationException(
+        "OIDC_REQUIRE_HTTPS_METADATA must be true outside Development/Test.");
+}
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -55,7 +62,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             options.MetadataAddress = oidcMetadataAddress;
         }
 
-        options.RequireHttpsMetadata = builder.Configuration.GetValue("OIDC_REQUIRE_HTTPS_METADATA", true);
+        options.RequireHttpsMetadata = requireHttpsMetadata;
         options.MapInboundClaims = false;
         options.TokenValidationParameters.ValidIssuer = oidcAuthority;
         options.TokenValidationParameters.NameClaimType = CadenceClaimTypes.Subject;
@@ -98,6 +105,9 @@ builder.Services.AddOptions<SignatureCredentialOptions>()
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
         "OIDC_TOKEN_ENDPOINT must resolve to an absolute http or https URI.")
     .Validate(
+        options => isDevOrTest || options.TokenEndpoint is { IsAbsoluteUri: true, Scheme: "https" },
+        "OIDC_TOKEN_ENDPOINT must use https outside Development/Test.")
+    .Validate(
         options => !string.IsNullOrWhiteSpace(options.ClientId),
         "OIDC_SIGNATURE_CLIENT_ID must not be empty or whitespace.")
     .ValidateOnStart();
@@ -133,9 +143,17 @@ string? TryResolveServiceUrl(CadenceService service)
             : null;
     }
 
-    return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-        ? url
-        : throw new InvalidOperationException($"{service.UrlVariable} must be an absolute http or https URL (was '{url}').");
+    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+    {
+        throw new InvalidOperationException($"{service.UrlVariable} must be an absolute http or https URL (was '{url}').");
+    }
+
+    if (!isDevOrTest && uri.Scheme != Uri.UriSchemeHttps)
+    {
+        throw new InvalidOperationException($"{service.UrlVariable} must use https outside Development/Test (was '{url}').");
+    }
+
+    return url;
 }
 
 // The routes and clusters come from the service topology manifest (#5315). Every route must lead to paths its service

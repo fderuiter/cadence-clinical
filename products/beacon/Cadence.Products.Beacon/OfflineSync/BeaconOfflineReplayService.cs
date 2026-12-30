@@ -220,16 +220,49 @@ public sealed class BeaconOfflineReplayService(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
+        CancellationToken cancellationToken = default) =>
+        (await ListReceiptsPageAsync(tenantKey, studyKey, participantKey, limit: null, cursor: null, cancellationToken)
+            .ConfigureAwait(false)).Items;
+
+    public async Task<BeaconPage<OfflineSubmissionResult>> ListReceiptsPageAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        int? limit = null,
+        string? cursor = null,
         CancellationToken cancellationToken = default)
     {
-        List<BeaconOfflineSubmissionReceipt> rows = await _db.OfflineSubmissionReceipts
+        int boundedLimit = BeaconCursorCodec.ClampLimit(limit);
+        IQueryable<BeaconOfflineSubmissionReceipt> query = _db.OfflineSubmissionReceipts
             .AsNoTracking()
-            .Where(r => r.TenantId == tenantKey && r.StudyKey == studyKey && r.ParticipantKey == participantKey)
+            .Where(r => r.TenantId == tenantKey && r.StudyKey == studyKey && r.ParticipantKey == participantKey);
+
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            if (!BeaconCursorCodec.TryDecode(cursor, out long cursorTicks, out Guid cursorId))
+            {
+                throw new BeaconInvalidCursorException("Malformed pagination cursor.");
+            }
+
+            var cursorTimestamp = new DateTimeOffset(cursorTicks, TimeSpan.Zero);
+            query = query.Where(r => r.ConfirmedAtUtc > cursorTimestamp
+                || (r.ConfirmedAtUtc == cursorTimestamp && r.Id.CompareTo(cursorId) > 0));
+        }
+
+        List<BeaconOfflineSubmissionReceipt> rows = await query
             .OrderBy(r => r.ConfirmedAtUtc)
+            .ThenBy(r => r.Id)
+            .Take(boundedLimit + 1)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return [.. rows.Select(static r => new OfflineSubmissionResult(
+        bool hasMore = rows.Count > boundedLimit;
+        if (hasMore)
+        {
+            rows.RemoveAt(boundedLimit);
+        }
+
+        List<OfflineSubmissionResult> items = [.. rows.Select(static r => new OfflineSubmissionResult(
             true,
             false,
             r.Id,
@@ -239,6 +272,12 @@ public sealed class BeaconOfflineReplayService(
             200,
             null,
             null))];
+
+        string? nextCursor = hasMore && rows.Count > 0
+            ? BeaconCursorCodec.Encode(rows[^1].ConfirmedAtUtc, rows[^1].Id)
+            : null;
+
+        return new BeaconPage<OfflineSubmissionResult>(items, nextCursor, hasMore);
     }
 
     private static GxPAuditEntryInput CreateDenialAudit(

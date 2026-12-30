@@ -129,6 +129,7 @@ public static class BeaconEndpoints
 
         participant.MapGet("/studies/{studyKey:guid}/offline-submissions", ListOfflineSubmissionsAsync)
             .Produces<IReadOnlyList<OfflineSubmissionResult>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         participant.MapBeaconParticipantEproRoutes();
@@ -394,21 +395,29 @@ public static class BeaconEndpoints
 
     private static async Task<IResult> ListOfflineSubmissionsAsync(
         Guid studyKey,
+        int? limit,
+        string? cursor,
         [FromServices] IBeaconOfflineReplayService replayService,
         [FromServices] IGxPScopeGuard scopeGuard,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(cursor) && !BeaconCursorCodec.TryDecode(cursor, out _, out _))
+        {
+            return BeaconCursorCodec.InvalidCursorProblem();
+        }
+
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
         if (!TryParseParticipantKey(caller, out ClinicalParticipantId participantKey))
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: "Invalid participant subject scope.");
         }
 
-        IReadOnlyList<OfflineSubmissionResult> receipts = await replayService
-            .ListReceiptsAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, cancellationToken)
+        BeaconPage<OfflineSubmissionResult> page = await replayService
+            .ListReceiptsPageAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, limit, cursor, cancellationToken)
             .ConfigureAwait(false);
-        return TypedResults.Ok(receipts);
+        BeaconCursorCodec.ApplyPaginationHeaders(httpContext.Response, page.NextCursor, page.HasMore);
+        return TypedResults.Ok(page.Items);
     }
 
     private static bool TryParseParticipantKey(GxPCallerContext caller, out ClinicalParticipantId participantKey)

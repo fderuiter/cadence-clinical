@@ -40,6 +40,7 @@ public sealed partial class BeaconConsentService(
 {
     private readonly BeaconDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
+    private readonly BeaconStaffSiteScopeGuard _siteScopeGuard = new(db ?? throw new ArgumentNullException(nameof(db)));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<BeaconDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
@@ -404,6 +405,7 @@ public sealed partial class BeaconConsentService(
     {
         ArgumentNullException.ThrowIfNull(caller);
         ValidateAuthenticatedActor(caller);
+        await _siteScopeGuard.EnsureStaffCanAccessParticipantAsync(caller, tenantKey, studyKey, participantKey, cancellationToken).ConfigureAwait(false);
         ArgumentException.ThrowIfNullOrWhiteSpace(templateCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(requiredRevision);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
@@ -489,6 +491,7 @@ public sealed partial class BeaconConsentService(
     {
         ArgumentNullException.ThrowIfNull(caller);
         ValidateAuthenticatedActor(caller);
+        await _siteScopeGuard.EnsureStaffCanAccessParticipantAsync(caller, tenantKey, studyKey, participantKey, cancellationToken).ConfigureAwait(false);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
         DateTimeOffset now = _clock.UtcNow;

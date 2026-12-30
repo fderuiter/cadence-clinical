@@ -239,25 +239,32 @@ public sealed class EConsentCompletedConsumer(
 
     private static ClinicalTenantId ResolveTenantId(Headers headers)
     {
-        if (headers.TryGetHeader("X-Tenant-Id", out object? raw))
+        if (!headers.TryGetHeader("X-Tenant-Id", out object? raw))
         {
-            string? text = raw?.ToString();
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                if (Guid.TryParse(text.Trim(), out Guid parsed) && parsed != Guid.Empty)
-                {
-                    return new ClinicalTenantId(parsed);
-                }
-
-                byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"tenant:{text.Trim().ToLowerInvariant()}"));
-                Span<byte> bytes = hash.AsSpan(0, 16);
-                bytes[6] = (byte)((bytes[6] & 0x0F) | 0x50);
-                bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
-                return new ClinicalTenantId(new Guid(bytes));
-            }
+            throw new ConsentEventRejectedException("EConsentCompletedEvent requires a non-empty X-Tenant-Id header.");
         }
 
-        return new ClinicalTenantId(Guid.Parse("01900000-0000-7000-8000-000000000001"));
+        string? text = raw?.ToString()?.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new ConsentEventRejectedException("EConsentCompletedEvent requires a non-empty X-Tenant-Id header.");
+        }
+
+        if (Guid.TryParse(text, out Guid parsed))
+        {
+            if (parsed == Guid.Empty)
+            {
+                throw new ConsentEventRejectedException("EConsentCompletedEvent requires a non-empty X-Tenant-Id header.");
+            }
+
+            return new ClinicalTenantId(parsed);
+        }
+
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"tenant:{text.ToLowerInvariant()}"));
+        Span<byte> bytes = hash.AsSpan(0, 16);
+        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x50);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new ClinicalTenantId(new Guid(bytes));
     }
 
     private static IDisposable? TryBeginServiceAuditScope(IServiceProvider sp, string actorId, string reason)

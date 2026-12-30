@@ -145,7 +145,7 @@ public sealed class GatewayOpenApiTests
 
             foreach (CadenceService service in ServiceTopology.Services)
             {
-                host.UseSetting(service.UrlVariable, $"http://127.0.0.1:{service.Port}");
+                host.UseSetting(service.UrlVariable, $"https://127.0.0.1:{service.Port}");
             }
 
             host.ConfigureTestServices(services =>

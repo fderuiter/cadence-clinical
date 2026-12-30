@@ -114,7 +114,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
             actorId,
             tenantKey,
             new HashSet<string>(["crc"], StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(["SITE-01"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
             IsParticipant: false,
             ParticipantSubject: null,
