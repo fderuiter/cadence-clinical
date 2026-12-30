@@ -24,12 +24,8 @@ namespace Cadence.Products.Beacon.Endpoints;
 /// Internal-only participant endpoint group hosted on <c>Cadence.Platform.Host</c> behind
 /// <see cref="BeaconInternalEdgeDefaults.Scheme"/> HMAC authentication.
 /// </summary>
-public static class BeaconInternalParticipantEndpoints
+public static partial class BeaconInternalParticipantEndpoints
 {
-    private const int MaxSigTokenBatchSize = 16;
-    private const int MaxSigTokenIdLength = 96;
-    private const string ParticipantSigTokenPrefix = "participant-sig:";
-
     /// <summary>
     /// Maps <c>/internal/v1/beacon/participant/*</c> for mediated calls from <c>Cadence.Beacon.Portal</c>.
     /// </summary>
@@ -257,10 +253,12 @@ public static class BeaconInternalParticipantEndpoints
         Guid studyKey,
         [FromBody] ParticipantConsentSubmissionRequest request,
         [FromServices] IBeaconConsentService consentService,
+        [FromServices] IGxPSingleUseTokenStore sigTokenUseStore,
+        [FromServices] IClock clock,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(BeaconInternalEdgeContext.ResolveVerifiedSigTokenId(httpContext)))
+        if (!IsValidSigTokenId(BeaconInternalEdgeContext.ResolveVerifiedSigTokenId(httpContext), out _))
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
@@ -277,6 +275,18 @@ public static class BeaconInternalParticipantEndpoints
             return ForbiddenScope("Participant consent submission does not match the authenticated participant scope.");
         }
 
+        (bool accepted, string verifiedSigTokenId, IResult? failureResult) = await TryConsumeAppliedSigTokenAsync(
+            httpContext,
+            caller.TenantId,
+            sigTokenUseStore,
+            clock,
+            "Consent capture requires a verified single-use step-up signature token.",
+            cancellationToken).ConfigureAwait(false);
+        if (!accepted)
+        {
+            return failureResult!;
+        }
+
         ParticipantConsentSubmissionRequest normalized = request with
         {
             TenantKey = caller.TenantId,
@@ -285,7 +295,7 @@ public static class BeaconInternalParticipantEndpoints
         };
 
         ParticipantConsentCaptureOutcome outcome = await consentService
-            .SubmitConsentAsync(caller, normalized, cancellationToken)
+            .SubmitConsentAsync(caller, normalized, cancellationToken, verifiedSigTokenId)
             .ConfigureAwait(false);
 
         if (outcome.Succeeded && outcome.Confirmation is not null)
@@ -310,10 +320,12 @@ public static class BeaconInternalParticipantEndpoints
         Guid studyKey,
         [FromBody] BeaconEndpoints.ReasonRequest request,
         [FromServices] IBeaconConsentService consentService,
+        [FromServices] IGxPSingleUseTokenStore sigTokenUseStore,
+        [FromServices] IClock clock,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(BeaconInternalEdgeContext.ResolveVerifiedSigTokenId(httpContext)))
+        if (!IsValidSigTokenId(BeaconInternalEdgeContext.ResolveVerifiedSigTokenId(httpContext), out _))
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
@@ -326,8 +338,20 @@ public static class BeaconInternalParticipantEndpoints
             return ForbiddenScope("Invalid participant subject scope.");
         }
 
+        (bool accepted, string verifiedSigTokenId, IResult? failureResult) = await TryConsumeAppliedSigTokenAsync(
+            httpContext,
+            caller.TenantId,
+            sigTokenUseStore,
+            clock,
+            "Consent withdrawal requires a verified single-use step-up signature token.",
+            cancellationToken).ConfigureAwait(false);
+        if (!accepted)
+        {
+            return failureResult!;
+        }
+
         ParticipantEligibilityStatus status = await consentService
-            .WithdrawConsentAsync(caller, caller.TenantId, new ClinicalStudyId(studyKey), participantKey, request.Reason, cancellationToken)
+            .WithdrawConsentAsync(caller, caller.TenantId, new ClinicalStudyId(studyKey), participantKey, request.Reason, cancellationToken, verifiedSigTokenId)
             .ConfigureAwait(false);
         return TypedResults.Ok(status);
     }
@@ -436,73 +460,6 @@ public static class BeaconInternalParticipantEndpoints
             .ListSubmissionsAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(items);
-    }
-
-    private static async Task<IResult> ConsumeSigTokensAsync(
-        [FromBody] EdgeSigTokenConsumeRequest request,
-        [FromServices] IGxPSingleUseTokenStore sigTokenUseStore,
-        [FromServices] IClock clock,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        if (!TryResolveParticipant(httpContext, out _, out _))
-        {
-            return ForbiddenScope("Invalid participant subject scope.");
-        }
-
-        if (request.Uses is null || request.Uses.Count == 0 || request.Uses.Count > MaxSigTokenBatchSize)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "INVALID_SIG_TOKEN_BATCH",
-                detail: $"Signature token consumption requires between 1 and {MaxSigTokenBatchSize} token entries.");
-        }
-
-        DateTimeOffset now = clock.UtcNow;
-        DateTimeOffset maxRetainUntil = now + BeaconInternalEdgeProtocol.SigTokenMaxRetention;
-        var prefixedUses = new List<(string TokenId, DateTimeOffset RetainUntil)>(request.Uses.Count);
-        foreach (EdgeSigTokenConsumeItem item in request.Uses)
-        {
-            if (string.IsNullOrWhiteSpace(item.TokenId))
-            {
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "INVALID_SIG_TOKEN_ID",
-                    detail: "Signature token identifier must be non-empty.");
-            }
-
-            string trimmedTokenId = item.TokenId.Trim();
-            if (trimmedTokenId.Length > MaxSigTokenIdLength)
-            {
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "INVALID_SIG_TOKEN_ID",
-                    detail: $"Signature token identifier must not exceed {MaxSigTokenIdLength} characters.");
-            }
-
-            if (item.RetainUntil <= now || item.RetainUntil > maxRetainUntil)
-            {
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "INVALID_SIG_TOKEN_RETENTION",
-                    detail: $"Signature token retain_until must be in the future and no more than {(int)BeaconInternalEdgeProtocol.SigTokenMaxRetention.TotalSeconds} seconds ahead.");
-            }
-
-            prefixedUses.Add((ParticipantSigTokenPrefix + trimmedTokenId, item.RetainUntil));
-        }
-
-        bool recorded = await sigTokenUseStore
-            .TryRecordFirstUseBatchAsync(prefixedUses, cancellationToken)
-            .ConfigureAwait(false);
-        if (!recorded)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "SIG_TOKEN_REPLAYED",
-                detail: "Signature token has already been consumed.");
-        }
-
-        return TypedResults.Ok(new { consumed = prefixedUses.Count });
     }
 
     private static bool TryResolveParticipant(

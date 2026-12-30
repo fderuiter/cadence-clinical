@@ -128,7 +128,8 @@ public sealed partial class BeaconConsentService(
     public async Task<ParticipantConsentCaptureOutcome> SubmitConsentAsync(
         GxPCallerContext caller,
         ParticipantConsentSubmissionRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? verifiedSigTokenId = null)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(request);
@@ -281,6 +282,7 @@ public sealed partial class BeaconConsentService(
                 pinned.DocumentDigestSha256,
                 $"Participant consent capture for {pinned.TemplateCode} {pinned.ConsentRevision} ({pinned.Locale})"));
 
+            string? normalizedSigTokenId = string.IsNullOrWhiteSpace(verifiedSigTokenId) ? null : verifiedSigTokenId.Trim();
             GxPAuditChainEntry auditEntry = await _auditService.StageAppendAsync(_db, new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
@@ -295,6 +297,7 @@ public sealed partial class BeaconConsentService(
                     revision = pinned.ConsentRevision,
                     locale = pinned.Locale,
                     signature_id = signatureReceipt.SignatureId,
+                    sig_token_id = normalizedSigTokenId,
                     signer_display_name = verifiedSignerDisplayName,
                     comprehension_score = comprehensionData.Score,
                     liveness_score = recordedLivenessScore,
@@ -440,7 +443,8 @@ public sealed partial class BeaconConsentService(
         ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
         string reason,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? verifiedSigTokenId = null)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ValidateAuthenticatedActor(caller);
@@ -449,6 +453,7 @@ public sealed partial class BeaconConsentService(
 
         DateTimeOffset now = _clock.UtcNow;
         string trimmedReason = reason.Trim();
+        string? normalizedSigTokenId = string.IsNullOrWhiteSpace(verifiedSigTokenId) ? null : verifiedSigTokenId.Trim();
 
         await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
@@ -466,6 +471,7 @@ public sealed partial class BeaconConsentService(
                 {
                     participant_key = participantKey.Value,
                     withdrawn_at_utc = now,
+                    sig_token_id = normalizedSigTokenId,
                 }),
                 now), ct).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);

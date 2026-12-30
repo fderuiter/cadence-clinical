@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Cadence.Products.Beacon;
@@ -57,7 +58,57 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
                 {
                     options.InternalKey = configuration[BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable]
                         ?? configuration[BeaconInternalEdgeProtocol.InternalKeyConfigurationKey];
+                    long? maxBodyBytes = configuration.GetValue<long?>("Beacon:InternalEdge:MaxBodyBytes");
+                    if (maxBodyBytes is > 0)
+                    {
+                        options.MaxBodyBytes = maxBodyBytes.Value;
+                    }
                 });
+
+        services.AddOptions<BeaconInternalEdgeOptions>(BeaconInternalEdgeDefaults.Scheme)
+            .Validate<IServiceProvider>(
+                (options, sp) =>
+                {
+                    IHostEnvironment? env = sp.GetService<IHostEnvironment>();
+                    bool isDevOrTest = env is null || env.IsDevelopment() || env.IsEnvironment("Test");
+                    if (options.InternalKey is null)
+                    {
+                        return isDevOrTest;
+                    }
+
+                    return options.InternalKey.Trim().Length >= BeaconInternalEdgeProtocol.MinimumKeyLength;
+                },
+                $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} (or {BeaconInternalEdgeProtocol.InternalKeyConfigurationKey}) must be at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters (required outside Development/Test).")
+            .Validate<IServiceProvider>(
+                (options, sp) =>
+                {
+                    if (string.IsNullOrWhiteSpace(options.InternalKey))
+                    {
+                        return true;
+                    }
+
+                    IConfiguration cfg = sp.GetService<IConfiguration>() ?? configuration;
+                    string trimmed = options.InternalKey.Trim();
+                    string?[] forbidden =
+                    [
+                        cfg["GATEWAY_SECRET"],
+                        cfg["Security:GatewaySecret"],
+                        cfg["BEACON_PORTAL_SIGNATURE_SECRET"],
+                        cfg["BeaconPortal:SignatureSigningSecret"],
+                    ];
+                    foreach (string? other in forbidden)
+                    {
+                        if (!string.IsNullOrWhiteSpace(other)
+                            && string.Equals(trimmed, other.Trim(), StringComparison.Ordinal))
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                },
+                $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} must be cryptographically distinct from GATEWAY_SECRET and BEACON_PORTAL_SIGNATURE_SECRET.")
+            .ValidateOnStart();
 
         services.Configure<DemographicsEncryptionOptions>(options =>
         {

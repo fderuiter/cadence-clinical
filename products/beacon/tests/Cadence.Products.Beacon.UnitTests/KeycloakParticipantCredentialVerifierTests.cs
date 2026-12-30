@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 using Cadence.Beacon.Edge.Contracts;
 using Cadence.Beacon.Portal;
+using Cadence.Kernel.Time;
 
 using FluentAssertions;
 
@@ -25,16 +26,26 @@ namespace Cadence.Products.Beacon.UnitTests;
 
 public sealed class KeycloakParticipantCredentialVerifierTests
 {
+    private const string TestIssuer = "https://idp.cadence.test/realms/cadence";
     private const string TokenEndpoint = "https://idp.cadence.test/realms/cadence/protocol/openid-connect/token";
     private const string LogoutEndpoint = "https://idp.cadence.test/realms/cadence/protocol/openid-connect/logout";
 
+    private static readonly SymmetricSecurityKey TestSigningKey =
+        new(Encoding.UTF8.GetBytes("cadence-unit-test-backchannel-signing-key-0123456789")); // pragma: allowlist secret
+
+    private static readonly IOptions<BeaconPortalAuthOptions> DefaultAuthOptions = Options.Create(new BeaconPortalAuthOptions
+    {
+        OidcValidIssuer = TestIssuer,
+        OidcSigningKey = TestSigningKey,
+    });
+
     [Fact]
-    public async Task VerifyAsync_ValidCredentials_PostsDedicatedClientAndTotp_VerifiesSub_AndRevokesRefreshToken()
+    public async Task VerifyAsync_ValidCredentials_PostsDedicatedClientAndTotp_VerifiesJwtClaims_AndRevokesRefreshToken()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         EdgeTenantId tenantId = EdgeTenantId.New();
         string subject = EdgeParticipantId.New().ToString();
-        string accessToken = MintBackChannelJwt(subject);
+        string accessToken = MintBackChannelJwt(subject, tenantId);
 
         var captured = new List<(Uri Uri, Dictionary<string, string> Form)>();
         using var handler = new StubHttpHandler(async (req, token) =>
@@ -70,6 +81,8 @@ public sealed class KeycloakParticipantCredentialVerifierTests
                 ClientId = ParticipantSignatureCredentialOptions.DefaultClientId,
                 ClientSecret = "confidential-secret", // pragma: allowlist secret
             }),
+            DefaultAuthOptions,
+            SystemClock.Instance,
             NullLogger<KeycloakParticipantCredentialVerifier>.Instance,
             new HttpContextAccessor { HttpContext = httpContext });
 
@@ -110,7 +123,7 @@ public sealed class KeycloakParticipantCredentialVerifierTests
             {
                 return Task.FromResult(JsonResponse(
                     HttpStatusCode.OK,
-                    new { access_token = MintBackChannelJwt(otherSubject), refresh_token = "ephemeral-refresh-2" }));
+                    new { access_token = MintBackChannelJwt(otherSubject, tenantId), refresh_token = "ephemeral-refresh-2" }));
             }
 
             if (req.RequestUri.AbsoluteUri == LogoutEndpoint)
@@ -126,6 +139,8 @@ public sealed class KeycloakParticipantCredentialVerifierTests
         var verifier = new KeycloakParticipantCredentialVerifier(
             httpClient,
             Options.Create(new ParticipantSignatureCredentialOptions { TokenEndpoint = new Uri(TokenEndpoint) }),
+            DefaultAuthOptions,
+            SystemClock.Instance,
             NullLogger<KeycloakParticipantCredentialVerifier>.Instance);
 
         ParticipantCredentialCheckResult result = await verifier.VerifyAsync(
@@ -133,6 +148,96 @@ public sealed class KeycloakParticipantCredentialVerifierTests
 
         result.Outcome.Should().Be(ParticipantCredentialCheckOutcome.Invalid);
         logoutCalled.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("invalid_signature")]
+    [InlineData("wrong_issuer")]
+    [InlineData("expired")]
+    [InlineData("staff_azp")]
+    [InlineData("wrong_azp")]
+    [InlineData("staff_audience")]
+    [InlineData("wrong_tenant")]
+    [InlineData("missing_participant_role")]
+    public async Task VerifyAsync_InvalidBackChannelJwtClaimsOrSignature_ReturnsInvalid_AndRevokesRefreshToken(string failureMode)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        EdgeTenantId tenantId = EdgeTenantId.New();
+        string subject = EdgeParticipantId.New().ToString();
+        bool logoutCalled = false;
+
+        string badJwt = failureMode switch
+        {
+            "invalid_signature" => MintBackChannelJwt(
+                subject,
+                tenantId,
+                signingKey: new SymmetricSecurityKey(Encoding.UTF8.GetBytes("wrong-backchannel-signing-key-9999999999999999"))), // pragma: allowlist secret
+            "wrong_issuer" => MintBackChannelJwt(subject, tenantId, issuer: "https://evil.example/realms/other"),
+            "expired" => MintBackChannelJwt(subject, tenantId, expires: SystemClock.Instance.UtcNow.AddMinutes(-2).UtcDateTime),
+            "staff_azp" => MintBackChannelJwt(subject, tenantId, azp: BeaconPortalAuthOptions.ForbiddenStaffClientId),
+            "wrong_azp" => MintBackChannelJwt(subject, tenantId, azp: "some-other-client"),
+            "staff_audience" => MintBackChannelJwt(subject, tenantId, audience: BeaconPortalAuthOptions.ForbiddenStaffAudience),
+            "wrong_tenant" => MintBackChannelJwt(subject, EdgeTenantId.New()),
+            "missing_participant_role" => MintBackChannelJwt(subject, tenantId, roles: ["crc"]),
+            _ => throw new ArgumentOutOfRangeException(nameof(failureMode)),
+        };
+
+        using var handler = new StubHttpHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsoluteUri == TokenEndpoint)
+            {
+                return Task.FromResult(JsonResponse(
+                    HttpStatusCode.OK,
+                    new { access_token = badJwt, refresh_token = "ephemeral-refresh-bad" }));
+            }
+
+            if (req.RequestUri.AbsoluteUri == LogoutEndpoint)
+            {
+                logoutCalled = true;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        });
+
+        using HttpClient httpClient = new(handler);
+        var verifier = new KeycloakParticipantCredentialVerifier(
+            httpClient,
+            Options.Create(new ParticipantSignatureCredentialOptions { TokenEndpoint = new Uri(TokenEndpoint) }),
+            DefaultAuthOptions,
+            SystemClock.Instance,
+            NullLogger<KeycloakParticipantCredentialVerifier>.Instance);
+
+        ParticipantCredentialCheckResult result = await verifier.VerifyAsync(
+            tenantId, subject, "valid-pass-3!", null, ct);
+
+        result.Outcome.Should().Be(ParticipantCredentialCheckOutcome.Invalid);
+        logoutCalled.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task VerifyAsync_RedirectResponseFromTokenEndpoint_ReturnsUnavailable()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var handler = new StubHttpHandler((_, _) =>
+        {
+            var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+            redirect.Headers.Location = new Uri("https://evil.example/steal-credentials");
+            return Task.FromResult(redirect);
+        });
+
+        using HttpClient httpClient = new(handler);
+        var verifier = new KeycloakParticipantCredentialVerifier(
+            httpClient,
+            Options.Create(new ParticipantSignatureCredentialOptions { TokenEndpoint = new Uri(TokenEndpoint) }),
+            DefaultAuthOptions,
+            SystemClock.Instance,
+            NullLogger<KeycloakParticipantCredentialVerifier>.Instance);
+
+        ParticipantCredentialCheckResult result = await verifier.VerifyAsync(
+            EdgeTenantId.New(), EdgeParticipantId.New().ToString(), "pass", null, ct);
+
+        result.Outcome.Should().Be(ParticipantCredentialCheckOutcome.Unavailable);
     }
 
     [Fact]
@@ -146,6 +251,8 @@ public sealed class KeycloakParticipantCredentialVerifierTests
         var verifier = new KeycloakParticipantCredentialVerifier(
             httpClient,
             Options.Create(new ParticipantSignatureCredentialOptions { TokenEndpoint = new Uri(TokenEndpoint) }),
+            DefaultAuthOptions,
+            SystemClock.Instance,
             NullLogger<KeycloakParticipantCredentialVerifier>.Instance);
 
         ParticipantCredentialCheckResult result = await verifier.VerifyAsync(
@@ -168,6 +275,8 @@ public sealed class KeycloakParticipantCredentialVerifierTests
         var verifier = new KeycloakParticipantCredentialVerifier(
             httpClient,
             Options.Create(new ParticipantSignatureCredentialOptions { TokenEndpoint = new Uri(TokenEndpoint) }),
+            DefaultAuthOptions,
+            SystemClock.Instance,
             NullLogger<KeycloakParticipantCredentialVerifier>.Instance);
 
         ParticipantCredentialCheckResult result = await verifier.VerifyAsync(
@@ -186,6 +295,8 @@ public sealed class KeycloakParticipantCredentialVerifierTests
         var verifier = new KeycloakParticipantCredentialVerifier(
             httpClient,
             Options.Create(new ParticipantSignatureCredentialOptions { TokenEndpoint = new Uri(TokenEndpoint) }),
+            DefaultAuthOptions,
+            SystemClock.Instance,
             NullLogger<KeycloakParticipantCredentialVerifier>.Instance);
 
         ParticipantCredentialCheckResult result = await verifier.VerifyAsync(
@@ -216,13 +327,36 @@ public sealed class KeycloakParticipantCredentialVerifierTests
         rejectedUri.Should().BeNull();
     }
 
-    private static string MintBackChannelJwt(string subject)
+    private static string MintBackChannelJwt(
+        string subject,
+        EdgeTenantId tenantId,
+        string issuer = TestIssuer,
+        string azp = ParticipantSignatureCredentialOptions.DefaultClientId,
+        string audience = BeaconPortalAuthOptions.DefaultOidcAudience,
+        string[]? roles = null,
+        DateTime? expires = null,
+        SecurityKey? signingKey = null)
     {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("cadence-unit-test-backchannel-signing-key-0123456789")); // pragma: allowlist secret
+        DateTime now = SystemClock.Instance.UtcNow.UtcDateTime;
+        var claims = new List<Claim>
+        {
+            new("sub", subject),
+            new("tenant_id", tenantId.Value.ToString("D")),
+            new("azp", azp),
+        };
+        foreach (string role in roles ?? ["participant"])
+        {
+            claims.Add(new Claim("roles", role));
+        }
+
         var descriptor = new SecurityTokenDescriptor
         {
-            Subject = new ClaimsIdentity([new Claim("sub", subject)]),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+            Issuer = issuer,
+            Audience = audience,
+            Subject = new ClaimsIdentity(claims),
+            NotBefore = (expires ?? now.AddMinutes(5)).AddMinutes(-10),
+            Expires = expires ?? now.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(signingKey ?? TestSigningKey, SecurityAlgorithms.HmacSha256),
         };
         var handler = new JwtSecurityTokenHandler();
         return handler.WriteToken(handler.CreateToken(descriptor));

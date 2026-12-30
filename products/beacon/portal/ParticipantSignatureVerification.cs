@@ -183,6 +183,7 @@ public sealed class ParticipantSigTokenVerifier(
     private readonly JwtSecurityTokenHandler _tokenHandler = new() { MapInboundClaims = false };
 
     public static string IssueToken(
+        EdgeTenantId tenantId,
         string subject,
         string displayName,
         IReadOnlyList<string> roles,
@@ -192,8 +193,14 @@ public sealed class ParticipantSigTokenVerifier(
         DateTimeOffset issuedAt,
         byte[] secretBytes)
     {
+        if (tenantId.IsEmpty)
+        {
+            throw new ArgumentException("TenantId must not be empty.", nameof(tenantId));
+        }
+
         var claims = new Dictionary<string, object>
         {
+            ["tenant_id"] = tenantId.Value.ToString("D"),
             ["username"] = displayName,
             ["roles"] = roles.ToArray(),
             ["action"] = action,
@@ -221,12 +228,13 @@ public sealed class ParticipantSigTokenVerifier(
 
     public async Task<VerifiedParticipantSigToken?> VerifyAndConsumeAsync(
         string? rawToken,
+        EdgeTenantId expectedTenantId,
         string expectedSubject,
         string expectedAction,
         string expectedSemanticAction,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(rawToken))
+        if (string.IsNullOrWhiteSpace(rawToken) || expectedTenantId.IsEmpty)
         {
             return null;
         }
@@ -282,12 +290,16 @@ public sealed class ParticipantSigTokenVerifier(
 
         string? jti = jwt.Id;
         string? sub = jwt.Claims.FirstOrDefault(static c => c.Type == "sub")?.Value;
+        string? tokenTenantId = jwt.Claims.FirstOrDefault(static c => c.Type == "tenant_id")?.Value;
         string? sigVer = jwt.Claims.FirstOrDefault(static c => c.Type == "sig_ver")?.Value;
         string? action = jwt.Claims.FirstOrDefault(static c => c.Type == "action")?.Value;
         string? semanticAction = jwt.Claims.FirstOrDefault(static c => c.Type == "semantic_action")?.Value;
         string? username = jwt.Claims.FirstOrDefault(static c => c.Type == "username")?.Value;
 
         if (string.IsNullOrWhiteSpace(jti)
+            || !Guid.TryParse(tokenTenantId, out Guid parsedTenantId)
+            || parsedTenantId == Guid.Empty
+            || parsedTenantId != expectedTenantId.Value
             || !string.Equals(sigVer, "v3", StringComparison.Ordinal)
             || !string.Equals(sub, expectedSubject, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(action, expectedAction, StringComparison.Ordinal)
@@ -460,6 +472,7 @@ public static partial class ParticipantSignatureVerificationEndpoints
             : fallbackName;
 
         string token = ParticipantSigTokenVerifier.IssueToken(
+            caller.TenantId,
             caller.ParticipantSubject,
             verifiedDisplayName,
             caller.Roles.ToArray(),

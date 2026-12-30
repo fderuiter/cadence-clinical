@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading.Tasks;
 
+using Cadence.Beacon.Edge.Contracts;
+
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Configuration;
 
 namespace Cadence.Beacon.Portal;
 
@@ -15,8 +19,11 @@ internal static class ParticipantPortalHttpContextKeys
 
 internal sealed class ParticipantPortalPerimeterMiddleware(
     RequestDelegate next,
-    IParticipantTokenValidator tokenValidator)
+    IParticipantTokenValidator tokenValidator,
+    IConfiguration configuration)
 {
+    private readonly long _maxRequestBodySizeBytes = ResolveMaxRequestBodySize(configuration);
+
     internal static readonly string[] ForbiddenStaffPrefixes =
     [
         "/api/v1/beacon",
@@ -33,6 +40,25 @@ internal sealed class ParticipantPortalPerimeterMiddleware(
 
     public async Task InvokeAsync(HttpContext context)
     {
+        IHttpMaxRequestBodySizeFeature? bodySizeFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (bodySizeFeature is { IsReadOnly: false })
+        {
+            bodySizeFeature.MaxRequestBodySize = _maxRequestBodySizeBytes;
+        }
+
+        if (context.Request.ContentLength.HasValue && context.Request.ContentLength.Value > _maxRequestBodySizeBytes)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.ContentType = "application/problem+json; charset=utf-8";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                title = "Payload Too Large",
+                status = StatusCodes.Status413PayloadTooLarge,
+                detail = "Request body exceeds the maximum permitted size for Cadence.Beacon.Portal.",
+            }).ConfigureAwait(false);
+            return;
+        }
+
         string path = context.Request.Path.Value ?? string.Empty;
 
         if (IsPublicHealthPath(path))
@@ -89,6 +115,12 @@ internal sealed class ParticipantPortalPerimeterMiddleware(
         path.Equals("/healthz/live", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/healthz/ready", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/status", StringComparison.OrdinalIgnoreCase);
+
+    private static long ResolveMaxRequestBodySize(IConfiguration configuration)
+    {
+        long? configured = configuration.GetValue<long?>("BeaconPortal:MaxRequestBodySizeBytes");
+        return configured is > 0 ? configured.Value : BeaconInternalEdgeProtocol.DefaultMaxBodyBytes;
+    }
 
     private static ClaimsPrincipal BuildParticipantPrincipal(ParticipantCallerIdentity caller)
     {

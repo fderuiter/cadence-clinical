@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Net.Http;
 using System.Threading.RateLimiting;
 
 using Cadence.Beacon.Edge.Contracts;
@@ -7,6 +8,7 @@ using Cadence.Beacon.Portal;
 using Cadence.Kernel.Time;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
@@ -16,6 +18,18 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+long maxRequestBodySizeBytes = builder.Configuration.GetValue<long?>("BeaconPortal:MaxRequestBodySizeBytes")
+    ?? BeaconInternalEdgeProtocol.DefaultMaxBodyBytes;
+if (maxRequestBodySizeBytes <= 0)
+{
+    maxRequestBodySizeBytes = BeaconInternalEdgeProtocol.DefaultMaxBodyBytes;
+}
+
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.Limits.MaxRequestBodySize = maxRequestBodySizeBytes;
+});
 
 builder.Services.TryAddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddHttpContextAccessor();
@@ -79,6 +93,11 @@ builder.Services.AddOptions<BeaconInternalClientOptions>()
             ?? (isDevOrTest ? "http://localhost:8020" : null);
         options.InternalEdgeKey ??= cfg[BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable]
             ?? cfg[BeaconInternalEdgeProtocol.InternalKeyConfigurationKey];
+        int? timeoutSeconds = cfg.GetValue<int?>("BeaconPortal:InternalClientTimeoutSeconds");
+        if (timeoutSeconds is > 0)
+        {
+            options.Timeout = TimeSpan.FromSeconds(timeoutSeconds.Value);
+        }
     })
     .Validate(
         options => isDevOrTest || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.InternalBackendUrl, requireHttps: true),
@@ -87,6 +106,14 @@ builder.Services.AddOptions<BeaconInternalClientOptions>()
         options => string.IsNullOrWhiteSpace(options.InternalBackendUrl)
             || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.InternalBackendUrl, requireHttps: !isDevOrTest),
         $"{BeaconInternalEdgeProtocol.InternalUrlEnvironmentVariable} (or {BeaconInternalEdgeProtocol.InternalUrlConfigurationKey}) must be an absolute https URI outside Development/Test (or http/https in Development/Test).")
+    .Validate(
+        options => isDevOrTest
+            ? options.InternalEdgeKey is null || options.InternalEdgeKey.Trim().Length >= BeaconInternalEdgeProtocol.MinimumKeyLength
+            : options.InternalEdgeKey is not null && options.InternalEdgeKey.Trim().Length >= BeaconInternalEdgeProtocol.MinimumKeyLength,
+        $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} (or {BeaconInternalEdgeProtocol.InternalKeyConfigurationKey}) must be at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters (required outside Development/Test).")
+    .Validate<IConfiguration>(
+        (options, cfg) => BeaconInternalClientOptions.IsDistinctEdgeKey(options.InternalEdgeKey, cfg),
+        $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} must be cryptographically distinct from GATEWAY_SECRET and {ParticipantSignatureSigningOptions.ConfigurationKey}.")
     .ValidateOnStart();
 
 builder.Services.AddHttpClient<BeaconInternalParticipantClient>((sp, client) =>
@@ -108,6 +135,12 @@ builder.Services.AddHttpClient<BeaconInternalParticipantClient>((sp, client) =>
     }
 
     client.BaseAddress = new Uri(target, UriKind.Absolute);
+    client.Timeout = clientOptions.Timeout > TimeSpan.Zero
+        ? clientOptions.Timeout
+        : BeaconInternalClientOptions.DefaultTimeout;
+}).ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
 });
 
 // Isolated participant step-up signature verification & DB-free mediated single-use token store.
@@ -123,7 +156,11 @@ builder.Services.AddOptions<MediatedSigTokenUseStoreOptions>()
         "BeaconPortal:SigTokenStoreEndpoint must be an absolute https URI outside Development/Test (or http/https in Development/Test).")
     .ValidateOnStart();
 builder.Services.AddHttpClient(MediatedSigTokenUseStore.HttpClientName, static client =>
-    client.Timeout = MediatedSigTokenUseStore.DefaultTimeout);
+    client.Timeout = MediatedSigTokenUseStore.DefaultTimeout)
+    .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+    });
 builder.Services.TryAddSingleton<MediatedSigTokenUseStore>();
 builder.Services.TryAddSingleton<IDurableParticipantSigTokenUseStore>(sp => sp.GetRequiredService<MediatedSigTokenUseStore>());
 builder.Services.TryAddSingleton<IParticipantSigTokenUseStore>(sp => sp.GetRequiredService<IDurableParticipantSigTokenUseStore>());

@@ -94,6 +94,7 @@ public sealed class BeaconPortalSigningPerimeterTests : IClassFixture<WebApplica
 
         using var forgedRequest = new HttpRequestMessage(HttpMethod.Get, internalPath);
         long ts = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
+        string forgedNonce = BeaconInternalEdgeProtocol.GenerateNonce();
         string tenantId = ClinicalTenantId.New().ToString();
         string participantId = ClinicalParticipantId.New().ToString();
         string forgedSig = BeaconInternalEdgeProtocol.ComputeSignature(
@@ -101,6 +102,7 @@ public sealed class BeaconPortalSigningPerimeterTests : IClassFixture<WebApplica
             "GET",
             internalPath,
             ts,
+            forgedNonce,
             tenantId,
             participantId,
             "*",
@@ -110,6 +112,7 @@ public sealed class BeaconPortalSigningPerimeterTests : IClassFixture<WebApplica
         forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.DisplayNameHeader, "Forged");
         forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.StudiesHeader, "*");
         forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.TimestampHeader, ts.ToString());
+        forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.NonceHeader, forgedNonce);
         forgedRequest.Headers.TryAddWithoutValidation(BeaconInternalEdgeProtocol.SignatureHeader, forgedSig);
 
         HttpResponseMessage forgedRejected = await anonClient.SendAsync(forgedRequest, ct);
@@ -444,11 +447,13 @@ public sealed class BeaconPortalSigningPerimeterTests : IClassFixture<WebApplica
         string encodedDisplayName = BeaconInternalEdgeProtocol.EncodeDisplayName("Signed Participant");
         long ts = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
         byte[] signedBodyBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+        string validNonce = BeaconInternalEdgeProtocol.GenerateNonce();
         string validSig = BeaconInternalEdgeProtocol.ComputeSignature(
             keyBytes,
             HttpMethod.Post.Method,
             BeaconInternalEdgeProtocol.SigTokenConsumePath,
             ts,
+            validNonce,
             tenantId,
             participantId,
             string.Empty,
@@ -458,28 +463,43 @@ public sealed class BeaconPortalSigningPerimeterTests : IClassFixture<WebApplica
 
         var tamperedPayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-tampered-999", SystemClock.Instance.UtcNow.AddMinutes(1))]);
         byte[] tamperedBytes = JsonSerializer.SerializeToUtf8Bytes(tamperedPayload);
-        using HttpRequestMessage tamperedReq = CreateSignedConsumeRequest(tamperedBytes, tenantId, participantId, ts, validSig);
+        using HttpRequestMessage tamperedReq = CreateSignedConsumeRequest(tamperedBytes, tenantId, participantId, ts, validNonce, validSig);
         HttpResponseMessage tamperedResponse = await anonClient.SendAsync(tamperedReq, ct);
         tamperedResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        var pastPayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-past-1", SystemClock.Instance.UtcNow.AddSeconds(-5))]);
+        // Minor backward clock skew (-5s, within MaxClockSkew) is tolerated and clamped to a brief retention window.
+        var minorSkewPayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-minor-skew-1", SystemClock.Instance.UtcNow.AddSeconds(-5))]);
+        byte[] minorSkewBytes = JsonSerializer.SerializeToUtf8Bytes(minorSkewPayload);
+        string minorSkewNonce = BeaconInternalEdgeProtocol.GenerateNonce();
+        string minorSkewSig = BeaconInternalEdgeProtocol.ComputeSignature(
+            keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts, minorSkewNonce,
+            tenantId, participantId, string.Empty, encodedDisplayName, verifiedSigTokenId: null,
+            bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(minorSkewBytes));
+        using HttpRequestMessage minorSkewReq = CreateSignedConsumeRequest(minorSkewBytes, tenantId, participantId, ts, minorSkewNonce, minorSkewSig);
+        HttpResponseMessage minorSkewResponse = await anonClient.SendAsync(minorSkewReq, ct);
+        minorSkewResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Retention older than now - MaxClockSkew (-90s) is still rejected with 400 INVALID_SIG_TOKEN_RETENTION.
+        var pastPayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-past-1", SystemClock.Instance.UtcNow.AddSeconds(-90))]);
         byte[] pastBytes = JsonSerializer.SerializeToUtf8Bytes(pastPayload);
+        string pastNonce = BeaconInternalEdgeProtocol.GenerateNonce();
         string pastSig = BeaconInternalEdgeProtocol.ComputeSignature(
-            keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts,
+            keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts, pastNonce,
             tenantId, participantId, string.Empty, encodedDisplayName, verifiedSigTokenId: null,
             bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(pastBytes));
-        using HttpRequestMessage pastReq = CreateSignedConsumeRequest(pastBytes, tenantId, participantId, ts, pastSig);
+        using HttpRequestMessage pastReq = CreateSignedConsumeRequest(pastBytes, tenantId, participantId, ts, pastNonce, pastSig);
         HttpResponseMessage pastResponse = await anonClient.SendAsync(pastReq, ct);
         pastResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await pastResponse.Content.ReadAsStringAsync(ct)).Should().Contain("INVALID_SIG_TOKEN_RETENTION");
 
         var farFuturePayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-far-1", SystemClock.Instance.UtcNow.AddMinutes(10))]);
         byte[] farFutureBytes = JsonSerializer.SerializeToUtf8Bytes(farFuturePayload);
+        string farFutureNonce = BeaconInternalEdgeProtocol.GenerateNonce();
         string farFutureSig = BeaconInternalEdgeProtocol.ComputeSignature(
-            keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts,
+            keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts, farFutureNonce,
             tenantId, participantId, string.Empty, encodedDisplayName, verifiedSigTokenId: null,
             bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(farFutureBytes));
-        using HttpRequestMessage farFutureReq = CreateSignedConsumeRequest(farFutureBytes, tenantId, participantId, ts, farFutureSig);
+        using HttpRequestMessage farFutureReq = CreateSignedConsumeRequest(farFutureBytes, tenantId, participantId, ts, farFutureNonce, farFutureSig);
         HttpResponseMessage farFutureResponse = await anonClient.SendAsync(farFutureReq, ct);
         farFutureResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await farFutureResponse.Content.ReadAsStringAsync(ct)).Should().Contain("INVALID_SIG_TOKEN_RETENTION");
@@ -490,6 +510,7 @@ public sealed class BeaconPortalSigningPerimeterTests : IClassFixture<WebApplica
         string tenantId,
         string participantId,
         long timestamp,
+        string nonce,
         string signature)
     {
         var content = new ByteArrayContent(bodyBytes);
@@ -503,6 +524,7 @@ public sealed class BeaconPortalSigningPerimeterTests : IClassFixture<WebApplica
         request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, string.Empty);
         request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, BeaconInternalEdgeProtocol.EncodeDisplayName("Signed Participant"));
         request.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, timestamp.ToString());
+        request.Headers.Add(BeaconInternalEdgeProtocol.NonceHeader, nonce);
         request.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
         return request;
     }

@@ -1,3 +1,4 @@
+using System;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
@@ -8,6 +9,9 @@ using System.Threading.Tasks;
 using Cadence.Kernel.Time;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Cadence.Beacon.Portal;
@@ -17,11 +21,17 @@ namespace Cadence.Beacon.Portal;
 /// </summary>
 public sealed class BeaconInternalClientOptions
 {
+    /// <summary>Default HTTP timeout for mediated portal-to-host forwarding calls.</summary>
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
+
     private string? _internalEdgeKey;
     private byte[] _internalEdgeKeyBytes = [];
 
     /// <summary>Base URL of the internal Beacon backend (<c>BEACON_INTERNAL_URL</c>).</summary>
     public string? InternalBackendUrl { get; set; }
+
+    /// <summary>HTTP timeout for mediated forwarding requests (defaults to 15 seconds).</summary>
+    public TimeSpan Timeout { get; set; } = DefaultTimeout;
 
     /// <summary>Dedicated non-staff mutual HMAC secret (<c>BEACON_EDGE_INTERNAL_KEY</c>).</summary>
     public string? InternalEdgeKey
@@ -36,6 +46,38 @@ public sealed class BeaconInternalClientOptions
 
     /// <summary>Cached UTF-8 bytes of <see cref="InternalEdgeKey"/>.</summary>
     public byte[] GetKeyBytes() => _internalEdgeKeyBytes;
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="edgeKey"/> is empty/unset or cryptographically distinct
+    /// from <c>GATEWAY_SECRET</c> and <c>BEACON_PORTAL_SIGNATURE_SECRET</c>.
+    /// </summary>
+    public static bool IsDistinctEdgeKey(string? edgeKey, IConfiguration configuration)
+    {
+        if (string.IsNullOrWhiteSpace(edgeKey))
+        {
+            return true;
+        }
+
+        string trimmed = edgeKey.Trim();
+        string?[] forbidden =
+        [
+            configuration["GATEWAY_SECRET"],
+            configuration["Security:GatewaySecret"],
+            configuration[ParticipantSignatureSigningOptions.ConfigurationKey],
+            configuration[ParticipantSignatureSigningOptions.HierarchicalKey],
+        ];
+
+        foreach (string? other in forbidden)
+        {
+            if (!string.IsNullOrWhiteSpace(other)
+                && string.Equals(trimmed, other.Trim(), StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
 
 /// <summary>
@@ -45,7 +87,8 @@ public sealed class BeaconInternalClientOptions
 public sealed class BeaconInternalParticipantClient(
     HttpClient httpClient,
     IOptions<BeaconInternalClientOptions> options,
-    IClock clock)
+    IClock clock,
+    ILogger<BeaconInternalParticipantClient>? logger = null)
 {
     /// <summary>Snake-case JSON serializer options matching <c>Cadence.Platform.Host</c>.</summary>
     private static readonly JsonSerializerOptions PlatformHostJsonOptions = new()
@@ -56,6 +99,7 @@ public sealed class BeaconInternalParticipantClient(
 
     private readonly HttpClient _httpClient = httpClient;
     private readonly BeaconInternalEdgeRequestBuilder _requestBuilder = new(options, clock);
+    private readonly ILogger<BeaconInternalParticipantClient> _logger = logger ?? NullLogger<BeaconInternalParticipantClient>.Instance;
 
     public async Task<IResult> ForwardGetAsync<TResponse>(
         ParticipantCallerIdentity caller,
@@ -64,8 +108,20 @@ public sealed class BeaconInternalParticipantClient(
     {
         using HttpRequestMessage request = _requestBuilder.BuildGetRequest(caller, internalSubPath);
 
-        using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return BeaconInternalErrorSanitizer.CreateTransportUnavailableResult(_logger, ex);
+        }
+
+        using (response)
+        {
+            return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async Task<TResponse?> FetchInternalAsync<TResponse>(
@@ -75,15 +131,28 @@ public sealed class BeaconInternalParticipantClient(
     {
         using HttpRequestMessage request = _requestBuilder.BuildGetRequest(caller, internalSubPath);
 
-        using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage response;
+        try
         {
+            response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            _logger.LogWarning(ex, "Internal Beacon host lookup failed for {SubPath}.", internalSubPath);
             return default;
         }
 
-        return await response.Content
-            .ReadFromJsonAsync<TResponse>(PlatformHostJsonOptions, cancellationToken)
-            .ConfigureAwait(false);
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                return default;
+            }
+
+            return await response.Content
+                .ReadFromJsonAsync<TResponse>(PlatformHostJsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     public async Task<IResult> ForwardPostAsync<TRequest, TResponse>(
@@ -103,11 +172,23 @@ public sealed class BeaconInternalParticipantClient(
             verifiedDisplayNameOverride,
             verifiedSigTokenId);
 
-        using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return BeaconInternalErrorSanitizer.CreateTransportUnavailableResult(_logger, ex);
+        }
+
+        using (response)
+        {
+            return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
     }
 
-    private static async Task<IResult> RelayResponseAsync<TResponse>(
+    private async Task<IResult> RelayResponseAsync<TResponse>(
         HttpResponseMessage response,
         CancellationToken cancellationToken)
     {
@@ -133,8 +214,8 @@ public sealed class BeaconInternalParticipantClient(
             return TypedResults.Ok(payload);
         }
 
-        string rawError = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        string contentType = response.Content.Headers.ContentType?.ToString() ?? "application/problem+json";
-        return Results.Content(rawError, contentType, Encoding.UTF8, statusCode);
+        return await BeaconInternalErrorSanitizer
+            .SanitizeResponseAsync(response, _logger, cancellationToken)
+            .ConfigureAwait(false);
     }
 }

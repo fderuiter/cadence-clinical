@@ -162,12 +162,14 @@ public sealed class BeaconEdgeHardeningTests(WebApplicationFactory<BeaconPortalE
         using HttpClient backendClient = _backendHost.CreateClient();
         string eligPath = $"{BeaconInternalEdgeProtocol.InternalRoutePrefix}/studies/{studyKey}/eligibility";
         long nowUnix = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
+        string nonce = BeaconInternalEdgeProtocol.GenerateNonce();
         const string malformedDisplayHeader = "Raw Unencoded Name";
         string sig = BeaconInternalEdgeProtocol.ComputeSignature(
             Encoding.UTF8.GetBytes(TestSecurityContext.BeaconEdgeInternalKey),
             "GET",
             eligPath,
             nowUnix,
+            nonce,
             tenantKey.ToString(),
             participantKey.ToString(),
             studyKey.ToString(),
@@ -178,6 +180,7 @@ public sealed class BeaconEdgeHardeningTests(WebApplicationFactory<BeaconPortalE
         malformedReq.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studyKey.ToString());
         malformedReq.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, malformedDisplayHeader);
         malformedReq.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, nowUnix.ToString(CultureInfo.InvariantCulture));
+        malformedReq.Headers.Add(BeaconInternalEdgeProtocol.NonceHeader, nonce);
         malformedReq.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, sig);
 
         HttpResponseMessage malformedResp = await backendClient.SendAsync(malformedReq, ct);
