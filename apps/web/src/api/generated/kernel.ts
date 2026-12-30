@@ -3198,7 +3198,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Unauthorized */
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
       401: {
         headers: {
           [name: string]: unknown;
@@ -3207,7 +3207,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Forbidden */
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -3216,7 +3216,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Not Found */
+      /** @description Not Found. Kernel errors: `K.Aggregate.NotFound`. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -3225,8 +3225,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict */
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.Invalid`. */
+      422: {
         headers: {
           [name: string]: unknown;
         };

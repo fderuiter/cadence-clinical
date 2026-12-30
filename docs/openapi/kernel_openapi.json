@@ -648,7 +648,7 @@
             }
           },
           "401": {
-            "description": "Unauthorized",
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -658,7 +658,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -668,7 +668,7 @@
             }
           },
           "404": {
-            "description": "Not Found",
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -678,7 +678,17 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.Invalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -687,7 +697,29 @@
               }
             }
           }
-        }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          }
+        ]
       }
     },
     "/api/v1/kernel/nodes": {

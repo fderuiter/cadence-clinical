@@ -52,7 +52,13 @@ internal static class KernelNotificationAndOutboxOperationsEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesKernelErrors(
+                KernelErrors.ActorUnresolved,
+                KernelErrors.AuthorizationDenied,
+                KernelErrors.NotFound,
+                KernelErrors.ConcurrencyConflict,
+                KernelErrors.CommandInvalid);
     }
 
     private static async Task<IResult> ListNotificationDeliveriesAsync(
