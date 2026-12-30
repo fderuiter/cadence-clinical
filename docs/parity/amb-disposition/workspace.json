@@ -40,12 +40,14 @@
     "product": "workspace",
     "kind": "AMB",
     "summary": "Shared identity delta. Define delegated authority and expiry, renewal and revocation across tabs, including privilege changes during unavailable verification. UI suppression and shared-cache clearance provide partial evidence. · Platform identity and policy · Entry and legacy session behavior may change. Verify scoped grants, revoked delegation, denial and timed recovery in WORK-WF-703.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2455",
-      "ADR-2256"
+      "ADR-2256",
+      "ADR-SECURITY-20261214-kernel-mediated-durable-authority-session-and-revocation-control-plane",
+      "ADR-SECURITY-20261230-workspace-identity-readiness-cross-tab-convergence-and-step-up-mfa"
     ],
-    "rationale": "Signed and scoped grants do not settle cross-tab expiry and revocation across unavailable verification."
+    "rationale": "Resolved by ADR-SECURITY-20261214-kernel-mediated-durable-authority-session-and-revocation-control-plane and ADR-SECURITY-20261230-workspace-identity-readiness-cross-tab-convergence-and-step-up-mfa: host-namespaced token-free cross-tab convergence bus, 15-minute privileged idle monitor, fail-closed gateway RFC 9457 interception (all 11 codes), and non-blocking OIDC readiness state machine with in-app recheckReadiness()."
   },
   {
     "id": "WORK-AMB-704",

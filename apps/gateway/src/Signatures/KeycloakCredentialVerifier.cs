@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,8 +23,17 @@ public enum CredentialCheckOutcome
     Unavailable,
 }
 
-/// <summary>The result of re-checking a signer's credentials. <see cref="Subject"/> is set only when verified.</summary>
-public sealed record CredentialCheck(CredentialCheckOutcome Outcome, string? Subject = null)
+/// <summary>
+/// The result of re-checking a signer's credentials. <see cref="Subject"/> is set only when verified,
+/// along with any step-up <see cref="Acr"/>, <see cref="Amr"/>, and <see cref="AuthenticatedAt"/> claims
+/// observed on the identity provider's token response.
+/// </summary>
+public sealed record CredentialCheck(
+    CredentialCheckOutcome Outcome,
+    string? Subject = null,
+    string? Acr = null,
+    IReadOnlyList<string>? Amr = null,
+    DateTimeOffset? AuthenticatedAt = null)
 {
     public static CredentialCheck Rejected { get; } = new(CredentialCheckOutcome.Rejected);
     public static CredentialCheck Unavailable { get; } = new(CredentialCheckOutcome.Unavailable);
@@ -185,9 +196,16 @@ public sealed class KeycloakCredentialVerifier(
             return CredentialCheck.Unavailable;
         }
 
-        // The token came straight from the configured token endpoint over the back channel, so its subject can be
+        // The token came straight from the configured token endpoint over the back channel, so its claims can be
         // read without re-validating its signature (OIDC Core §3.1.3.7).
-        string? subject = tokens?.AccessToken is { Length: > 0 } accessToken ? new JsonWebToken(accessToken).Subject : null;
+        JsonWebToken? accessJwt = tokens?.AccessToken is { Length: > 0 } accessToken ? new JsonWebToken(accessToken) : null;
+        JsonWebToken? idJwt = tokens?.IdToken is { Length: > 0 } idToken ? new JsonWebToken(idToken) : null;
+        string? subject = accessJwt?.Subject ?? idJwt?.Subject;
+        string? acr = ReadStringClaim(idJwt, "acr") ?? ReadStringClaim(accessJwt, "acr");
+        IReadOnlyList<string>? amr = ReadAmrClaims(idJwt, accessJwt);
+        DateTimeOffset? authenticatedAt = ReadUnixSecondsClaim(idJwt, "auth_time")
+            ?? ReadUnixSecondsClaim(accessJwt, "auth_time");
+
         if (tokens?.RefreshToken is { Length: > 0 } refreshToken)
         {
             await EndSessionAsync(settings, tokenEndpoint, refreshToken, cancellationToken).ConfigureAwait(false);
@@ -195,7 +213,85 @@ public sealed class KeycloakCredentialVerifier(
 
         return string.IsNullOrWhiteSpace(subject)
             ? CredentialCheck.Unavailable
-            : new CredentialCheck(CredentialCheckOutcome.Verified, subject);
+            : new CredentialCheck(CredentialCheckOutcome.Verified, subject, acr, amr, authenticatedAt);
+    }
+
+    private static string? ReadStringClaim(JsonWebToken? jwt, string claimType)
+    {
+        if (jwt is null || !jwt.TryGetPayloadValue<string>(claimType, out var value) || string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim();
+    }
+
+    private static IReadOnlyList<string>? ReadAmrClaims(JsonWebToken? primary, JsonWebToken? secondary)
+    {
+        var methods = new List<string>();
+        CollectAmrClaims(primary, methods);
+        CollectAmrClaims(secondary, methods);
+        return methods.Count > 0 ? methods : null;
+    }
+
+    private static void CollectAmrClaims(JsonWebToken? jwt, List<string> target)
+    {
+        if (jwt is null)
+        {
+            return;
+        }
+
+        if (jwt.TryGetPayloadValue<JsonElement>("amr", out var element))
+        {
+            if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in element.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } value)
+                    {
+                        AddDistinct(target, value.Trim());
+                    }
+                }
+
+                return;
+            }
+
+            if (element.ValueKind == JsonValueKind.String && element.GetString() is { Length: > 0 } single)
+            {
+                AddDistinct(target, single.Trim());
+            }
+        }
+    }
+
+    private static void AddDistinct(List<string> target, string value)
+    {
+        if (!target.Exists(existing => string.Equals(existing, value, StringComparison.OrdinalIgnoreCase)))
+        {
+            target.Add(value);
+        }
+    }
+
+    private static DateTimeOffset? ReadUnixSecondsClaim(JsonWebToken? jwt, string claimType)
+    {
+        if (jwt is null || !jwt.TryGetPayloadValue<object>(claimType, out var raw) || raw is null)
+        {
+            return null;
+        }
+
+        return raw switch
+        {
+            long numeric => DateTimeOffset.FromUnixTimeSeconds(numeric),
+            int numericInt => DateTimeOffset.FromUnixTimeSeconds(numericInt),
+            double numericDouble => DateTimeOffset.FromUnixTimeSeconds((long)numericDouble),
+            JsonElement element when element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out long jsonNum) =>
+                DateTimeOffset.FromUnixTimeSeconds(jsonNum),
+            JsonElement element when element.ValueKind == JsonValueKind.String
+                && long.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long jsonParsed) =>
+                DateTimeOffset.FromUnixTimeSeconds(jsonParsed),
+            string text when long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) =>
+                DateTimeOffset.FromUnixTimeSeconds(parsed),
+            _ => null,
+        };
     }
 
     private async Task EndSessionAsync(SignatureCredentialOptions settings, Uri tokenEndpoint, string refreshToken, CancellationToken cancellationToken)
@@ -239,5 +335,6 @@ public sealed class KeycloakCredentialVerifier(
 
     private sealed record TokenResponse(
         [property: JsonPropertyName("access_token")] string? AccessToken,
-        [property: JsonPropertyName("refresh_token")] string? RefreshToken);
+        [property: JsonPropertyName("refresh_token")] string? RefreshToken,
+        [property: JsonPropertyName("id_token")] string? IdToken = null);
 }

@@ -262,6 +262,132 @@ public sealed class SignatureTokenEndpointTests(SignatureTokenEndpointTests.Fixt
         check.Subject.Should().BeNull();
     }
 
+    /// <summary>
+    /// Step-up verification extracts OIDC acr, amr, and auth_time claims from the back-channel token response.
+    /// @req:SRS-SYS-005
+    /// </summary>
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task KeycloakVerifier_ExtractsStepUpAcrAmrAndAuthTimeClaims()
+    {
+        var authTime = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        string idToken = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity([new Claim("sub", "kc-mfa-sub")]),
+            Claims = new Dictionary<string, object>
+            {
+                ["acr"] = "urn:mace:incommon:iap:silver",
+                ["amr"] = new[] { "pwd", "otp" },
+                ["auth_time"] = authTime.ToUnixTimeSeconds(),
+            },
+            SigningCredentials = new SigningCredentials(Fixture.SigningKey, SecurityAlgorithms.HmacSha256),
+        });
+        var idp = new FakeKeycloak(HttpStatusCode.OK, $$"""{"access_token":"{{AccessToken("kc-mfa-sub")}}","id_token":"{{idToken}}","refresh_token":"rt-mfa"}""");
+
+        var check = await Verifier(idp).VerifyAsync("dr.pi", "s3cret", "654321", TestContext.Current.CancellationToken);
+
+        check.Outcome.Should().Be(CredentialCheckOutcome.Verified);
+        check.Subject.Should().Be("kc-mfa-sub");
+        check.Acr.Should().Be("urn:mace:incommon:iap:silver");
+        check.Amr.Should().Contain(["pwd", "otp"]);
+        check.AuthenticatedAt.Should().Be(authTime);
+    }
+
+    /// <summary>
+    /// Under production assurance policy, all Part 11 signing roles require a 6-digit TOTP, verified step-up
+    /// MFA (acr/amr), and fresh auth_time checked against IClock.
+    /// @req:SRS-SYS-005
+    /// </summary>
+    [Theory]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("SRS-SYS-005")]
+    [InlineData("CRA")]
+    [InlineData("CRC")]
+    [InlineData("Trial Coordinator")]
+    [InlineData("pharmacist")]
+    [InlineData("QA")]
+    [InlineData("Principal Investigator")]
+    public async Task SignatureVerification_WithProductionMfaEnforcement_EnforcesTotpMfaAndFreshAuthTimeAcrossAllSigningRoles(string role)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FixedTestClock(now);
+        var credentials = new StepUpCredentials();
+
+        await using var factory = new WebApplicationFactory<Cadence.Apps.Gateway.Program>().WithWebHostBuilder(host => host
+            .UseSetting("OIDC_AUTHORITY", Fixture.Issuer)
+            .UseSetting("GATEWAY_SIGNATURE_MFA_ENFORCEMENT", "true")
+            .UseTestGatewaySecret()
+            .ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IClock>(clock);
+                services.AddSingleton<ICredentialVerifier>(credentials);
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+                {
+                    var configuration = new OpenIdConnectConfiguration { Issuer = Fixture.Issuer };
+                    configuration.SigningKeys.Add(Fixture.SigningKey);
+                    options.Configuration = configuration;
+                    options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
+                });
+            }));
+
+        using var client = factory.CreateClient();
+        string subject = $"sub-{role.Replace(' ', '-').ToLowerInvariant()}";
+        string username = $"signer.{role.Replace(' ', '.').ToLowerInvariant()}";
+        string bearer = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = Fixture.Issuer,
+            Subject = new ClaimsIdentity([new Claim("sub", subject), new Claim("preferred_username", username)]),
+            Claims = new Dictionary<string, object>
+            {
+                ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { role } },
+                ["auth_time"] = now.ToUnixTimeSeconds(),
+                ["amr"] = new[] { "pwd", "mfa" },
+            },
+            Expires = SystemClock.Instance.UtcNow.UtcDateTime.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(Fixture.SigningKey, SecurityAlgorithms.HmacSha256),
+        });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+
+        // 1. Missing/invalid TOTP rejected with 400
+        using var missingTotp = await client.PostAsJsonAsync(
+            SignatureTokenEndpoints.Path,
+            new { password = RecordingCredentials.Password, totp = "123", action = Action, semantic_action = SemanticAction },
+            ct);
+        missingTotp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 2. Missing step-up MFA acr/amr rejected with 403 SIGNATURE_MFA_REQUIRED
+        credentials.Next = new CredentialCheck(CredentialCheckOutcome.Verified, subject, Acr: null, Amr: ["pwd"], AuthenticatedAt: now);
+        using var missingMfa = await client.PostAsJsonAsync(SignatureTokenEndpoints.Path, Body(RecordingCredentials.Password), ct);
+        missingMfa.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await missingMfa.Content.ReadAsStringAsync(ct)).Should().Contain("SIGNATURE_MFA_REQUIRED");
+
+        // 3. Stale auth_time (> 5 min) rejected with 401 SIGNATURE_STEPUP_STALE
+        credentials.Next = new CredentialCheck(CredentialCheckOutcome.Verified, subject, Acr: "aal2", Amr: ["pwd", "otp"], AuthenticatedAt: now.AddMinutes(-6));
+        using var staleStepUp = await client.PostAsJsonAsync(SignatureTokenEndpoints.Path, Body(RecordingCredentials.Password), ct);
+        staleStepUp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await staleStepUp.Content.ReadAsStringAsync(ct)).Should().Contain("SIGNATURE_STEPUP_STALE");
+
+        // 4. Valid 6-digit TOTP + verified step-up MFA + fresh auth_time issues X-Sig-Token
+        credentials.Next = new CredentialCheck(CredentialCheckOutcome.Verified, subject, Acr: "aal2", Amr: ["pwd", "otp"], AuthenticatedAt: now.AddSeconds(-30));
+        using var ok = await client.PostAsJsonAsync(SignatureTokenEndpoints.Path, Body(RecordingCredentials.Password), ct);
+        ok.StatusCode.Should().Be(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync(ct));
+    }
+
+    private sealed class FixedTestClock(DateTimeOffset utcNow) : IClock
+    {
+        public DateTimeOffset UtcNow => utcNow;
+    }
+
+    private sealed class StepUpCredentials : ICredentialVerifier
+    {
+        public CredentialCheck Next { get; set; } = CredentialCheck.Rejected;
+
+        public Task<CredentialCheck> VerifyAsync(string username, string password, string? oneTimeCode, CancellationToken cancellationToken) =>
+            Task.FromResult(Next);
+    }
+
     private static object Body(string password, string? username = null) =>
         new { username, password, totp = "123456", action = Action, semantic_action = SemanticAction };
 

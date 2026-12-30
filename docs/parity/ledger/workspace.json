@@ -361,28 +361,36 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "apps/web/src/auth/bootstrap.js",
+      "apps/web/src/auth/gatewayAuthClient.js",
+      "apps/web/src/auth/sessionCoordinator.js",
+      "apps/web/src/main.js",
+      "apps/web/src/router/guards.ts",
       "apps/web/src/stores/auth.js",
       "apps/web/src/views/LoginView.vue",
       "packages/ui/session.js"
     ],
     "test_evidence": [
       "apps/web/tests/auth.test.js",
-      "apps/web/tests/router_rbac.test.js"
+      "apps/web/tests/router_rbac.test.js",
+      "apps/web/tests/workspace_identity_readiness_and_convergence.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20261230-workspace-identity-readiness-cross-tab-convergence-and-step-up-mfa"
+    ],
     "amb_refs": [],
-    "gap_summary": "OIDC gates protected routes. Distinct initialization, challenge, unavailable and recheck outcomes need joint proof.",
+    "gap_summary": "",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -2770,32 +2778,49 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
     "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "apps/gateway/src/Program.cs",
       "apps/gateway/src/Signatures/KeycloakCredentialVerifier.cs",
-      "apps/web/src/composables/useEcrfSignatures.ts",
+      "apps/gateway/src/Signatures/SignatureTokenEndpoints.cs",
+      "apps/web/src/api/authorization.js",
+      "apps/web/src/auth/gatewayAuthClient.js",
+      "apps/web/src/auth/sessionCoordinator.js",
+      "apps/web/src/components/shell/useAppShellChromeAndSession.js",
+      "apps/web/src/features/signatures/components/SignatureCaptureModal.vue",
       "apps/web/src/stores/auth.js",
       "apps/web/src/views/LoginView.vue",
-      "packages/ui/session.js"
+      "docker/cadence-realm.json",
+      "packages/ui/session.js",
+      "packages/ui/src/components/clinical/ClinicalSignatureModal.vue"
     ],
     "test_evidence": [
       "apps/web/tests/auth.test.js",
       "apps/web/tests/router_rbac.test.js",
       "apps/web/tests/session_logout_signature_primitives.spec.ts",
-      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
+      "apps/web/tests/signature_stepup_mfa.spec.ts",
+      "apps/web/tests/workspace_identity_readiness_and_convergence.spec.ts",
+      "packages/ui/tests/sessionCrossTabAndIdle.spec.js",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
+      "tests/Cadence.UnitTests/Gateway/SignatureTokenEndpointTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Step-up exists. Qualify MFA admission, revocation, logout, inactivity and cross-tab convergence under production policy.",
+    "adr_refs": [
+      "ADR-SECURITY-20261214-kernel-mediated-durable-authority-session-and-revocation-control-plane",
+      "ADR-SECURITY-20261230-workspace-identity-readiness-cross-tab-convergence-and-step-up-mfa"
+    ],
+    "amb_refs": [
+      "WORK-AMB-703"
+    ],
+    "gap_summary": "",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

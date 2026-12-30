@@ -1,108 +1,40 @@
 <template>
-  <div
-    id="section-login"
-    class="dashboard-section active"
-    style="
-      max-width: 600px;
-      margin: 40px auto;
-      padding: 0 12px;
-      box-sizing: border-box;
-      font-family: var(--semantic-font-family);
-    "
-  >
-    <div
-      id="login-prerelease-banner"
-      role="status"
-      style="
-        background: var(--semantic-color-warning-bg-soft);
-        border: 1px solid var(--semantic-color-warning-border-strong);
-        color: var(--semantic-color-warning-text);
-        border-radius: 8px;
-        padding: 10px 14px;
-        font-size: 0.86rem;
-        line-height: 1.45;
-        margin-bottom: 20px;
-      "
-    >
+  <div id="section-login" class="dashboard-section active login-shell">
+    <div id="login-prerelease-banner" role="status" class="login-prerelease">
       <strong>Pre-release notice:</strong>
       {{ PRE_RELEASE_ENVIRONMENT_NOTICE }}
     </div>
 
-    <div class="section-header" style="text-align: center; margin-bottom: 24px">
+    <LoginReadinessPanel
+      v-if="authStore.crossTabSessionNotice && !authStore.isAuthenticated"
+      mode="none"
+      :notice="authStore.crossTabSessionNotice"
+      @dismiss-notice="authStore.clearCrossTabSessionNotice()"
+    />
+
+    <div class="section-header login-header">
       <h1>Sign in or start a trial workspace</h1>
-      <p style="color: var(--semantic-color-text-secondary)">
+      <p class="login-subtitle">
         Access is governed by 21 CFR Part 11. Sign in with your Cadence account
         or register a self-service evaluation workspace.
       </p>
     </div>
 
-    <div
-      class="card"
-      style="
-        border: 1px solid var(--semantic-color-border);
-        border-radius: 8px;
-        box-shadow: var(--shadow-sm);
-        background: var(--semantic-color-surface);
-        overflow: hidden;
-      "
-    >
-      <div
-        class="card-title"
-        style="
-          justify-content: center;
-          font-size: 1.25rem;
-          padding: 16px;
-          border-bottom: 1px solid var(--semantic-color-border);
-          background-color: var(--semantic-color-surface-muted);
-          text-align: center;
-          font-weight: 600;
-        "
-      >
+    <div class="card login-card">
+      <div class="card-title login-card-title">
         <span>Sign in to Cadence Clinical</span>
       </div>
 
-      <div style="padding: clamp(16px, 5vw, 24px); text-align: center">
-        <!-- Signed in -->
+      <div class="login-card-body">
         <div v-if="authStore.isAuthenticated" class="auth-success-alert">
-          <p
-            style="
-              font-size: 1.1rem;
-              margin-bottom: 8px;
-              color: var(--semantic-color-success);
-              font-weight: 600;
-              overflow-wrap: anywhere;
-            "
-          >
+          <p class="login-signed-in">
             You are signed in as
             <strong>{{ authStore.identity?.username }}</strong>
           </p>
-          <p
-            style="
-              font-size: 0.9rem;
-              color: var(--semantic-color-text-secondary);
-              margin-bottom: 20px;
-              overflow-wrap: anywhere;
-            "
-          >
-            Roles: {{ formattedRoles }}
-          </p>
-          <div
-            style="
-              display: flex;
-              flex-wrap: wrap;
-              gap: 12px;
-              justify-content: center;
-            "
-          >
+          <p class="login-roles">Roles: {{ formattedRoles }}</p>
+          <div class="login-auth-actions">
             <button
-              class="btn btn-primary"
-              style="
-                padding: 10px 24px;
-                font-weight: 600;
-                cursor: pointer;
-                max-width: 100%;
-                white-space: normal;
-              "
+              class="btn btn-primary login-action-btn"
               @click="goToLanding"
             >
               {{
@@ -112,13 +44,7 @@
               }}
             </button>
             <button
-              class="btn btn-secondary btn-logout"
-              style="
-                padding: 10px 24px;
-                cursor: pointer;
-                max-width: 100%;
-                white-space: normal;
-              "
+              class="btn btn-secondary btn-logout login-action-btn"
               @click="signOut"
             >
               Sign out
@@ -126,65 +52,38 @@
           </div>
         </div>
 
-        <!-- Signed out -->
         <div v-else>
-          <p
-            v-if="errorMessage"
-            class="login-error"
-            role="alert"
-            style="
-              color: var(--semantic-color-error-dark);
-              background: var(--semantic-color-error-bg);
-              border: 1px solid var(--semantic-color-error-border);
-              border-radius: 4px;
-              padding: 10px;
-              margin-bottom: 16px;
-            "
-          >
-            {{ errorMessage }}
-          </p>
-          <button
-            v-if="authStore.authError"
-            class="btn btn-secondary btn-login-retry"
-            style="padding: 12px 24px; font-weight: 600; cursor: pointer"
-            @click="retry"
-          >
-            Try again
-          </button>
-          <button
-            v-else-if="authStore.isDemoMode"
-            class="btn btn-primary btn-login-demo"
-            style="
-              width: 100%;
-              max-width: 320px;
-              padding: 12px;
-              font-weight: 600;
-              cursor: pointer;
-              border-radius: 4px;
-            "
-            @click="signIn"
-          >
-            Enter the demo (offline sample data)
-          </button>
+          <LoginReadinessPanel
+            v-if="isCheckingReadiness || isIdentityUnavailable"
+            :mode="isCheckingReadiness ? 'checking' : 'unavailable'"
+            :readiness="authStore.identityReadiness"
+            :error-message="errorMessage"
+            :is-rechecking="isRechecking"
+            @retry="retry"
+          />
+
+          <div v-else-if="authStore.isDemoMode">
+            <p v-if="errorMessage" class="login-error" role="alert">
+              {{ errorMessage }}
+            </p>
+            <button
+              class="btn btn-primary btn-login-demo login-cta"
+              @click="signIn"
+            >
+              Enter the demo (offline sample data)
+            </button>
+          </div>
+
           <div
             v-else
-            style="
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              gap: 12px;
-            "
+            data-testid="login-readiness-challenge"
+            class="login-challenge"
           >
+            <p v-if="errorMessage" class="login-error" role="alert">
+              {{ errorMessage }}
+            </p>
             <button
-              class="btn btn-primary btn-login-keycloak"
-              style="
-                width: 100%;
-                max-width: 320px;
-                padding: 12px;
-                font-weight: 600;
-                cursor: pointer;
-                border-radius: 4px;
-              "
+              class="btn btn-primary btn-login-keycloak login-cta"
               :disabled="isRedirecting"
               @click="signIn"
             >
@@ -193,15 +92,7 @@
             <button
               id="btn-login-register"
               type="button"
-              class="btn btn-secondary btn-register-keycloak"
-              style="
-                width: 100%;
-                max-width: 320px;
-                padding: 11px 12px;
-                font-weight: 600;
-                cursor: pointer;
-                border-radius: 4px;
-              "
+              class="btn btn-secondary btn-register-keycloak login-cta"
               :disabled="isRedirecting"
               @click="startRegistration"
             >
@@ -209,22 +100,11 @@
             </button>
           </div>
 
-          <div
-            style="
-              margin-top: 18px;
-              padding-top: 16px;
-              border-top: 1px solid var(--semantic-color-border);
-              font-size: 0.9rem;
-            "
-          >
+          <div class="login-plans-footer">
             <router-link
               id="link-login-plans"
               to="/plans"
-              style="
-                color: var(--semantic-color-interactive-primary);
-                font-weight: 600;
-                text-decoration: none;
-              "
+              class="login-plans-link"
             >
               Compare Individual, Select, and Complete plans &rarr;
             </router-link>
@@ -250,14 +130,35 @@ import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/productCatalog.js";
 import { useAuthStore } from "../stores/auth";
 import { formatRoleList } from "../utils/clinicalLabels";
 import DemoResetButton from "./demo/DemoResetButton.vue";
+import LoginReadinessPanel from "../components/auth/LoginReadinessPanel.vue";
 
 const authStore = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 
 const isRedirecting = ref(false);
+const isRechecking = ref(false);
 const signInError = ref("");
-const errorMessage = computed(() => authStore.authError || signInError.value);
+const errorMessage = computed(
+  () =>
+    authStore.authError ||
+    (authStore.identityReadiness === "unavailable"
+      ? authStore.identityReadinessDetail
+      : "") ||
+    signInError.value
+);
+const isCheckingReadiness = computed(
+  () =>
+    !authStore.isDemoMode &&
+    (authStore.identityReadiness === "initializing" ||
+      authStore.identityReadiness === "rechecking")
+);
+const isIdentityUnavailable = computed(
+  () =>
+    !authStore.isDemoMode &&
+    (authStore.identityReadiness === "unavailable" ||
+      Boolean(authStore.authError))
+);
 const formattedRoles = computed(() =>
   formatRoleList(authStore.normalizedRoles, "None assigned")
 );
@@ -322,8 +223,18 @@ async function signOut() {
   });
 }
 
-function retry() {
-  window.location.reload();
+async function retry() {
+  if (isRechecking.value) return;
+  signInError.value = "";
+  isRechecking.value = true;
+  try {
+    await authStore.recheckReadiness();
+    if (authStore.isAuthenticated) {
+      goToLanding();
+    }
+  } finally {
+    isRechecking.value = false;
+  }
 }
 
 function goToLanding() {
@@ -336,3 +247,5 @@ function goToLanding() {
   router.push(target);
 }
 </script>
+
+<style scoped src="./loginView.css"></style>
