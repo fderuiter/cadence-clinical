@@ -8,6 +8,7 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Persistence;
+using Cadence.Products.Assure.Quality;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -27,7 +28,8 @@ internal static class AssureDispositionEndpoints
             .Produces<ReleaseDispositionSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         group.MapGet("/release-dispositions", ListDispositionsAsync)
             .WithName("AssureListReleaseDispositions")
@@ -73,6 +75,10 @@ internal static class AssureDispositionEndpoints
                 db, clock, caller, request.StudyKey, "POST:/release-dispositions", idempotencyKey, changeReason,
                 ct => dispositionService.RecordDispositionAsync(caller, effective, verifiedSignerDisplayName, signatureTokenId, ct),
                 cancellationToken).ConfigureAwait(false);
+        }
+        catch (StudyLockActiveException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status423Locked, title: ex.ErrorCode, detail: ex.Message);
         }
         catch (ArgumentException ex)
         {

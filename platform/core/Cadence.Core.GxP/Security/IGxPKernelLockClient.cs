@@ -58,6 +58,25 @@ public sealed record GxPKernelApplyLockResult(
     string? Message);
 
 /// <summary>
+/// Active study-level hard lock metadata returned by Cadence Core's lock records.
+/// </summary>
+/// <param name="IsAvailable">True when Core responded authoritatively; false when unavailable (fail-closed).</param>
+/// <param name="IsLocked">True when an active study-wide <c>Locked</c> assertion is in force.</param>
+/// <param name="LockRef">Core lock assertion NodeRef (<c>assertion:&lt;uuid&gt;</c>).</param>
+/// <param name="CertificateId">Asymmetric <c>DatabaseLockCertificateRecord</c> identifier when minted by Core.</param>
+/// <param name="CertificateSha256">Canonical SHA-256 fingerprint or payload digest of the lock certificate.</param>
+/// <param name="LockedAtUtc">Canonical UTC timestamp recorded by Core when the study lock was applied.</param>
+/// <param name="FailureReason">Optional diagnostic detail when <paramref name="IsAvailable"/> is false.</param>
+public sealed record GxPKernelActiveStudyLock(
+    bool IsAvailable,
+    bool IsLocked,
+    string? LockRef,
+    string? CertificateId,
+    string? CertificateSha256,
+    DateTimeOffset? LockedAtUtc,
+    string? FailureReason = null);
+
+/// <summary>
 /// Typed cross-module port through which product modules (such as Cadence Assure) query Core's authoritative
 /// <c>LockReadinessEvaluator</c> and delegate study database lock enforcement to Core's <c>ApplyLock</c>.
 /// </summary>
@@ -86,6 +105,23 @@ public interface IGxPKernelLockClient
         string idempotencyKey,
         string? sigToken,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Reads the active study-wide <c>Locked</c> assertion and lock certificate metadata from Core.</summary>
+    /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>
+    /// <param name="studyKey">Strongly-typed study scope identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task<GxPKernelActiveStudyLock> GetActiveStudyLockAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new GxPKernelActiveStudyLock(
+            IsAvailable: false,
+            IsLocked: false,
+            LockRef: null,
+            CertificateId: null,
+            CertificateSha256: null,
+            LockedAtUtc: null,
+            FailureReason: "Active study lock lookup is not implemented by this lock client."));
 }
 
 internal sealed class UnavailableKernelLockClient : IGxPKernelLockClient
@@ -122,4 +158,17 @@ internal sealed class UnavailableKernelLockClient : IGxPKernelLockClient
             LockedAtUtc: null,
             ErrorCode: "KERNEL_LOCK_UNAVAILABLE",
             Message: "Core lock enforcement service is unavailable (KERNEL_SERVICE_URL not configured)."));
+
+    public Task<GxPKernelActiveStudyLock> GetActiveStudyLockAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new GxPKernelActiveStudyLock(
+            IsAvailable: false,
+            IsLocked: false,
+            LockRef: null,
+            CertificateId: null,
+            CertificateSha256: null,
+            LockedAtUtc: null,
+            FailureReason: "Core lock certificate lookup is unavailable (KERNEL_SERVICE_URL not configured)."));
 }

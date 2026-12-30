@@ -55,6 +55,22 @@ internal static class AssureBinderEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapGet("/inspection-binders/{binderId:guid}/proofs", GetInspectionBinderProofsAsync)
+            .WithName("AssureGetInspectionBinderProofs")
+            .RequireGxPCapability("assure.inspection.export")
+            .Produces<InspectionBinderMerkleProofPage>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapGet("/binders/{binderId:guid}/proofs", GetInspectionBinderProofsAsync)
+            .WithName("AssureGetBinderProofs")
+            .RequireGxPCapability("assure.inspection.export")
+            .Produces<InspectionBinderMerkleProofPage>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return group;
     }
 
@@ -176,5 +192,39 @@ internal static class AssureBinderEndpoints
         return result is null
             ? TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "ASSURE.BINDER_NOT_FOUND")
             : TypedResults.Ok(result);
+    }
+
+    private static async Task<IResult> GetInspectionBinderProofsAsync(
+        Guid binderId,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        [FromServices] IAssureInspectionBinderService binderService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        InspectionBinderDetail? detail = await binderService
+            .GetInspectionBinderAsync(caller.TenantId, binderId, cancellationToken)
+            .ConfigureAwait(false);
+        if (detail is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "ASSURE.BINDER_NOT_FOUND",
+                detail: $"Inspection binder {binderId:D} was not found.");
+        }
+
+        if (AssureEndpointGuards.ValidateStudyScope(scopeGuard, caller, detail.Summary.StudyKey) is { } scopeError)
+        {
+            return scopeError;
+        }
+
+        InspectionBinderMerkleProofPage? proofsPage = await binderService
+            .GetInspectionBinderProofsAsync(caller.TenantId, binderId, page ?? 1, pageSize ?? 50, cancellationToken)
+            .ConfigureAwait(false);
+        return proofsPage is null
+            ? TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "ASSURE.BINDER_NOT_FOUND")
+            : TypedResults.Ok(proofsPage);
     }
 }

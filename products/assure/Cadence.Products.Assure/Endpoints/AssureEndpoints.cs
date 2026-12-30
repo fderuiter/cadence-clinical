@@ -35,7 +35,8 @@ public static class AssureEndpoints
         ClinicalStudyId StudyKey,
         string? SignerDisplayName,
         string ReasonForChange,
-        string? StudyCode = null);
+        string? StudyCode = null,
+        DateTimeOffset? PinnedCutAtUtc = null);
 
     public sealed record CloseCapaRequest(
         ClinicalTenantId TenantKey,
@@ -425,7 +426,8 @@ public static class AssureEndpoints
                     verifiedSignerDisplayName,
                     changeReason,
                     signatureTokenId,
-                    ct),
+                    ct,
+                    request.PinnedCutAtUtc),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (ArgumentException ex)

@@ -8,6 +8,7 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Persistence;
+using Cadence.Products.Assure.Quality;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -28,7 +29,8 @@ internal static class AssureKriEndpoints
             .Produces<KriPolicySummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         kri.MapGet("/policies", ListPoliciesAsync)
             .WithName("AssureListKriPolicies")
@@ -43,7 +45,8 @@ internal static class AssureKriEndpoints
             .Produces<KriMeasureMappingSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         kri.MapGet("/mappings", ListMeasureMappingsAsync)
             .WithName("AssureListKriMeasureMappings")
@@ -58,7 +61,8 @@ internal static class AssureKriEndpoints
             .Produces<KriSignalEvaluationSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         kri.MapGet("/evaluations", ListSignalEvaluationsAsync)
             .WithName("AssureListKriSignalEvaluations")
@@ -74,7 +78,8 @@ internal static class AssureKriEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         kri.MapGet("/evaluations/{evaluationId:guid}/reviews", ListSignalReviewsAsync)
             .WithName("AssureListKriSignalReviews")
@@ -118,6 +123,10 @@ internal static class AssureKriEndpoints
                 db, clock, caller, request.StudyKey, "POST:/kri/policies", idempotencyKey, changeReason,
                 ct => kriService.CreatePolicyAsync(caller, effective, ct),
                 cancellationToken).ConfigureAwait(false);
+        }
+        catch (StudyLockActiveException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status423Locked, title: ex.ErrorCode, detail: ex.Message);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -177,6 +186,10 @@ internal static class AssureKriEndpoints
                 db, clock, caller, request.StudyKey, "POST:/kri/mappings", idempotencyKey, changeReason,
                 ct => kriService.CreateMeasureMappingAsync(caller, effective, ct),
                 cancellationToken).ConfigureAwait(false);
+        }
+        catch (StudyLockActiveException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status423Locked, title: ex.ErrorCode, detail: ex.Message);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -238,6 +251,10 @@ internal static class AssureKriEndpoints
                 ct => kriService.EvaluateSignalsAsync(caller, effective, ct),
                 cancellationToken).ConfigureAwait(false);
         }
+        catch (StudyLockActiveException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status423Locked, title: ex.ErrorCode, detail: ex.Message);
+        }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "ASSURE.INVALID_KRI_EVALUATION", detail: ex.Message);
@@ -298,6 +315,10 @@ internal static class AssureKriEndpoints
                 db, clock, caller, request.StudyKey, $"POST:/kri/evaluations/{evaluationId:D}/reviews", idempotencyKey, changeReason,
                 ct => kriService.RecordSignalReviewAsync(caller, effective, ct),
                 cancellationToken).ConfigureAwait(false);
+        }
+        catch (StudyLockActiveException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status423Locked, title: ex.ErrorCode, detail: ex.Message);
         }
         catch (KeyNotFoundException ex)
         {

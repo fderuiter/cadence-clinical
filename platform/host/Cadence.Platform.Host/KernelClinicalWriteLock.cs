@@ -19,10 +19,18 @@ internal sealed class KernelClinicalWriteLock(HttpClient client) : IGxPClinicalW
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
 
+    public Task<bool> IsWritableAsync(
+        string studyCode,
+        string? siteCode,
+        string? subjectCode,
+        CancellationToken cancellationToken) =>
+        IsWritableAsync(studyCode, siteCode, subjectCode, enrollmentId: null, cancellationToken);
+
     public async Task<bool> IsWritableAsync(
         string studyCode,
         string? siteCode,
         string? subjectCode,
+        Guid? enrollmentId,
         CancellationToken cancellationToken)
     {
         var scope = new Dictionary<string, string?>
@@ -31,6 +39,11 @@ internal sealed class KernelClinicalWriteLock(HttpClient client) : IGxPClinicalW
             ["site_code"] = siteCode,
             ["subject_code"] = subjectCode,
         };
+        if (enrollmentId is { } eid && eid != Guid.Empty)
+        {
+            scope["enrollment_id"] = eid.ToString("D");
+        }
+
         string path = QueryHelpers.AddQueryString("/api/v1/kernel/locks/in-force", scope);
         try
         {

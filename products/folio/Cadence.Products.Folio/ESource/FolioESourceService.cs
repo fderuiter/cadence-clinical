@@ -75,11 +75,39 @@ public sealed class FolioESourceService(
             throw new UnauthorizedAccessException($"Caller '{caller.ActorId}' is not authorized for study '{request.StudyKey}'.");
         }
 
-        if (_writeLock is not null
-            && !await _writeLock.IsWritableAsync(request.StudyKey.ToString(), null, null, cancellationToken).ConfigureAwait(false))
+        if (_writeLock is not null)
         {
-            throw new FolioClinicalScopeLockedException(
-                $"Clinical scope for study '{request.StudyKey}' is locked; eSource attestation is rejected.");
+            string? resolvedSiteId = string.IsNullOrWhiteSpace(request.SiteCode) ? null : request.SiteCode.Trim();
+            string? resolvedSubjectCode = string.IsNullOrWhiteSpace(request.SubjectCode) ? null : request.SubjectCode.Trim();
+            Guid? resolvedEnrollmentId = request.EnrollmentId is { } eid && eid != Guid.Empty ? eid : null;
+
+            if (resolvedSiteId is null || resolvedSubjectCode is null)
+            {
+                FolioFormRecord? form = await _db.FormRecords
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        f => f.TenantId == request.TenantKey
+                            && f.StudyKey == request.StudyKey
+                            && f.Id == request.FormId,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (form is not null)
+                {
+                    resolvedSiteId ??= form.SiteKey.IsEmpty ? null : form.SiteKey.ToString();
+                    resolvedSubjectCode ??= form.ParticipantKey.IsEmpty ? null : form.ParticipantKey.ToString();
+                }
+            }
+
+            if (!await _writeLock.IsWritableAsync(
+                    request.StudyKey.ToString(),
+                    resolvedSiteId,
+                    resolvedSubjectCode,
+                    resolvedEnrollmentId,
+                    cancellationToken).ConfigureAwait(false))
+            {
+                throw new FolioClinicalScopeLockedException(
+                    $"Clinical scope for study '{request.StudyKey}' is locked; eSource attestation is rejected.");
+            }
         }
 
         Guid attestationId = Guid.CreateVersion7();

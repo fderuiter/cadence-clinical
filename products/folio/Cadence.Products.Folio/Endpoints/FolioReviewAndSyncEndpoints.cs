@@ -46,7 +46,8 @@ public static partial class FolioEndpoints
             .RequireGxPCapability("folio.subjects.write")
             .Produces<GxPEnrollmentRecord>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         group.MapPost("/subjects/status", TransitionSubjectStatusAsync)
             .WithName("FolioTransitionSubjectStatus")
@@ -54,7 +55,8 @@ public static partial class FolioEndpoints
             .Produces<GxPEnrollmentRecord>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         group.MapGet("/subjects", ListEnrollmentsAsync)
             .WithName("FolioListEnrollments")
@@ -139,6 +141,10 @@ public static partial class FolioEndpoints
         {
             return TypedResults.Ok(await syncService.ScreenSubjectAsync(caller, request, cancellationToken).ConfigureAwait(false));
         }
+        catch (Exception ex) when (ex is FolioClinicalScopeLockedException or GxPClinicalScopeLockedException)
+        {
+            return LockedProblem(GxPClinicalScopeLockedException.LockActiveCode, ex.Message);
+        }
         catch (InvalidOperationException ex)
         {
             return ConflictProblem("FOLIO.ENROLLMENT_CONFLICT", ex.Message);
@@ -165,6 +171,10 @@ public static partial class FolioEndpoints
         try
         {
             return TypedResults.Ok(await syncService.TransitionSubjectStatusAsync(caller, request, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is FolioClinicalScopeLockedException or GxPClinicalScopeLockedException)
+        {
+            return LockedProblem(GxPClinicalScopeLockedException.LockActiveCode, ex.Message);
         }
         catch (KeyNotFoundException ex)
         {

@@ -21,61 +21,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Products.Assure.Quality;
 
-/// <summary>
-/// Scoped service assembling, persisting, retrieving, streaming, and tamper-verifying
-/// archival PDF/A-2b regulatory inspection evidence binders backed by RFC 6962 Merkle proofs
-/// and 21 CFR Part 11 electronic signatures.
-/// </summary>
-public interface IAssureInspectionBinderService
-{
-    Task<InspectionEvidenceBinder> AssembleInspectionBinderAsync(
-        GxPCallerContext caller,
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        string signerDisplayName,
-        string reasonForChange,
-        CancellationToken cancellationToken = default);
-
-    Task<InspectionBinderSummary> AssemblePersistedBinderAsync(
-        GxPCallerContext caller,
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        string? studyCode,
-        string signerDisplayName,
-        string reasonForChange,
-        string? signatureTokenId = null,
-        CancellationToken cancellationToken = default);
-
-    Task<InspectionBinderListPage> ListInspectionBindersAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        int page = 1,
-        int pageSize = 25,
-        CancellationToken cancellationToken = default);
-
-    Task<InspectionBinderDetail?> GetInspectionBinderAsync(
-        ClinicalTenantId tenantKey,
-        Guid binderId,
-        CancellationToken cancellationToken = default);
-
-    Task<InspectionBinderDownload?> DownloadInspectionBinderAsync(
-        ClinicalTenantId tenantKey,
-        Guid binderId,
-        CancellationToken cancellationToken = default);
-
-    Task<InspectionBinderVerificationResult?> VerifyInspectionBinderAsync(
-        ClinicalTenantId tenantKey,
-        Guid binderId,
-        CancellationToken cancellationToken = default);
-}
-
 internal sealed class AssureInspectionBinderService(
     AssureDbContext db,
     IGxPMerkleAuditService<AssureDbContext> auditService,
     IGxPESignatureService signatureService,
     IGxPClinicalWriteLock writeLock,
     IGxPClock? clock = null,
-    IGxPDurableAuditVerifier? durableAuditVerifier = null) : IAssureInspectionBinderService
+    IGxPDurableAuditVerifier? durableAuditVerifier = null,
+    IGxPKernelLockClient? kernelLockClient = null,
+    IGxPKernelExportManifestPort? exportManifestPort = null) : IAssureInspectionBinderService
 {
     private const string ArchivalFormat = "PDF/A-2b";
     private const string BinderProducer = "Cadence Clinical Assure Inspection Binder Service (ISO 19005-2 PDF/A-2b)";
@@ -86,6 +40,8 @@ internal sealed class AssureInspectionBinderService(
     private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
     private readonly IGxPClock? _clock = clock;
     private readonly IGxPDurableAuditVerifier? _durableAuditVerifier = durableAuditVerifier;
+    private readonly IGxPKernelLockClient? _kernelLockClient = kernelLockClient;
+    private readonly IGxPKernelExportManifestPort? _exportManifestPort = exportManifestPort;
     private readonly AssureInspectionBinderVerifier _verifier = new(signatureService, clock, durableAuditVerifier);
 
     public async Task<InspectionEvidenceBinder> AssembleInspectionBinderAsync(
@@ -130,7 +86,8 @@ internal sealed class AssureInspectionBinderService(
         string signerDisplayName,
         string reasonForChange,
         string? signatureTokenId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? pinnedCutAtUtc = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         AssureValidation.ValidateCallerAndScope(caller, tenantKey, studyKey);
@@ -149,6 +106,12 @@ internal sealed class AssureInspectionBinderService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        List<AssureReleaseDisposition> dispositions = await _db.ReleaseDispositions.AsNoTracking()
+            .Where(row => row.TenantId == tenantKey && row.StudyKey == studyKey)
+            .OrderBy(row => row.CreatedAt)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
         int existingCount = await _db.InspectionBinders.AsNoTracking()
             .CountAsync(row => row.TenantId == tenantKey && row.StudyKey == studyKey, cancellationToken)
             .ConfigureAwait(false);
@@ -157,37 +120,90 @@ internal sealed class AssureInspectionBinderService(
         bool writable = await _writeLock
             .IsWritableAsync(studyKey.Value.ToString("D"), siteCode: null, subjectCode: null, cancellationToken)
             .ConfigureAwait(false);
-        bool isLocked = !writable;
+
+        GxPKernelActiveStudyLock? activeLock = _kernelLockClient is null
+            ? null
+            : await _kernelLockClient.GetActiveStudyLockAsync(tenantKey, studyKey, cancellationToken).ConfigureAwait(false);
+        bool isLocked = !writable || activeLock is { IsAvailable: true, IsLocked: true };
 
         string resolvedStudyCode = string.IsNullOrWhiteSpace(studyCode)
             ? $"STUDY-{studyKey.Value.ToString("N")[..8].ToUpperInvariant()}"
             : studyCode.Trim();
-        string binderCode = $"ASSU-BND-{(existingCount + 1).ToString("D4", CultureInfo.InvariantCulture)}";
+
+        DateTimeOffset nowUtc = AssureInspectionBinderVerifier.NormalizeToMicroseconds(_clock?.UtcNow ?? DateTimeOffset.UnixEpoch);
+        DateTimeOffset effectiveCutUtc;
+        if (pinnedCutAtUtc is { } pinned)
+        {
+            effectiveCutUtc = AssureInspectionBinderVerifier.NormalizeToMicroseconds(pinned);
+        }
+        else if (activeLock is { IsAvailable: true, IsLocked: true, LockedAtUtc: { } lockedAt })
+        {
+            effectiveCutUtc = AssureInspectionBinderVerifier.NormalizeToMicroseconds(lockedAt);
+        }
+        else
+        {
+            effectiveCutUtc = nowUtc;
+        }
 
         (bool chainValid, long verifiedCount, long latestSeal, string merkleRoot, IReadOnlyList<InspectionBinderMerkleProof> merkleProofs) =
-            await CaptureMerkleEvidenceAsync(tenantKey, factors, capas, cancellationToken).ConfigureAwait(false);
+            await CaptureMerkleEvidenceAsync(tenantKey, factors, capas, pinnedCutAtUtc is null ? null : effectiveCutUtc, cancellationToken).ConfigureAwait(false);
 
-        Guid binderId = Guid.CreateVersion7();
-        string lockCertRef = isLocked ? $"kernel:lock-cert:{resolvedStudyCode}" : "UNLOCKED-INTERIM";
-        string[] casebookDigests = [];
-        string csaManifestJson = JsonSerializer.Serialize(new
+        string lockCertRef;
+        if (!isLocked)
         {
-            standard = "GAMP 5 CSA / 21 CFR Part 11 / ICH E6(R3) / ALCOA+",
-            binder_code = binderCode,
-            study_code = resolvedStudyCode,
-            iq_oq_pq_rtm_status = "TRACEABLE",
-            ctq_count = factors.Count,
-            capa_count = capas.Count,
-            open_capa_count = openCapas,
-            lock_certificate_ref = lockCertRef,
-            merkle_root_sha256 = merkleRoot,
-            latest_kernel_seal_sequence = latestSeal,
-        });
+            lockCertRef = "UNLOCKED-INTERIM";
+        }
+        else if (activeLock is { IsAvailable: true, IsLocked: true })
+        {
+            lockCertRef = activeLock.CertificateId ?? activeLock.LockRef ?? $"kernel:lock-cert:{resolvedStudyCode}";
+        }
+        else
+        {
+            lockCertRef = $"kernel:lock-cert:{resolvedStudyCode}";
+        }
+
+        string? lockCertSha256 = activeLock is { IsAvailable: true, IsLocked: true } ? activeLock.CertificateSha256 : null;
+        string? lockRef = activeLock is { IsAvailable: true, IsLocked: true } ? activeLock.LockRef : null;
+
+        string[] casebookDigests = await CaptureCasebookDigestsAsync(tenantKey, studyKey, effectiveCutUtc, cancellationToken).ConfigureAwait(false);
+        string iqOqPqRtmStatus = AssureBinderGrounding.ComputeIqOqPqRtmStatus(chainValid, isLocked, openCapas, dispositions);
+
+        Guid binderId;
+        string binderCode;
+        DateTimeOffset renderTimestamp;
+        if (pinnedCutAtUtc is not null)
+        {
+            (binderId, binderCode) = AssureBinderGrounding.DeriveDeterministicIdentity(
+                tenantKey, studyKey, resolvedStudyCode, effectiveCutUtc, merkleRoot, lockCertRef, casebookDigests);
+            renderTimestamp = effectiveCutUtc;
+        }
+        else
+        {
+            binderId = Guid.CreateVersion7();
+            binderCode = $"ASSU-BND-{(existingCount + 1).ToString("D4", CultureInfo.InvariantCulture)}";
+            renderTimestamp = nowUtc;
+        }
+
+        string csaManifestJson = AssureBinderGrounding.BuildCsaManifestJson(
+            binderCode,
+            resolvedStudyCode,
+            iqOqPqRtmStatus,
+            factors.Count,
+            capas.Count,
+            openCapas,
+            dispositions,
+            lockCertRef,
+            lockCertSha256,
+            lockRef,
+            casebookDigests,
+            merkleRoot,
+            merkleProofs.Count,
+            latestSeal,
+            pinnedCutAtUtc is not null ? effectiveCutUtc : null);
 
         string manifestDigest = AssureValidation.ComputeSha256(csaManifestJson);
         string trimmedSignerDisplayName = signerDisplayName.Trim();
         string trimmedReason = reasonForChange.Trim();
-        DateTimeOffset renderTimestamp = AssureInspectionBinderVerifier.NormalizeToMicroseconds(_clock?.UtcNow ?? DateTimeOffset.UnixEpoch);
 
         byte[] pdfBytes = AssureBinderPdfRenderer.Render(new AssureBinderPdfRenderInput(
             binderId,
@@ -209,9 +225,23 @@ internal sealed class AssureInspectionBinderService(
             AssureInspectionBinderVerifier.AttestInspectionBinderIntent,
             trimmedReason,
             renderTimestamp,
-            BinderProducer));
+            BinderProducer,
+            iqOqPqRtmStatus,
+            casebookDigests));
 
         string pdfSha256 = Convert.ToHexStringLower(SHA256.HashData(pdfBytes));
+        if (pinnedCutAtUtc is not null)
+        {
+            AssureInspectionBinder? existingPinned = await _db.InspectionBinders.AsNoTracking()
+                .SingleOrDefaultAsync(b => b.TenantId == tenantKey && b.Id == binderId, cancellationToken)
+                .ConfigureAwait(false);
+            if (existingPinned is not null
+                && string.Equals(existingPinned.BinderDigestSha256, pdfSha256, StringComparison.Ordinal)
+                && string.Equals(existingPinned.ManifestDigestSha256, manifestDigest, StringComparison.Ordinal))
+            {
+                return AssureBinderPdfRenderer.ToSummary(existingPinned);
+            }
+        }
         string compositeRecordDigest = AssureInspectionBinderVerifier.ComputeCompositeRecordDigest(manifestDigest, pdfSha256);
         string proofsJson = JsonSerializer.Serialize(merkleProofs);
         string casebooksJson = JsonSerializer.Serialize(casebookDigests);
@@ -352,6 +382,38 @@ internal sealed class AssureInspectionBinderService(
             row.ReasonForChange);
     }
 
+    public async Task<InspectionBinderMerkleProofPage?> GetInspectionBinderProofsAsync(
+        ClinicalTenantId tenantKey,
+        Guid binderId,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        AssureInspectionBinder? row = await _db.InspectionBinders.AsNoTracking()
+            .SingleOrDefaultAsync(b => b.TenantId == tenantKey && b.Id == binderId, cancellationToken)
+            .ConfigureAwait(false);
+        if (row is null)
+        {
+            return null;
+        }
+
+        int safePage = Math.Max(1, page);
+        int safePageSize = Math.Clamp(pageSize, 1, 200);
+        IReadOnlyList<InspectionBinderMerkleProof> allProofs = AssureInspectionBinderVerifier.DeserializeProofs(row.MerkleProofsJson);
+        InspectionBinderMerkleProof[] items = allProofs
+            .Skip((safePage - 1) * safePageSize)
+            .Take(safePageSize)
+            .ToArray();
+
+        return new InspectionBinderMerkleProofPage(
+            row.Id,
+            row.MerkleRootSha256,
+            allProofs.Count,
+            safePage,
+            safePageSize,
+            items);
+    }
+
     public async Task<InspectionBinderDownload?> DownloadInspectionBinderAsync(
         ClinicalTenantId tenantKey,
         Guid binderId,
@@ -394,6 +456,7 @@ internal sealed class AssureInspectionBinderService(
             ClinicalTenantId tenantKey,
             List<AssureCtqFactor> factors,
             List<AssureCapaRecord> capas,
+            DateTimeOffset? cutAtUtc,
             CancellationToken cancellationToken)
     {
         bool chainValid;
@@ -419,11 +482,23 @@ internal sealed class AssureInspectionBinderService(
         }
 
         var leaves = new List<string>();
+        long cutAuditCount = 0;
         foreach (GxPAuditChainEntry entry in await _auditService
                      .GetChainAsync(tenantKey, cancellationToken: cancellationToken)
                      .ConfigureAwait(false))
         {
+            if (cutAtUtc is { } cut && entry.OccurredAtUtc > cut)
+            {
+                continue;
+            }
+
+            cutAuditCount++;
             leaves.Add(entry.BlockHash);
+        }
+
+        if (cutAtUtc is not null)
+        {
+            verifiedCount = cutAuditCount;
         }
 
         foreach (AssureCtqFactor factor in factors)
@@ -442,9 +517,8 @@ internal sealed class AssureInspectionBinderService(
         }
 
         string root = Rfc6962MerkleTree.ComputeRoot(leaves);
-        var proofs = new List<InspectionBinderMerkleProof>();
-        int sampleCount = Math.Min(leaves.Count, 8);
-        for (int i = 0; i < sampleCount; i++)
+        var proofs = new List<InspectionBinderMerkleProof>(leaves.Count);
+        for (int i = 0; i < leaves.Count; i++)
         {
             Rfc6962InclusionProof proof = Rfc6962MerkleTree.GenerateInclusionProof(leaves, i);
             proofs.Add(new InspectionBinderMerkleProof(
@@ -456,5 +530,24 @@ internal sealed class AssureInspectionBinderService(
         }
 
         return (chainValid, verifiedCount, latestSeal, root, proofs);
+    }
+
+    private async Task<string[]> CaptureCasebookDigestsAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        DateTimeOffset asOfUtc,
+        CancellationToken cancellationToken)
+    {
+        if (_exportManifestPort is null)
+        {
+            return [];
+        }
+
+        IReadOnlyList<string> digests = await _exportManifestPort
+            .GetStudyCasebookDigestsAsync(tenantKey, studyKey, asOfUtc, cancellationToken)
+            .ConfigureAwait(false);
+        return digests.Count == 0
+            ? []
+            : digests.OrderBy(static d => d, StringComparer.Ordinal).ToArray();
     }
 }

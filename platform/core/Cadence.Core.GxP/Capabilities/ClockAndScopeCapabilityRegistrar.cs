@@ -29,5 +29,6 @@ internal sealed class ClockAndScopeCapabilityRegistrar : ICoreGxPCapabilityRegis
         services.TryAddSingleton<IGxPClinicalWriteLock, UnavailableClinicalWriteLock>();
         services.TryAddSingleton<IGxPIdentityResidencyPort, UnavailableIdentityResidencyPort>();
         services.TryAddSingleton<IGxPKernelLockClient, UnavailableKernelLockClient>();
+        services.TryAddSingleton<IGxPKernelExportManifestPort, UnavailableKernelExportManifestPort>();
     }
 }

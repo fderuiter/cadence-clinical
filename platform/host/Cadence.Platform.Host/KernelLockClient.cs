@@ -144,6 +144,85 @@ public sealed class KernelLockClient(HttpClient client) : IGxPKernelLockClient
         }
     }
 
+    public async Task<GxPKernelActiveStudyLock> GetActiveStudyLockAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        CancellationToken cancellationToken = default)
+    {
+        string studyRef = $"study:{studyKey.Value:D}";
+        string path = $"/api/v1/kernel/studies/{Uri.EscapeDataString(studyRef)}/locks?active_only=true";
+
+        try
+        {
+            using HttpResponseMessage response = await client.GetAsync(path, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return UnavailableActiveLock($"Core study lock lookup returned HTTP {(int)response.StatusCode}.");
+            }
+
+            KernelStudyLocksWire? payload = await response.Content
+                .ReadFromJsonAsync<KernelStudyLocksWire>(WireJson, cancellationToken)
+                .ConfigureAwait(false);
+            if (payload is null)
+            {
+                return UnavailableActiveLock("Core study lock lookup returned an empty payload.");
+            }
+
+            KernelLockWire? activeStudyLock = null;
+            if (payload.Locks is not null)
+            {
+                foreach (KernelLockWire entry in payload.Locks)
+                {
+                    if (!entry.Released
+                        && string.Equals(entry.Kind, "Locked", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.ScopeRef, studyRef, StringComparison.OrdinalIgnoreCase)
+                        && (activeStudyLock is null || entry.LockedAt > activeStudyLock.LockedAt))
+                    {
+                        activeStudyLock = entry;
+                    }
+                }
+            }
+
+            if (activeStudyLock is null)
+            {
+                return new GxPKernelActiveStudyLock(
+                    IsAvailable: true,
+                    IsLocked: false,
+                    LockRef: null,
+                    CertificateId: null,
+                    CertificateSha256: null,
+                    LockedAtUtc: null);
+            }
+
+            string? certSha = !string.IsNullOrWhiteSpace(activeStudyLock.Certificate?.FingerprintSha256)
+                ? activeStudyLock.Certificate.FingerprintSha256
+                : activeStudyLock.Certificate?.PayloadSha256;
+
+            return new GxPKernelActiveStudyLock(
+                IsAvailable: true,
+                IsLocked: true,
+                LockRef: activeStudyLock.Ref,
+                CertificateId: activeStudyLock.Certificate?.CertificateId,
+                CertificateSha256: certSha,
+                LockedAtUtc: activeStudyLock.LockedAt);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException
+            || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return UnavailableActiveLock($"Core study lock lookup failed: {ex.Message}");
+        }
+    }
+
+    private static GxPKernelActiveStudyLock UnavailableActiveLock(string reason) =>
+        new(
+            IsAvailable: false,
+            IsLocked: false,
+            LockRef: null,
+            CertificateId: null,
+            CertificateSha256: null,
+            LockedAtUtc: null,
+            FailureReason: reason);
+
     private static GxPKernelLockReadiness Unavailable(string reason) =>
         new(
             IsAvailable: false,
@@ -192,13 +271,21 @@ public sealed class KernelLockClient(HttpClient client) : IGxPKernelLockClient
         string Meaning,
         string Milestone);
 
-    private sealed record KernelCertificateWire(string? CertificateId);
+    private sealed record KernelCertificateWire(
+        string? CertificateId,
+        string? FingerprintSha256 = null,
+        string? PayloadSha256 = null);
 
     private sealed record KernelLockWire(
         string? Ref,
         string? AttestationRef,
         DateTimeOffset? LockedAt,
-        KernelCertificateWire? Certificate);
+        KernelCertificateWire? Certificate,
+        string? Kind = null,
+        string? ScopeRef = null,
+        bool Released = false);
+
+    private sealed record KernelStudyLocksWire(IReadOnlyList<KernelLockWire>? Locks);
 
     private sealed record KernelProblemWire(string? Title, string? Detail, string? Code);
 }

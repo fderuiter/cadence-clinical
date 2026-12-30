@@ -18,6 +18,21 @@ public sealed record InspectionBinderMerkleProof(
     string RootHash,
     IReadOnlyList<string> AuditPath);
 
+/// <summary>Paginated RFC 6962 Merkle inclusion proof listing for a persisted inspection binder.</summary>
+/// <param name="BinderId">Unique identifier of the binder.</param>
+/// <param name="MerkleRootSha256">RFC 6962 SHA-256 Merkle root hash.</param>
+/// <param name="TotalCount">Total number of persisted inclusion proofs (100% of binder leaves).</param>
+/// <param name="Page">1-based page number.</param>
+/// <param name="PageSize">Page size.</param>
+/// <param name="Items">Inclusion proofs for the requested page.</param>
+public sealed record InspectionBinderMerkleProofPage(
+    Guid BinderId,
+    string MerkleRootSha256,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    IReadOnlyList<InspectionBinderMerkleProof> Items);
+
 /// <summary>Summary metadata for a persisted archival PDF/A-2b regulatory inspection binder.</summary>
 /// <param name="BinderId">Unique UUIDv7 identifier of the binder.</param>
 /// <param name="BinderCode">Human-readable binder code (e.g. <c>ASSU-BND-0001</c>).</param>

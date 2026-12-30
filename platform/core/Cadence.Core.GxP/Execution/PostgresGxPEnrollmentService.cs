@@ -32,13 +32,15 @@ namespace Cadence.Core.GxP.Execution;
 public sealed class PostgresGxPEnrollmentService(
     IServiceScopeFactory scopeFactory,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService) : IGxPEnrollmentService
+    IGxPMerkleAuditService auditService,
+    IGxPClinicalWriteLock? writeLock = null) : IGxPEnrollmentService
 {
     private const string AuditEntityName = "GxPEnrollment";
 
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     /// <inheritdoc />
     public async Task<GxPEnrollmentRecord> ScreenAsync(
@@ -62,6 +64,14 @@ public sealed class PostgresGxPEnrollmentService(
 
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         using IDisposable? tenantBinding = scope.ServiceProvider.GetService<ITenantScope>()?.Bind(request.TenantId.Value);
+        IGxPClinicalWriteLock? lockGuard = _writeLock ?? scope.ServiceProvider.GetService<IGxPClinicalWriteLock>();
+        if (lockGuard is not null
+            && !await lockGuard.IsWritableAsync(request.StudyId.ToString(), request.SiteId.ToString(), subjectCode, enrollmentId: null, cancellationToken).ConfigureAwait(false))
+        {
+            throw new GxPClinicalScopeLockedException(
+                $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{request.StudyId}' site '{request.SiteId}' subject '{subjectCode}' is locked.");
+        }
+
         CoreAuthorityDbContext db = scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>();
 
         try
@@ -169,6 +179,7 @@ public sealed class PostgresGxPEnrollmentService(
 
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         using IDisposable? tenantBinding = scope.ServiceProvider.GetService<ITenantScope>()?.Bind(request.TenantId.Value);
+        IGxPClinicalWriteLock? lockGuard = _writeLock ?? scope.ServiceProvider.GetService<IGxPClinicalWriteLock>();
         CoreAuthorityDbContext db = scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>();
 
         return await db.ExecuteInTransactionAsync(
@@ -188,6 +199,13 @@ public sealed class PostgresGxPEnrollmentService(
                 if (entity is null)
                 {
                     throw new KeyNotFoundException($"Enrollment '{request.EnrollmentId:D}' was not found for tenant '{request.TenantId}'.");
+                }
+
+                if (lockGuard is not null
+                    && !await lockGuard.IsWritableAsync(entity.StudyId.ToString(), entity.SiteId.ToString(), entity.SubjectCode, entity.EnrollmentId, ct).ConfigureAwait(false))
+                {
+                    throw new GxPClinicalScopeLockedException(
+                        $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{entity.StudyId}' enrollment '{entity.EnrollmentId:D}' is locked.");
                 }
 
                 GxPEnrollmentStatus currentStatus = Enum.Parse<GxPEnrollmentStatus>(entity.Status, ignoreCase: true);

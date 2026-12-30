@@ -2097,8 +2097,15 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "platform/core/Cadence.Core.GxP/Security/IGxPClinicalWriteLock.cs",
+      "platform/core/Cadence.Core.GxP/Execution/PostgresGxPEnrollmentService.cs",
+      "products/folio/Cadence.Products.Folio/Subjects/FolioEnrollmentSyncService.cs",
+      "products/folio/Cadence.Products.Folio/ESource/FolioESourceService.cs"
+    ],
+    "test_evidence": [
+      "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioLockEnforcementUnitTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],

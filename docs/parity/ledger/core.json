@@ -3644,7 +3644,9 @@
       "packages/database/src/Signatures/PostgresSigTokenUseStore.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
-      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs"
+      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportSignatureSidecarStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.StudyBundle.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs",
@@ -3654,7 +3656,8 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
-      "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs"
+      "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs",
+      "tests/Cadence.UnitTests/Platform/UnifiedLockAndDeterministicExportTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
