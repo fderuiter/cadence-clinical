@@ -227,14 +227,15 @@ export async function streamKernelDownload(
     fallbackFilename,
     { method: "GET" }
   );
+  const getHeader = (name: string) => headers.get(name);
   const parsedHiddenScopes = parseHiddenScopesHeader(
-    headers.get("x-cadence-hidden-scopes")
+    getHeader("x-cadence-hidden-scopes")
   );
-  const rawHiddenMoreExist = headers.get("x-hidden-more-exist");
+  const rawHiddenMoreExist = getHeader("x-hidden-more-exist");
   let hidden: KernelHiddenContent;
   if (rawHiddenMoreExist !== null) {
     const moreExist = rawHiddenMoreExist.toLowerCase() === "true";
-    const reasons = (headers.get("x-hidden-reasons") ?? "")
+    const reasons = (getHeader("x-hidden-reasons") ?? "")
       .split(",")
       .map((item) => item.trim())
       .filter((item) => item.length > 0);
@@ -252,12 +253,9 @@ export async function streamKernelDownload(
     blob,
     filename,
     contentType,
-    contentSha256: headers.get("x-content-sha256"),
-    generatedAt: headers.get("x-generated-at"),
-    exportVersionId: headers.get("x-export-version-id"),
-    exportKeyId: headers.get("x-export-key-id"),
-    exportSignatureAlg: headers.get("x-export-signature-alg"),
-    exportCutSource: headers.get("x-export-cut-source"),
+    contentSha256: getHeader("x-content-sha256"),
+    generatedAt: getHeader("x-generated-at"),
+    exportVersionId: getHeader("x-export-version-id"),
     hidden,
     hiddenScopes,
   };

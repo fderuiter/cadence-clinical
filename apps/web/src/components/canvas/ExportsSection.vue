@@ -159,12 +159,91 @@
         </button>
       </div>
 
-      <ExportOutcomeBanner
-        :outcome="outcome"
-        :downloading-signature="downloadingSignature"
-        :signature-feedback="signatureFeedback"
-        @download-signature="downloadSignature"
-      />
+      <div
+        v-if="outcome"
+        id="study-exports-outcome"
+        :class="[
+          'status-line',
+          'export-outcome-banner',
+          outcome.kind === 'ok' ? 'ok-banner' : 'error-banner',
+        ]"
+        :role="outcome.kind === 'ok' ? 'status' : 'alert'"
+        aria-live="polite"
+      >
+        <p class="outcome-summary">
+          {{ outcome.message }}
+          <code
+            v-if="outcome.sha256"
+            class="digest-code"
+            data-testid="study-exports-sha256"
+          >
+            SHA-256: {{ outcome.sha256 }}
+          </code>
+          <span
+            v-if="outcome.generatedAt"
+            class="generated-at-meta"
+            data-testid="study-exports-generated-at"
+          >
+            Generated at {{ outcome.generatedAt }}
+          </span>
+          <code
+            v-if="outcome.exportVersionId"
+            class="digest-code version-id-meta"
+            data-testid="study-exports-version-id"
+          >
+            Export Version ID: {{ outcome.exportVersionId }}
+          </code>
+        </p>
+        <div
+          v-if="outcome.kind === 'ok' && outcome.exportVersionId"
+          class="signature-download-row"
+        >
+          <button
+            id="btn-download-export-signature"
+            type="button"
+            class="btn btn-secondary signature-download-btn"
+            data-testid="btn-download-export-signature"
+            :disabled="downloadingSignature"
+            @click="downloadSignature"
+          >
+            {{
+              downloadingSignature
+                ? "Downloading signature…"
+                : "Download signature (.sig.json)"
+            }}
+          </button>
+          <span
+            v-if="signatureFeedback"
+            :class="[
+              'signature-feedback',
+              signatureFeedback.kind === 'error'
+                ? 'signature-feedback-error'
+                : '',
+            ]"
+            data-testid="study-exports-signature-feedback"
+            role="status"
+            aria-live="polite"
+          >
+            {{ signatureFeedback.message }}
+          </span>
+        </div>
+      </div>
+      <p
+        v-if="outcome?.hidden?.moreExist"
+        data-testid="study-exports-hidden-notice"
+        class="status-line hidden-scope-notice"
+        role="status"
+      >
+        Additional records exist outside your visible scope{{
+          outcome.hidden.reasons.length > 0
+            ? ` (${outcome.hidden.reasons.join(", ")})`
+            : ""
+        }}.
+        <span data-testid="study-exports-hidden-scopes">
+          Additional clinical scopes outside your access were excluded without
+          count disclosure.
+        </span>
+      </p>
     </form>
   </section>
 </template>
@@ -174,6 +253,7 @@ import { computed, ref } from "vue";
 import {
   kernelApi,
   triggerBrowserDownload,
+  type KernelHiddenContent,
   type KernelLock,
   type KernelStudyExportQuery,
   type StudyExportFormat,
@@ -181,10 +261,6 @@ import {
 } from "../../api/kernelApi";
 import { fetchStudyLocks } from "../../canvas/kernelLocks";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
-import ExportOutcomeBanner, {
-  type ExportOutcomeState,
-  type SignatureDownloadFeedback,
-} from "./ExportOutcomeBanner.vue";
 import SupportDetails from "./SupportDetails.vue";
 
 const props = defineProps<{
@@ -201,8 +277,18 @@ const validAt = ref("");
 const knownAt = ref("");
 const streaming = ref(false);
 const downloadingSignature = ref(false);
-const signatureFeedback = ref<SignatureDownloadFeedback | null>(null);
-const outcome = ref<ExportOutcomeState | null>(null);
+const signatureFeedback = ref<{
+  kind: "ok" | "error";
+  message: string;
+} | null>(null);
+const outcome = ref<{
+  kind: "ok" | "error";
+  message: string;
+  sha256?: string | null;
+  generatedAt?: string | null;
+  exportVersionId?: string | null;
+  hidden?: KernelHiddenContent;
+} | null>(null);
 
 const {
   studyRef,
@@ -313,113 +399,6 @@ async function downloadSignature() {
 }
 </script>
 
-<style scoped>
-.study-exports {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.study-exports-header h2 {
-  margin: 0;
-  font-size: 1.2rem;
-}
-
-.study-exports-subtitle {
-  margin: 4px 0 0;
-  font-size: 0.85rem;
-  color: var(--semantic-color-text-body);
-}
-
-.exports-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--semantic-color-border-muted);
-  border-radius: 8px;
-  background: var(--semantic-color-surface-muted);
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.exports-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 12px;
-  min-width: 0;
-}
-
-.field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.field-group label {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--semantic-color-text-dark);
-}
-
-.field-group select,
-.field-group input {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border: 1px solid var(--semantic-color-border-control);
-  border-radius: 4px;
-  font-size: 0.85rem;
-  color: var(--semantic-color-text);
-  background: var(--semantic-color-surface);
-}
-
-@media (pointer: coarse) {
-  .field-group select,
-  .field-group input {
-    min-height: 44px;
-    font-size: 1rem;
-  }
-}
-
-.privacy-note {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--semantic-color-text-body);
-}
-
-.exports-card .status-line {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.exports-card .status-line code {
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.digest-code {
-  font-family: var(--semantic-font-mono);
-}
-
-.generated-at-meta {
-  margin-left: 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.hidden-scope-notice {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--semantic-color-border-muted);
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text-body);
-  font-size: 0.82rem;
-}
-</style>
+<style scoped src="./ExportsSection.css"></style>
 
 <style scoped src="./canvasBanners.css"></style>

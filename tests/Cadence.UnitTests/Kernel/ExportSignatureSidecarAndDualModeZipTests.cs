@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Cli.Services.Exports;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;
 using Cadence.Kernel.Application.Authorization;
@@ -22,7 +23,6 @@ using Cadence.Kernel.Navigation;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
-using Cadence.Cli.Services.Exports;
 using Cadence.Security.Exports;
 
 using FluentAssertions;
