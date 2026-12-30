@@ -27,6 +27,12 @@ public static partial class WorkflowSecurityValidatorService
     [GeneratedRegex(@"\|\|\s*(?:true\b|:(?:\s|$|;|\))|exit\s+0\b|echo\b|printf\b)")]
     private static partial Regex MaskedShellErrorRegex();
 
+    [GeneratedRegex(@"^(?:@[A-Za-z0-9._-]+/[A-Za-z0-9._-]+|[A-Za-z0-9._-]+)@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")]
+    private static partial Regex ExactSemverNpmPackageSpecRegex();
+
+    [GeneratedRegex(@"(?:&&|\|\||;|\|)")]
+    private static partial Regex ShellCommandSeparatorRegex();
+
     [GeneratedRegex(@"'(?:''|[^'])*'")]
     private static partial Regex SingleQuotedStringLiteralRegex();
 
@@ -119,8 +125,200 @@ public static partial class WorkflowSecurityValidatorService
             {
                 errors.Add($"{relativePath}:{lineNumber}: Step 'run:' script masks command failure with a fallback ('|| ...'); fail closed instead of swallowing errors.");
             }
+
+            ValidateNpmGlobalAndNpxPinning(relativePath, lineNumber, sanitized, errors);
         }
     }
+
+    private static void ValidateNpmGlobalAndNpxPinning(string relativePath, int lineNumber, string sanitizedLine, List<string> errors)
+    {
+        foreach (string rawSegment in ShellCommandSeparatorRegex().Split(sanitizedLine))
+        {
+            string[] tokens = rawSegment.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 0)
+            {
+                continue;
+            }
+
+            int idx = 0;
+            while (idx < tokens.Length && tokens[idx].Contains('=', StringComparison.Ordinal) && !tokens[idx].StartsWith('-'))
+            {
+                idx++;
+            }
+
+            if (idx >= tokens.Length)
+            {
+                continue;
+            }
+
+            string cmd = UnquoteToken(tokens[idx]);
+            if (string.Equals(cmd, "npm", StringComparison.Ordinal))
+            {
+                ValidateNpmGlobalInstallCommand(relativePath, lineNumber, tokens, idx + 1, errors);
+            }
+            else if (string.Equals(cmd, "npx", StringComparison.Ordinal))
+            {
+                ValidateNpxCommand(relativePath, lineNumber, tokens, idx + 1, errors);
+            }
+        }
+    }
+
+    private static void ValidateNpmGlobalInstallCommand(string relativePath, int lineNumber, string[] tokens, int startIndex, List<string> errors)
+    {
+        if (startIndex >= tokens.Length)
+        {
+            return;
+        }
+
+        string subcommand = UnquoteToken(tokens[startIndex]);
+        if (!string.Equals(subcommand, "install", StringComparison.Ordinal) &&
+            !string.Equals(subcommand, "i", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        bool isGlobal = false;
+        var packageSpecs = new List<string>();
+        int i = startIndex + 1;
+        while (i < tokens.Length)
+        {
+            string token = UnquoteToken(tokens[i]);
+            if (token == "--")
+            {
+                for (int j = i + 1; j < tokens.Length; j++)
+                {
+                    packageSpecs.Add(UnquoteToken(tokens[j]));
+                }
+                break;
+            }
+
+            if (token is "-g" or "--global" or "--location=global")
+            {
+                isGlobal = true;
+                i++;
+                continue;
+            }
+
+            if (token.StartsWith('-'))
+            {
+                if (token is "--prefix" or "--registry" or "--cache" or "--location" && i + 1 < tokens.Length)
+                {
+                    if (token == "--location" && string.Equals(UnquoteToken(tokens[i + 1]), "global", StringComparison.Ordinal))
+                    {
+                        isGlobal = true;
+                    }
+                    i += 2;
+                    continue;
+                }
+                i++;
+                continue;
+            }
+
+            packageSpecs.Add(token);
+            i++;
+        }
+
+        if (!isGlobal)
+        {
+            return;
+        }
+
+        foreach (string spec in packageSpecs)
+        {
+            if (!ExactSemverNpmPackageSpecRegex().IsMatch(spec))
+            {
+                errors.Add($"{relativePath}:{lineNumber}: Step 'run:' script runs 'npm {subcommand} -g' with unpinned package '{spec}'; pin global npm packages to an exact '@x.y.z' semver version.");
+            }
+        }
+    }
+
+    private static void ValidateNpxCommand(string relativePath, int lineNumber, string[] tokens, int startIndex, List<string> errors)
+    {
+        var explicitPackages = new List<string>();
+        string? primaryPackage = null;
+        bool noInstall = false;
+
+        int i = startIndex;
+        while (i < tokens.Length)
+        {
+            string token = UnquoteToken(tokens[i]);
+            if (token is "--no" or "--no-install")
+            {
+                noInstall = true;
+                i++;
+                continue;
+            }
+
+            if (token is "-p" or "--package")
+            {
+                if (i + 1 < tokens.Length)
+                {
+                    explicitPackages.Add(UnquoteToken(tokens[i + 1]));
+                    i += 2;
+                    continue;
+                }
+                i++;
+                continue;
+            }
+
+            if (token.StartsWith("--package=", StringComparison.Ordinal))
+            {
+                explicitPackages.Add(UnquoteToken(token["--package=".Length..]));
+                i++;
+                continue;
+            }
+
+            if (token == "--")
+            {
+                if (i + 1 < tokens.Length)
+                {
+                    primaryPackage = UnquoteToken(tokens[i + 1]);
+                }
+                break;
+            }
+
+            if (token.StartsWith('-'))
+            {
+                i++;
+                continue;
+            }
+
+            primaryPackage = token;
+            break;
+        }
+
+        if (noInstall)
+        {
+            return;
+        }
+
+        List<string> specsToCheck;
+        if (explicitPackages.Count > 0)
+        {
+            specsToCheck = explicitPackages;
+        }
+        else if (primaryPackage is not null)
+        {
+            specsToCheck = [primaryPackage];
+        }
+        else
+        {
+            specsToCheck = [];
+        }
+
+        foreach (string spec in specsToCheck)
+        {
+            if (!ExactSemverNpmPackageSpecRegex().IsMatch(spec))
+            {
+                errors.Add($"{relativePath}:{lineNumber}: Step 'run:' script invokes 'npx' with unpinned package '{spec}'; pin 'npx' packages to an exact '@x.y.z' semver version (or pass '--no-install' for local binaries).");
+            }
+        }
+    }
+
+    private static string UnquoteToken(string token) =>
+        token.Length >= 2 && ((token[0] == '"' && token[^1] == '"') || (token[0] == '\'' && token[^1] == '\''))
+            ? token[1..^1]
+            : token;
 
     private static string StripGitHubExpressions(string line) =>
         GitHubExpressionRegex().Replace(line, "EXPR");

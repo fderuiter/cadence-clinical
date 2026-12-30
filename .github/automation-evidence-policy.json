@@ -1,0 +1,44 @@
+{
+  "$schema_version": 1,
+  "policy_revision": "2026-12-29.1",
+  "expected_repository": "fderuiter/cadence-clinical",
+  "allowed_base_branches": ["main"],
+  "expected_events": ["pull_request"],
+  "required_workflows": [
+    {
+      "name": "CI",
+      "required_jobs": ["CI Gate"]
+    },
+    {
+      "name": "Conflict Check",
+      "required_jobs": ["Check for Merge Conflicts"]
+    },
+    {
+      "name": "CodeQL",
+      "required_jobs": ["Classify CodeQL Languages"],
+      "matrix_job_prefix": "Analyze (",
+      "require_all_present_matrix_jobs_success": true
+    }
+  ],
+  "retry_bounds": {
+    "max_retries": 3,
+    "initial_backoff_ms": 250,
+    "max_backoff_ms": 2000,
+    "backoff_multiplier": 2,
+    "request_timeout_ms": 10000
+  },
+  "payload_bounds": {
+    "max_response_bytes": 2097152,
+    "max_pages": 10,
+    "per_page": 100,
+    "max_jobs_per_run": 500,
+    "max_workflow_runs_scanned": 200
+  },
+  "post_merge_branch_hygiene": {
+    "require_merged_branch_deleted": true,
+    "flag_post_merge_commits": true,
+    "finding_code": "POST_MERGE_BRANCH_DRIFT",
+    "recommended_repo_setting": "delete_branch_on_merge",
+    "admin_action_note": "Repository admin (Fred) should enable GitHub native 'Automatically delete head branches' (delete_branch_on_merge=true) in Repository Settings -> General -> Pull Requests without modifying .github/rulesets/main.json."
+  }
+}

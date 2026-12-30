@@ -125,10 +125,11 @@ public static partial class WorkflowSecurityValidatorService
         {
             if (string.IsNullOrWhiteSpace(input.Type) ||
                 (!string.Equals(input.Type, "choice", StringComparison.OrdinalIgnoreCase) &&
-                 !string.Equals(input.Type, "boolean", StringComparison.OrdinalIgnoreCase)))
+                 !string.Equals(input.Type, "boolean", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(input.Type, "number", StringComparison.OrdinalIgnoreCase)))
             {
                 string found = string.IsNullOrWhiteSpace(input.Type) ? "untyped" : input.Type;
-                errors.Add($"{relativePath}:{input.LineNumber}: workflow_dispatch input '{input.Name}' must declare 'type: choice' or 'type: boolean' (found '{found}').");
+                errors.Add($"{relativePath}:{input.LineNumber}: workflow_dispatch input '{input.Name}' must declare 'type: choice', 'type: boolean', or 'type: number' (found '{found}').");
             }
         }
     }

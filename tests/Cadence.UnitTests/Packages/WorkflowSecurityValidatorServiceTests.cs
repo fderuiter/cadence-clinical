@@ -1453,6 +1453,100 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
         WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("npm install -g @google/stitch")]
+    [InlineData("npm i -g @google/stitch")]
+    [InlineData("npm install --global @google/stitch@latest")]
+    [InlineData("npm install -g --ignore-scripts @google/stitch@^0.14.2")]
+    [InlineData("npm install -g @google/stitch@~0.14.2")]
+    [InlineData("npm install -g @google/stitch@0.14")]
+    [InlineData("npm i -g foo@1.2.3 bar")]
+    [InlineData("echo hi && npm install -g @google/stitch")]
+    [InlineData("npx @google/stitch --version")]
+    [InlineData("npx -y @google/stitch@latest --version")]
+    [InlineData("npx --yes --package @google/stitch stitch --version")]
+    public void ValidateWorkflowSecurity_RejectsUnpinnedGlobalNpmInstallAndNpxInRunScripts(string runCommand)
+    {
+        Write(".github/workflows/unpinned-cli.yml", $$"""
+            name: Unpinned CLI
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              sync:
+                runs-on: ubuntu-latest
+                timeout-minutes: 10
+                permissions:
+                  contents: read
+                steps:
+                  - name: Install CLI
+                    run: |
+                      {{runCommand}}
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("npm install -g @google/stitch@0.14.2")]
+    [InlineData("npm i -g --ignore-scripts @google/stitch@0.14.2")]
+    [InlineData("npm install --global foo@1.2.3 bar@4.5.6-rc.1")]
+    [InlineData("npm install")]
+    [InlineData("npx -y @google/stitch@0.14.2 --version")]
+    [InlineData("npx --yes -p @google/stitch@0.14.2 stitch --version")]
+    [InlineData("npx --no-install eslint .")]
+    public void ValidateWorkflowSecurity_AcceptsExactSemverPinnedGlobalNpmInstallAndNpxInRunScripts(string runCommand)
+    {
+        Write(".github/workflows/pinned-cli.yml", $$"""
+            name: Pinned CLI
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              sync:
+                runs-on: ubuntu-latest
+                timeout-minutes: 10
+                permissions:
+                  contents: read
+                steps:
+                  - name: Install Pinned CLI
+                    run: |
+                      {{runCommand}}
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_AcceptsTypedNumberWorkflowDispatchInputPassedViaEnv()
+    {
+        Write(".github/workflows/typed-number-dispatch.yml", """
+            name: Typed Number Dispatch
+            on:
+              workflow_dispatch:
+                inputs:
+                  pr_number:
+                    description: "Pull request number"
+                    required: true
+                    type: number
+            permissions:
+              contents: read
+            jobs:
+              verify:
+                runs-on: ubuntu-latest
+                timeout-minutes: 10
+                permissions:
+                  contents: read
+                steps:
+                  - name: Run with env
+                    env:
+                      PR_NUMBER: ${{ inputs.pr_number }}
+                    run: echo "$PR_NUMBER"
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
+    }
+
     private static string ExtractConflictCheckScript(string[] lines)
     {
         int start = Array.FindIndex(lines, l => l.Trim() == "set -euo pipefail");

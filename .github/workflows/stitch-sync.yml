@@ -68,7 +68,7 @@ jobs:
 
       - name: Install @google/stitch CLI
         run: |
-          npm install -g @google/stitch
+          npm install -g @google/stitch@0.14.2
           stitch --version
           stitch enable loop
 
