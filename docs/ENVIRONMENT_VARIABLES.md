@@ -203,6 +203,7 @@ Authority freshness and privileged session policy enforcement, read by `apps/gat
 | ---------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GATEWAY_AUTHORITY_FRESHNESS_ENABLED`    | `false` (opt-in)                         | Enforces 1-second Kernel authority freshness checks across all tenant-scoped gateway routes (delegated SMART, eSource, and Kernel study export routes always enforce it).                                                 |
 | `GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT` | `false` in Development, `true` elsewhere | Additionally requires an explicit IdP `sid` claim on privileged tokens (privileged roles always fail closed on missing `iat`/`exp`, MFA `amr`, or `auth_time`, and always enforce 5m/15m/8h ceilings regardless of flag). |
+| `GATEWAY_SIGNATURE_MFA_ENFORCEMENT`      | `false` in Development, `true` elsewhere | Enforces 6-digit TOTP and fresh step-up `acr`/`amr`/`auth_time` claim verification for all permitted 21 CFR Part 11 signing roles on `POST /api/v1/auth/signature-verification`.                                          |
 
 ## Authentication and audit
 
