@@ -1,0 +1,91 @@
+name: Exact-Head Evidence Advisory
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Conflict Check
+      - CodeQL
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to verify"
+        required: true
+        type: number
+      mode:
+        description: "Verification mode (pre-merge or post-merge)"
+        required: false
+        default: pre-merge
+        type: choice
+        options:
+          - pre-merge
+          - post-merge
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  checks: read
+
+concurrency:
+  group: exact-head-evidence-advisory-${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  verify-exact-head-evidence:
+    name: Advisory Exact-Head Evidence Verifier
+    if: vars.EXACT_HEAD_VERIFIER_DISABLED != 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      checks: read
+    steps:
+      - name: Check out trusted main branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: main
+
+      - name: Setup Node.js (no PR cache)
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          enable-corepack: "false"
+          install-dependencies: "false"
+
+      - name: Verify exact-head PR evidence (advisory, read-only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_MODE: ${{ inputs.mode || 'pre-merge' }}
+          WORKFLOW_RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_RUN_EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            PR_NUM="$INPUT_PR_NUMBER"
+            MODE="$INPUT_MODE"
+          else
+            PR_NUM="$WORKFLOW_RUN_PR_NUMBER"
+            MODE="pre-merge"
+          fi
+
+          if [ -z "$PR_NUM" ]; then
+            echo "No associated pull request number for workflow_run ${WORKFLOW_RUN_ID:-unknown} (event=${WORKFLOW_RUN_EVENT:-unknown}); skipping advisory verification."
+            exit 0
+          fi
+
+          node scripts/verify-exact-head-evidence.mjs \
+            --repo "$REPO_FULL_NAME" \
+            --pr "$PR_NUM" \
+            --mode "$MODE" \
+            --policy .github/automation-evidence-policy.json \
+            --advisory
