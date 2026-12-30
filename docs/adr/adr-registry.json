@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 674,
-    "active": 452,
+    "total": 675,
+    "active": 453,
     "byStatus": {
-      "Accepted": 194,
+      "Accepted": 195,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 322,
+    "activeWithConcreteEnforcement": 323,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.24
+    "enforcementCoveragePercent": 71.3
   },
   "adrs": [
     {
@@ -14517,6 +14517,36 @@
         "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconConsentAtomicityPostgresTests.cs",
         "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconSubmissionIdempotencyMigrationPostgresTests.cs",
         "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconReconsentGatePostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-COMPLIANCE-20261230-asvs-5-0-control-matrix-and-public-edge-hardening",
+      "title": "OWASP ASVS 5.0.0 L2/L3 Control Matrix, Declarative Beacon Edge Allowlist, and Fail-Closed Production Transport/Credential Hardening",
+      "category": "compliance",
+      "path": "docs/adr/compliance/2026-12-30-asvs-5-0-control-matrix-and-public-edge-hardening.md",
+      "date": "2026-12-30",
+      "lastRevised": "2026-12-30",
+      "status": "Accepted",
+      "scope": [
+        "Core"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2548",
+        "ADR-2640",
+        "ADR-COMPLIANCE-20261213-core-regulatory-applicability-control-mapping-and-pre-deployment-gate"
+      ],
+      "enforcedBy": [
+        "tests/architecture/AsvsComplianceMappingTests.cs",
+        "packages/cli/src/Commands/GxPComplianceCommands.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
+        "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs"
       ]
     },
     {
