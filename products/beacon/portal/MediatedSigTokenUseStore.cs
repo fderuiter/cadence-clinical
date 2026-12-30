@@ -18,6 +18,18 @@ using Microsoft.Extensions.Options;
 namespace Cadence.Beacon.Portal;
 
 /// <summary>
+/// Thrown when the mediated single-use signature token store cannot be reached or returns an unexpected upstream error,
+/// allowing callers to return a structured HTTP 503 Service Unavailable response instead of a 500 error.
+/// </summary>
+public sealed class SigTokenStoreUnavailableException : Exception
+{
+    public SigTokenStoreUnavailableException(string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>
 /// Single-use signature token store contract for the DB-free <c>Cadence.Beacon.Portal</c> edge.
 /// </summary>
 public interface IParticipantSigTokenUseStore
@@ -253,24 +265,41 @@ public sealed class MediatedSigTokenUseStore : IDurableParticipantSigTokenUseSto
             bodyBytes);
 
         HttpClient client = _httpClientFactory.CreateClient(HttpClientName);
-        using HttpResponseMessage response = await client
-            .SendAsync(request, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (response.IsSuccessStatusCode)
+        HttpResponseMessage response;
+        try
         {
-            return true;
+            response = await client
+                .SendAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new SigTokenStoreUnavailableException(
+                "Mediated signature token store is unreachable.",
+                ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new SigTokenStoreUnavailableException(
+                "Mediated signature token store request timed out.",
+                ex);
         }
 
-        if (response.StatusCode == HttpStatusCode.Conflict)
+        using (response)
         {
-            return false;
-        }
+            if (response.IsSuccessStatusCode)
+            {
+                return true;
+            }
 
-        throw new HttpRequestException(
-            $"Mediated signature token store returned unexpected status {(int)response.StatusCode}.",
-            inner: null,
-            statusCode: response.StatusCode);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                return false;
+            }
+
+            throw new SigTokenStoreUnavailableException(
+                $"Mediated signature token store returned unexpected status {(int)response.StatusCode}.");
+        }
     }
 
     private ParticipantCallerIdentity ResolveCallerOrThrow()

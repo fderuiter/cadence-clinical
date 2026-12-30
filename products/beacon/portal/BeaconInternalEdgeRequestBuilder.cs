@@ -30,14 +30,12 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
         ArgumentException.ThrowIfNullOrWhiteSpace(internalSubPath);
 
         string fullPathAndQuery = $"{BeaconInternalEdgeProtocol.InternalRoutePrefix}/{internalSubPath.TrimStart('/')}";
-        int queryIndex = fullPathAndQuery.IndexOf('?', StringComparison.Ordinal);
-        string canonicalPath = queryIndex >= 0 ? fullPathAndQuery[..queryIndex] : fullPathAndQuery;
 
         var request = new HttpRequestMessage(HttpMethod.Get, fullPathAndQuery);
         ApplySignedHeaders(
             request,
             HttpMethod.Get,
-            canonicalPath,
+            fullPathAndQuery,
             caller,
             verifiedDisplayNameOverride: null,
             verifiedSigTokenId: null,
@@ -58,13 +56,11 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
         ArgumentNullException.ThrowIfNull(bodyBytes);
 
         string fullPathAndQuery = $"{BeaconInternalEdgeProtocol.InternalRoutePrefix}/{internalSubPath.TrimStart('/')}";
-        int queryIndex = fullPathAndQuery.IndexOf('?', StringComparison.Ordinal);
-        string canonicalPath = queryIndex >= 0 ? fullPathAndQuery[..queryIndex] : fullPathAndQuery;
 
         var request = new HttpRequestMessage(HttpMethod.Post, fullPathAndQuery);
         AttachJsonBodyAndSign(
             request,
-            canonicalPath,
+            fullPathAndQuery,
             caller,
             bodyBytes,
             verifiedDisplayNameOverride,
@@ -87,7 +83,7 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
         var request = new HttpRequestMessage(HttpMethod.Post, absoluteUri);
         AttachJsonBodyAndSign(
             request,
-            absoluteUri.AbsolutePath,
+            absoluteUri.PathAndQuery,
             caller,
             bodyBytes,
             verifiedDisplayNameOverride,
@@ -97,7 +93,7 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
 
     private void AttachJsonBodyAndSign(
         HttpRequestMessage request,
-        string canonicalPath,
+        string pathAndQuery,
         ParticipantCallerIdentity caller,
         byte[] bodyBytes,
         string? verifiedDisplayNameOverride,
@@ -107,7 +103,7 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
         ApplySignedHeaders(
             request,
             HttpMethod.Post,
-            canonicalPath,
+            pathAndQuery,
             caller,
             verifiedDisplayNameOverride,
             verifiedSigTokenId,
@@ -121,7 +117,7 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
     private void ApplySignedHeaders(
         HttpRequestMessage request,
         HttpMethod method,
-        string canonicalPath,
+        string pathAndQuery,
         ParticipantCallerIdentity caller,
         string? verifiedDisplayNameOverride,
         string? verifiedSigTokenId,
@@ -135,6 +131,7 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
         }
 
         long timestamp = _clock.UtcNow.ToUnixTimeSeconds();
+        string nonce = BeaconInternalEdgeProtocol.GenerateNonce();
         string tenantId = caller.TenantId.ToString();
         string subject = caller.ParticipantSubject;
         string studies = string.Join(
@@ -150,8 +147,9 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
         string signature = BeaconInternalEdgeProtocol.ComputeSignature(
             keyBytes,
             method.Method,
-            canonicalPath,
+            pathAndQuery,
             timestamp,
+            nonce,
             tenantId,
             subject,
             studies,
@@ -164,6 +162,7 @@ internal sealed class BeaconInternalEdgeRequestBuilder(
         request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studies);
         request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, encodedDisplayName);
         request.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, timestamp.ToString(CultureInfo.InvariantCulture));
+        request.Headers.Add(BeaconInternalEdgeProtocol.NonceHeader, nonce);
         request.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
         if (!string.IsNullOrWhiteSpace(verifiedSigTokenId))
         {

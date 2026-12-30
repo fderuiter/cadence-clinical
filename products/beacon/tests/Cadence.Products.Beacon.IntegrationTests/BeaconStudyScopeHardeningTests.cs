@@ -352,14 +352,15 @@ public sealed class BeaconStudyScopeHardeningTests(WebApplicationFactory<BeaconP
             req.Content = content;
         }
 
-        string pathWithoutQuery = pathAndQuery.Split('?', 2)[0];
         long nowUnix = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
+        string nonce = BeaconInternalEdgeProtocol.GenerateNonce();
         string encodedDisplayName = BeaconInternalEdgeProtocol.EncodeDisplayName(displayName);
         string signature = BeaconInternalEdgeProtocol.ComputeSignature(
             Encoding.UTF8.GetBytes(TestSecurityContext.BeaconEdgeInternalKey),
             method.Method,
-            pathWithoutQuery,
+            pathAndQuery,
             nowUnix,
+            nonce,
             tenantKey.ToString(),
             participantKey.ToString(),
             studiesHeader,
@@ -372,6 +373,7 @@ public sealed class BeaconStudyScopeHardeningTests(WebApplicationFactory<BeaconP
         req.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studiesHeader);
         req.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, encodedDisplayName);
         req.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, nowUnix.ToString(CultureInfo.InvariantCulture));
+        req.Headers.Add(BeaconInternalEdgeProtocol.NonceHeader, nonce);
         req.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
         return req;
     }

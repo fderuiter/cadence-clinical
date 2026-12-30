@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Beacon.Edge.Contracts;
+using Cadence.Kernel.Time;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -17,7 +18,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Cadence.Beacon.Portal;
 
@@ -116,17 +116,24 @@ public sealed class ParticipantSignatureCredentialOptions
 
 /// <summary>
 /// Verifies participant step-up credentials against Keycloak's token endpoint using a dedicated redirect-free client,
-/// confirms the returned back-channel JWT <c>sub</c> matches the signed-in participant, and immediately revokes the
-/// ephemeral Keycloak session. Uses no automatic retries so brute-force lockout counters remain accurate.
+/// cryptographically validates the returned back-channel JWT against OIDC JWKS/issuer and participant claims, and
+/// immediately revokes the ephemeral Keycloak session. Uses no automatic retries so brute-force lockout counters remain accurate.
 /// </summary>
 public sealed class KeycloakParticipantCredentialVerifier(
     HttpClient httpClient,
     IOptions<ParticipantSignatureCredentialOptions> options,
+    IOptions<BeaconPortalAuthOptions> authOptions,
+    IClock clock,
     ILogger<KeycloakParticipantCredentialVerifier> logger,
-    IHttpContextAccessor? httpContextAccessor = null) : IParticipantCredentialVerifier
+    IHttpContextAccessor? httpContextAccessor = null,
+    KeycloakBackChannelTokenValidator? tokenValidator = null) : IParticipantCredentialVerifier
 {
     /// <summary>Default HTTP timeout for back-channel Keycloak step-up verification.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly KeycloakBackChannelTokenValidator _tokenValidator = tokenValidator ?? new(authOptions, clock);
+
+    internal KeycloakBackChannelTokenValidator TokenValidator => _tokenValidator;
 
     public async Task<ParticipantCredentialCheckResult> VerifyAsync(
         EdgeTenantId tenantId,
@@ -211,25 +218,34 @@ public sealed class KeycloakParticipantCredentialVerifier(
             return new ParticipantCredentialCheckResult(ParticipantCredentialCheckOutcome.Unavailable);
         }
 
-        string? verifiedSubject = ExtractSubjectFromBackChannelToken(tokenPayload?.AccessToken);
+        BackChannelTokenValidationResult tokenCheck = await _tokenValidator
+            .ValidateAsync(tokenPayload?.AccessToken, tenantId, expectedSubject, settings.ClientId, cancellationToken)
+            .ConfigureAwait(false);
+
         if (!string.IsNullOrWhiteSpace(tokenPayload?.RefreshToken))
         {
             await RevokeEphemeralSessionAsync(settings, settings.TokenEndpoint!, tokenPayload.RefreshToken, cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        if (string.IsNullOrWhiteSpace(verifiedSubject))
+        if (tokenCheck.Outcome == ParticipantCredentialCheckOutcome.Unavailable)
         {
-            logger.LogError("Identity provider token response lacked a valid subject claim.");
+            logger.LogError(
+                "Participant step-up back-channel JWT validation could not complete ({Reason}).",
+                tokenCheck.FailureReason ?? "unavailable");
             return new ParticipantCredentialCheckResult(ParticipantCredentialCheckOutcome.Unavailable);
         }
 
-        if (!string.Equals(verifiedSubject, expectedSubject, StringComparison.Ordinal))
+        if (tokenCheck.Outcome != ParticipantCredentialCheckOutcome.Verified
+            || string.IsNullOrWhiteSpace(tokenCheck.VerifiedSubject))
         {
-            logger.LogWarning("Participant step-up token subject did not match the authenticated participant session.");
+            logger.LogWarning(
+                "Participant step-up back-channel JWT failed validation ({Reason}).",
+                tokenCheck.FailureReason ?? "invalid");
             return new ParticipantCredentialCheckResult(ParticipantCredentialCheckOutcome.Invalid);
         }
 
+        string verifiedSubject = tokenCheck.VerifiedSubject;
         string resolvedDisplayName = !string.IsNullOrWhiteSpace(caller?.DisplayName)
             ? caller.DisplayName.Trim()
             : verifiedSubject;
@@ -266,25 +282,6 @@ public sealed class KeycloakParticipantCredentialVerifier(
         }
 
         return fallbackSubject;
-    }
-
-    private static string? ExtractSubjectFromBackChannelToken(string? rawAccessToken)
-    {
-        if (string.IsNullOrWhiteSpace(rawAccessToken))
-        {
-            return null;
-        }
-
-        try
-        {
-            // Back-channel token issued directly by the configured OIDC token endpoint.
-            var jwt = new JsonWebToken(rawAccessToken);
-            return string.IsNullOrWhiteSpace(jwt.Subject) ? null : jwt.Subject.Trim();
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
     }
 
     private async Task RevokeEphemeralSessionAsync(
@@ -426,8 +423,13 @@ public static class ParticipantCredentialVerificationRegistration
                 $"{ParticipantSignatureCredentialOptions.ClientSecretEnvironmentVariable} must be configured outside Development/Test for the confidential participant e-signature Keycloak client.")
             .ValidateOnStart();
 
+        services.TryAddSingleton<KeycloakBackChannelTokenValidator>();
         services.AddHttpClient<KeycloakParticipantCredentialVerifier>(static client =>
-            client.Timeout = KeycloakParticipantCredentialVerifier.DefaultTimeout);
+                client.Timeout = KeycloakParticipantCredentialVerifier.DefaultTimeout)
+            .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            });
 
         if (!isDevOrTest)
         {

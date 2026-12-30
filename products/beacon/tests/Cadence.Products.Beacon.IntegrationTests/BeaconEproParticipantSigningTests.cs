@@ -155,6 +155,7 @@ public sealed class BeaconEproParticipantSigningTests(WebApplicationFactory<Beac
         string rawBody = JsonSerializer.Serialize(BuildEproBody("idem-internal-no-sig"));
         byte[] bodyBytes = Encoding.UTF8.GetBytes(rawBody);
         long nowUnix = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
+        string nonce = BeaconInternalEdgeProtocol.GenerateNonce();
         string encodedDisplayName = BeaconInternalEdgeProtocol.EncodeDisplayName(displayName);
         string studiesHeader = studyKey.ToString();
         string edgeSig = BeaconInternalEdgeProtocol.ComputeSignature(
@@ -162,6 +163,7 @@ public sealed class BeaconEproParticipantSigningTests(WebApplicationFactory<Beac
             "POST",
             internalPath,
             nowUnix,
+            nonce,
             tenantKey.ToString(),
             participantKey.ToString(),
             studiesHeader,
@@ -180,6 +182,7 @@ public sealed class BeaconEproParticipantSigningTests(WebApplicationFactory<Beac
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studiesHeader);
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, encodedDisplayName);
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, nowUnix.ToString(CultureInfo.InvariantCulture));
+            internalReq.Headers.Add(BeaconInternalEdgeProtocol.NonceHeader, nonce);
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, edgeSig);
             HttpResponseMessage internalResp = await internalClient.SendAsync(internalReq, ct);
             internalResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

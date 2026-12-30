@@ -161,11 +161,13 @@ public interface IBeaconConsentService
     /// <param name="caller">Authenticated participant or authorized staff caller context.</param>
     /// <param name="request">Consent submission request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="verifiedSigTokenId">Optional host-verified single-use step-up signature token identifier for Part 11 audit attribution.</param>
     /// <returns>Capture outcome containing either the confirmation receipt or remediation/rejection metadata.</returns>
     Task<ParticipantConsentCaptureOutcome> SubmitConsentAsync(
         GxPCallerContext caller,
         ParticipantConsentSubmissionRequest request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? verifiedSigTokenId = null);
 
     /// <summary>
     /// Registers an amendment re-consent requirement gating a participant until the target revision is signed.
@@ -197,6 +199,7 @@ public interface IBeaconConsentService
     /// <param name="participantKey">Typed participant identifier.</param>
     /// <param name="reason">Recorded reason for consent withdrawal.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="verifiedSigTokenId">Optional host-verified single-use step-up signature token identifier for Part 11 audit attribution.</param>
     /// <returns>Updated participant eligibility status reflecting withdrawal.</returns>
     Task<ParticipantEligibilityStatus> WithdrawConsentAsync(
         GxPCallerContext caller,
@@ -204,7 +207,8 @@ public interface IBeaconConsentService
         ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
         string reason,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? verifiedSigTokenId = null);
 
     /// <summary>
     /// Marks a participant ineligible (e.g., screen failure or discontinuation), blocking new and replayed writes.

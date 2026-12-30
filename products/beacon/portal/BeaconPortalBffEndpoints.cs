@@ -73,12 +73,14 @@ public static class BeaconPortalBffEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         studyScoped.MapPost("/consent/withdraw", WithdrawConsentAsync)
             .Produces<EdgeParticipantEligibilityStatus>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         studyScoped.MapPost("/offline-submissions", ReplayOfflineSubmissionAsync)
             .Produces<EdgeOfflineSubmissionResult>(StatusCodes.Status200OK)
@@ -97,7 +99,8 @@ public static class BeaconPortalBffEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         studyScoped.MapGet("/epro/submissions", ListEproAsync)
             .Produces<IReadOnlyList<EdgeEproSubmissionSummary>>(StatusCodes.Status200OK)
@@ -280,9 +283,18 @@ public static class BeaconPortalBffEndpoints
 
         string action = httpContext.Request.Path.Value ?? string.Empty;
         string? rawSigToken = httpContext.Request.Headers[ParticipantSigTokenVerifier.HeaderName].ToString();
-        VerifiedParticipantSigToken? verified = await sigTokenVerifier
-            .VerifyAndConsumeAsync(rawSigToken, caller.ParticipantSubject, action, "beacon.consent.capture", cancellationToken)
-            .ConfigureAwait(false);
+        VerifiedParticipantSigToken? verified;
+        try
+        {
+            verified = await sigTokenVerifier
+                .VerifyAndConsumeAsync(rawSigToken, caller.TenantId, caller.ParticipantSubject, action, "beacon.consent.capture", cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (SigTokenStoreUnavailableException)
+        {
+            return SigTokenStoreUnavailableProblem();
+        }
+
         if (verified is null)
         {
             return ReauthenticationRequiredProblem();
@@ -312,9 +324,18 @@ public static class BeaconPortalBffEndpoints
 
         string action = httpContext.Request.Path.Value ?? string.Empty;
         string? rawSigToken = httpContext.Request.Headers[ParticipantSigTokenVerifier.HeaderName].ToString();
-        VerifiedParticipantSigToken? verified = await sigTokenVerifier
-            .VerifyAndConsumeAsync(rawSigToken, caller.ParticipantSubject, action, "beacon.consent.withdraw", cancellationToken)
-            .ConfigureAwait(false);
+        VerifiedParticipantSigToken? verified;
+        try
+        {
+            verified = await sigTokenVerifier
+                .VerifyAndConsumeAsync(rawSigToken, caller.TenantId, caller.ParticipantSubject, action, "beacon.consent.withdraw", cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (SigTokenStoreUnavailableException)
+        {
+            return SigTokenStoreUnavailableProblem();
+        }
+
         if (verified is null)
         {
             return ReauthenticationRequiredProblem();
@@ -382,9 +403,18 @@ public static class BeaconPortalBffEndpoints
 
         string action = httpContext.Request.Path.Value ?? string.Empty;
         string? rawSigToken = httpContext.Request.Headers[ParticipantSigTokenVerifier.HeaderName].ToString();
-        VerifiedParticipantSigToken? verified = await sigTokenVerifier
-            .VerifyAndConsumeAsync(rawSigToken, caller.ParticipantSubject, action, "beacon.epro.submit", cancellationToken)
-            .ConfigureAwait(false);
+        VerifiedParticipantSigToken? verified;
+        try
+        {
+            verified = await sigTokenVerifier
+                .VerifyAndConsumeAsync(rawSigToken, caller.TenantId, caller.ParticipantSubject, action, "beacon.epro.submit", cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (SigTokenStoreUnavailableException)
+        {
+            return SigTokenStoreUnavailableProblem();
+        }
+
         if (verified is null)
         {
             return ReauthenticationRequiredProblem();
@@ -443,4 +473,11 @@ public static class BeaconPortalBffEndpoints
             title: ParticipantSigTokenVerifier.ReauthenticationRequired,
             detail: "A valid single-use step-up electronic signature token is required.",
             extensions: new Dictionary<string, object?> { ["error"] = ParticipantSigTokenVerifier.ReauthenticationRequired });
+
+    private static IResult SigTokenStoreUnavailableProblem() =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "SIG_TOKEN_STORE_UNAVAILABLE",
+            detail: "Signature verification service is temporarily unavailable. Try again.",
+            extensions: new Dictionary<string, object?> { ["error"] = "SIG_TOKEN_STORE_UNAVAILABLE" });
 }

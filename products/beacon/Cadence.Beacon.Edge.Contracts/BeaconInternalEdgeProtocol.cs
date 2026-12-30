@@ -36,8 +36,23 @@ public static class BeaconInternalEdgeProtocol
     /// <summary>Minimum allowed length for <see cref="InternalKeyEnvironmentVariable"/> (256-bit floor).</summary>
     public const int MinimumKeyLength = 32;
 
+    /// <summary>Default maximum allowed request body size in bytes (1 MiB) for participant edge ingress and internal forwarding.</summary>
+    public const long DefaultMaxBodyBytes = 1024 * 1024;
+
+    /// <summary>Minimum allowed character length for <see cref="NonceHeader"/>.</summary>
+    public const int MinNonceLength = 16;
+
+    /// <summary>Maximum allowed character length for <see cref="NonceHeader"/>.</summary>
+    public const int MaxNonceLength = 64;
+
     /// <summary>Maximum permitted clock skew between edge proxy and internal backend.</summary>
     public static readonly TimeSpan MaxClockSkew = TimeSpan.FromSeconds(60);
+
+    /// <summary>Retention window for consumed internal edge request nonces (<c>2 * MaxClockSkew</c>).</summary>
+    public static readonly TimeSpan EdgeNonceRetention = TimeSpan.FromTicks(MaxClockSkew.Ticks * 2);
+
+    /// <summary>Single-use token store namespace prefix for internal edge request nonces.</summary>
+    public const string EdgeNonceUsePrefix = "edge-nonce:";
 
     /// <summary>
     /// Maximum allowed retention horizon for consumed single-use participant signature tokens
@@ -66,10 +81,72 @@ public static class BeaconInternalEdgeProtocol
     /// <summary>UTC Unix timestamp (seconds) header covered by the edge HMAC signature.</summary>
     public const string TimestampHeader = "X-Beacon-Edge-Timestamp";
 
+    /// <summary>Per-request cryptographically random nonce header covered by the edge HMAC v2 signature.</summary>
+    public const string NonceHeader = "X-Beacon-Edge-Nonce";
+
     /// <summary>Lowercase hex HMAC-SHA256 signature header computed with <see cref="InternalKeyEnvironmentVariable"/>.</summary>
     public const string SignatureHeader = "X-Beacon-Edge-Signature";
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>Generates a cryptographically random 128-bit lowercase hex nonce for a single edge request.</summary>
+    public static string GenerateNonce()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        RandomNumberGenerator.Fill(bytes);
+        return Convert.ToHexStringLower(bytes);
+    }
+
+    /// <summary>Returns true when <paramref name="nonce"/> is a well-formed ASCII nonce within length bounds.</summary>
+    public static bool IsValidNonce(string? nonce)
+    {
+        if (string.IsNullOrWhiteSpace(nonce))
+        {
+            return false;
+        }
+
+        string trimmed = nonce.Trim();
+        if (trimmed.Length < MinNonceLength || trimmed.Length > MaxNonceLength)
+        {
+            return false;
+        }
+
+        foreach (char c in trimmed)
+        {
+            bool allowed = (c >= 'a' && c <= 'z')
+                || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9')
+                || c == '-'
+                || c == '_';
+            if (!allowed)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Parses <paramref name="rawTimestamp"/> and validates that it lies within <see cref="MaxClockSkew"/> of <paramref name="nowUtc"/>.</summary>
+    public static bool IsTimestampWithinSkew(string? rawTimestamp, DateTimeOffset nowUtc, out long timestampUnixSeconds)
+    {
+        if (string.IsNullOrWhiteSpace(rawTimestamp)
+            || !long.TryParse(rawTimestamp.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ts))
+        {
+            timestampUnixSeconds = 0;
+            return false;
+        }
+
+        long nowSeconds = nowUtc.ToUnixTimeSeconds();
+        if (Math.Abs(nowSeconds - ts) > (long)MaxClockSkew.TotalSeconds)
+        {
+            timestampUnixSeconds = 0;
+            return false;
+        }
+
+        timestampUnixSeconds = ts;
+        return true;
+    }
 
     /// <summary>Computes the lowercase hex SHA-256 digest of raw request body bytes.</summary>
     public static string ComputeBodySha256Hex(ReadOnlySpan<byte> bodyBytes)
@@ -170,25 +247,16 @@ public static class BeaconInternalEdgeProtocol
     }
 
     /// <summary>
-    /// Computes the lowercase hex HMAC-SHA256 signature over the canonical internal edge request envelope,
-    /// binding the exact wire-encoded <see cref="DisplayNameHeader"/> value and the SHA-256 digest of the raw request body.
+    /// Computes the lowercase hex HMAC-SHA256 signature over the canonical internal edge v2 request envelope,
+    /// binding HTTP method, full path + query string, timestamp, per-request nonce, forwarded identity headers,
+    /// wire-encoded <see cref="DisplayNameHeader"/>, optional verified sig-token ID, and raw body SHA-256 hex.
     /// </summary>
-    /// <param name="keyBytes">UTF-8 bytes of the shared internal edge secret.</param>
-    /// <param name="httpMethod">HTTP method (e.g. GET, POST).</param>
-    /// <param name="path">Absolute request path (e.g. <c>/internal/v1/beacon/participant/...</c>).</param>
-    /// <param name="timestampUnixSeconds">UTC Unix timestamp in seconds from <c>IClock</c>.</param>
-    /// <param name="tenantId">Participant tenant GUID string.</param>
-    /// <param name="participantSubject">Participant subject GUID string.</param>
-    /// <param name="studies">Comma-separated assigned studies.</param>
-    /// <param name="displayName">Wire-encoded participant display name (<see cref="EncodeDisplayName"/>).</param>
-    /// <param name="verifiedSigTokenId">Optional verified single-use signature token ID.</param>
-    /// <param name="bodySha256Hex">Optional lowercase hex SHA-256 digest of the raw request body (defaults to <see cref="EmptyBodySha256Hex"/>).</param>
-    /// <returns>Lowercase hexadecimal HMAC-SHA256 digest.</returns>
     public static string ComputeSignature(
         byte[] keyBytes,
         string httpMethod,
-        string path,
+        string pathAndQuery,
         long timestampUnixSeconds,
+        string nonce,
         string tenantId,
         string participantSubject,
         string studies,
@@ -202,6 +270,11 @@ public static class BeaconInternalEdgeProtocol
             throw new ArgumentException("Internal edge key must be non-empty.", nameof(keyBytes));
         }
 
+        if (!IsValidNonce(nonce))
+        {
+            throw new ArgumentException("Internal edge request nonce must be 16..64 ASCII alphanumeric/hyphen/underscore characters.", nameof(nonce));
+        }
+
         string normalizedBodyHash = string.IsNullOrWhiteSpace(bodySha256Hex)
             ? EmptyBodySha256Hex
             : bodySha256Hex.Trim().ToLowerInvariant();
@@ -209,8 +282,9 @@ public static class BeaconInternalEdgeProtocol
         string canonical = string.Join(
             '\n',
             (httpMethod ?? string.Empty).Trim().ToUpperInvariant(),
-            (path ?? string.Empty).Trim(),
+            (pathAndQuery ?? string.Empty).Trim(),
             timestampUnixSeconds.ToString(CultureInfo.InvariantCulture),
+            nonce.Trim(),
             (tenantId ?? string.Empty).Trim(),
             (participantSubject ?? string.Empty).Trim(),
             (studies ?? string.Empty).Trim(),
@@ -223,26 +297,14 @@ public static class BeaconInternalEdgeProtocol
     }
 
     /// <summary>
-    /// Performs constant-time verification of an internal edge HMAC-SHA256 signature and timestamp window.
+    /// Performs constant-time verification of an internal edge v2 HMAC-SHA256 signature, nonce format, and timestamp window.
     /// </summary>
-    /// <param name="keyBytes">UTF-8 bytes of the shared internal edge secret.</param>
-    /// <param name="httpMethod">HTTP method.</param>
-    /// <param name="path">Absolute request path.</param>
-    /// <param name="rawTimestamp">Raw timestamp header value.</param>
-    /// <param name="providedSignature">Raw signature header value.</param>
-    /// <param name="nowUtc">Current UTC time from <c>IClock</c>.</param>
-    /// <param name="tenantId">Forwarded tenant ID.</param>
-    /// <param name="participantSubject">Forwarded participant subject.</param>
-    /// <param name="studies">Forwarded studies.</param>
-    /// <param name="displayName">Forwarded display name.</param>
-    /// <param name="verifiedSigTokenId">Optional forwarded verified signature token ID.</param>
-    /// <param name="bodySha256Hex">Optional lowercase hex SHA-256 digest of the raw request body (defaults to <see cref="EmptyBodySha256Hex"/>).</param>
-    /// <returns>True when the timestamp is within <see cref="MaxClockSkew"/> and the HMAC matches.</returns>
     public static bool VerifySignature(
         byte[] keyBytes,
         string httpMethod,
-        string path,
+        string pathAndQuery,
         string? rawTimestamp,
+        string? rawNonce,
         string? providedSignature,
         DateTimeOffset nowUtc,
         string tenantId,
@@ -253,15 +315,9 @@ public static class BeaconInternalEdgeProtocol
         string? bodySha256Hex = null)
     {
         if (keyBytes is null || keyBytes.Length == 0
-            || string.IsNullOrWhiteSpace(rawTimestamp)
             || string.IsNullOrWhiteSpace(providedSignature)
-            || !long.TryParse(rawTimestamp.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ts))
-        {
-            return false;
-        }
-
-        long nowSeconds = nowUtc.ToUnixTimeSeconds();
-        if (Math.Abs(nowSeconds - ts) > (long)MaxClockSkew.TotalSeconds)
+            || !IsValidNonce(rawNonce)
+            || !IsTimestampWithinSkew(rawTimestamp, nowUtc, out long ts))
         {
             return false;
         }
@@ -269,8 +325,9 @@ public static class BeaconInternalEdgeProtocol
         string expected = ComputeSignature(
             keyBytes,
             httpMethod,
-            path,
+            pathAndQuery,
             ts,
+            rawNonce!,
             tenantId,
             participantSubject,
             studies,
