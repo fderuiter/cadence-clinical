@@ -63,7 +63,7 @@ Following deterministic study ZIP exports (`embedManifestSignature: false`) unde
    - `KernelExportVerificationEndpoints.VerifyAsync` accepts `zip_archive_base64` + `envelope` for dual-mode verification while still rejecting `zip_archive_base64` + `payload_base64` and `payload_base64` without `envelope`.
    - `CliExportVerifier.VerifyFile` routes `--metadata <sig.json>` on ZIP files (`.zip` or `PK\x03\x04` magic bytes) to dual-mode `VerifyZipArchive`.
 3. **Workspace UI Export Provenance:**
-   - `ExportsSection.vue` and `ExportOutcomeBanner.vue` capture `x-export-version-id` and expose a WCAG 2.2 AA `"Download signature (.sig.json)"` action backed by `GET /api/v1/kernel/studies/{studyRef}/exports/{versionId}/signature`.
+   - `ExportsSection.vue` and `ExportsSection.css` capture `x-export-version-id` and expose a WCAG 2.2 AA `"Download signature (.sig.json)"` action backed by `GET /api/v1/kernel/studies/{studyRef}/exports/{versionId}/signature`.
 
 ## 5. Consequences & Trade-offs
 

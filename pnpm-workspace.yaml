@@ -33,8 +33,8 @@ overrides:
   "@docsearch/sidepanel-js": "-"
   acorn: "^8.19.2"
   cross-spawn: "^7.1.0"
-  glob: ">=14.0.2"
-  js-yaml: "^4.1.0"
+  glob: ">=15.0.5"
+  js-yaml: "^4.3.3"
   minimatch: ">=11.0.25"
   undici: ">=8.11.2"
   # vitepress pulls its own vite, plugin-vue and vue; follow the catalog so a one-package Dependabot bump cannot split

@@ -3661,7 +3661,7 @@
       "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/PostgresExportSignatureSidecarStore.cs",
       "packages/security/src/Exports/AsymmetricProtectedExportVerifier.Detached.cs",
       "apps/web/src/components/canvas/ExportsSection.vue",
-      "apps/web/src/components/canvas/ExportOutcomeBanner.vue"
+      "apps/web/src/components/canvas/ExportsSection.css"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/ExportSignatureSidecarPostgresTests.cs",
