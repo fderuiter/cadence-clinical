@@ -31,10 +31,12 @@ Under `PRD-SYS-001`, `PRD-SYS-190`, `PLAT-NFR-701`, and `CORE-NFR-702`, Cadence 
 ## 3. Options Considered
 
 ### Option 1: Manual ASVS Spreadsheet and Prefix-Based Edge Routing
+
 - **Pros:** Minimal code churn.
 - **Cons:** Control mappings drift silently, undeclared participant subpaths pass middleware prefix checks, and cleartext HTTP or dev HMAC secrets can accidentally reach production.
 
 ### Option 2: Unified ASVS 5.0.0 Control-Matrix Verifier, Declarative Beacon Allowlist, and Fail-Closed Transport/HMAC Guards (Selected)
+
 - **Pros:** Mirrors the proven `#6571` offline compliance verifier pattern (`cadence gxp compliance verify-asvs` + `AsvsComplianceMappingTests`), enforces fail-closed routing/transport/credential invariants at startup and request time, and closes both `PLAT-NFR-701` (`6/6`) and `CORE-NFR-702` (`7/7`).
 - **Cons:** Moving or renaming cited evidence files requires updating `docs/compliance/asvs-control-matrix.json` in the same PR.
 

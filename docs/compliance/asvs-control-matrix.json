@@ -456,9 +456,7 @@
             "packages/cli/src/Services/Compliance/CliAsvsMatrixVerifier.cs",
             "packages/cli/src/Commands/GxPComplianceCommands.cs"
           ],
-          "test_evidence": [
-            "tests/architecture/AsvsComplianceMappingTests.cs"
-          ]
+          "test_evidence": ["tests/architecture/AsvsComplianceMappingTests.cs"]
         }
       ]
     },
