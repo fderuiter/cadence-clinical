@@ -1,0 +1,522 @@
+{
+  "schema_version": "1.0.0",
+  "matrix_id": "CADENCE-ASVS-5.0.0-MATRIX-2026-12-30",
+  "asvs_version": "5.0.0",
+  "adr_ref": "ADR-COMPLIANCE-20261230-asvs-5-0-control-matrix-and-public-edge-hardening",
+  "effective_date_utc": "2026-12-30T00:00:00Z",
+  "scope_summary": "OWASP ASVS 5.0.0 Level 2 and designated Level 3 (Authentication, Sessions, Isolation, Disclosure, Integrity) security control mapping and approved exclusion register for Cadence Foundation Platform, Cadence Core, Gateway, and Cadence.Beacon.Portal public edge (PLAT-NFR-701, CORE-NFR-702).",
+  "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+  "approval_status": "Approved",
+  "approved_by": "@fderuiter",
+  "approved_at_utc": "2026-12-30T00:00:00Z",
+  "chapters": [
+    {
+      "chapter_id": "V1",
+      "chapter_name": "Encoding and Sanitization",
+      "target_levels": ["L2"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V1.2.4",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "SQL queries and database operations use parameterized queries or safe ORM bindings to prevent SQL injection across all regulated data stores.",
+          "technical_control": "EF Core parameterized queries and Npgsql parameter binding across Kernel, Core, and Product persistence layers with strict schema isolation.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/Authorization/KernelAuthorityStore.cs",
+            "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelIdentityVaultStore.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V2",
+      "chapter_name": "Validation and Business Logic",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V2.2.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "Input validation and request-size bounds are enforced on the server side before processing business logic.",
+          "technical_control": "Beacon Portal enforces MaxRequestBodySizeBytes (413 Payload Too Large) and strict GUID route parameter validation in BeaconPublicEdgeAllowlist and ParticipantPortalPerimeterMiddleware.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "products/beacon/portal/BeaconPublicEdgeAllowlist.cs",
+            "products/beacon/portal/ParticipantPortalMiddleware.cs"
+          ],
+          "test_evidence": [
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconEdgeHardeningTests.cs"
+          ]
+        },
+        {
+          "control_id": "V2.4.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Integrity",
+          "requirement": "Anti-automation and single-use replay protection enforce sequential and atomic state transitions for regulated clinical actions.",
+          "technical_control": "Atomic KernelCommandTransaction with transaction-enlisted single-use X-Sig-Token replay prevention and durable mediated sig-token use store on Beacon Portal.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+            "packages/database/src/Signatures/PostgresSigTokenUseStore.cs",
+            "products/beacon/portal/MediatedSigTokenUseStore.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Security/SigTokenExtendedBindingTests.cs",
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalSigningPerimeterTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V3",
+      "chapter_name": "Web Frontend Security",
+      "target_levels": ["L2"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V3.4.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "HTTP security headers, forwarded-header trust boundaries, and anti-redirect protections are enforced at the public web edge.",
+          "technical_control": "Cadence.Beacon.Portal enforces strict trusted-proxy forwarded headers validation and disables HTTP auto-redirects on internal mediated clients.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "products/beacon/portal/BeaconPortalForwardedHeadersOptions.cs",
+            "products/beacon/portal/Program.cs"
+          ],
+          "test_evidence": [
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconEdgeHardeningTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V4",
+      "chapter_name": "API and Web Service",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V4.1.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "API endpoints enforce explicit route and HTTP method allowlists and reject undeclared subpaths or methods.",
+          "technical_control": "BeaconPublicEdgeAllowlist declaratively enumerates all permitted public health probes, step-up signature verification, and 12 participant BFF routes, failing closed with 404/405 while blocking staff prefixes with 403.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "products/beacon/portal/BeaconPublicEdgeAllowlist.cs",
+            "products/beacon/portal/ParticipantPortalMiddleware.cs"
+          ],
+          "test_evidence": [
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs"
+          ]
+        },
+        {
+          "control_id": "V4.3.2",
+          "asvs_level": "L3",
+          "designated_l3_category": "Isolation",
+          "requirement": "Public-facing APIs are physically isolated from internal staff, administrative, and blinding workloads with zero shared database or internal assembly coupling.",
+          "technical_control": "Cadence.Beacon.Portal has zero database, staff, or Allocate assembly references in its transitive closure and communicates only over a signed mediated edge channel.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "products/beacon/portal/Program.cs",
+            "products/beacon/portal/ParticipantPortalMiddleware.cs"
+          ],
+          "test_evidence": [
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V5",
+      "chapter_name": "File Handling",
+      "target_levels": ["L2"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V5.2.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "File and attachment references enforce authorization, path-traversal prevention, and tenant/study isolation prior to metadata or content disclosure.",
+          "technical_control": "Kernel read/export boundaries and CLI verifiers reject rooted or traversal paths and enforce tenant/site/grant authorization on attachment references and export streams.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V6",
+      "chapter_name": "Authentication",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V6.3.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Authentication",
+          "requirement": "Production authentication requires dedicated OIDC identity verification with step-up re-authentication for regulated signatures and disallows development/test shared-secret fallbacks.",
+          "technical_control": "Beacon Portal restricts HMAC participant token validation strictly to Development/Test and requires OIDC_AUTHORITY with HTTPS metadata outside Development/Test; Gateway enforces OIDC_AUDIENCE and step-up MFA for signing roles.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "products/beacon/portal/Program.cs",
+            "products/beacon/portal/ParticipantPortalAuth.cs",
+            "products/beacon/portal/ParticipantSignatureVerification.cs",
+            "apps/gateway/src/Program.cs"
+          ],
+          "test_evidence": [
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
+            "tests/Cadence.UnitTests/Gateway/GatewayAuthenticationTests.cs",
+            "tests/Cadence.UnitTests/Gateway/SignatureTokenEndpointTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V7",
+      "chapter_name": "Session Management",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V7.4.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Sessions",
+          "requirement": "Session revocation and grant invalidation propagate across all protected channels within a bounded 1-second deadline and fail closed when authority freshness cannot be confirmed.",
+          "technical_control": "GatewayAuthorityFreshnessService enforces a 1-second FreshnessBound (500 ms positive cache TTL), immediate local IsKnownRevoked checks, and fail-closed rejection on unreachable or stale Kernel authority probes.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "apps/gateway/src/GatewayAuthorityFreshnessService.cs",
+            "apps/gateway/src/GatewaySessionPolicyMiddleware.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelAuthorityFreshnessEndpoints.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs",
+            "tests/Cadence.UnitTests/Core/CoreAuthorityFreshnessTests.cs",
+            "tests/Cadence.UnitTests/Gateway/GatewaySmartLaunchAndSessionPolicyTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V8",
+      "chapter_name": "Authorization",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V8.2.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Isolation",
+          "requirement": "Least-privilege tenant, site, study, and blinding isolation is enforced at both application and database layers, denying ordinary product service identities read access to randomization/blinding schemas.",
+          "technical_control": "PostgreSQL FORCE ROW LEVEL SECURITY with dedicated NOSUPERUSER NOBYPASSRLS cadence_allocate_role denies read access to Folio, Atlas, Beacon, Assure, and other non-Allocate roles (42501); Kernel and Gateway enforce uniform authorization across operations, search totals, history, exports, attachments, and deferred consumers.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "products/allocate/Cadence.Products.Allocate/Persistence/AllocateBlindingIsolationSql.cs",
+            "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingService.cs",
+            "packages/kernel/src/Cadence.Kernel.Persistence/Authorization/KernelAuthorityStore.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs",
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs",
+            "tests/Cadence.UnitTests/Security/RouteAuthorizationTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V9",
+      "chapter_name": "Self-Contained Tokens",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V9.2.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Integrity",
+          "requirement": "Self-contained tokens validate issuer, audience, expiration via IClock, cryptographic signature, and isolated per-host signing secrets.",
+          "technical_control": "GatewayAuthenticationHandler and ParticipantPortalAuth validate signed identity headers/JWTs with distinct isolated secrets across Gateway, Beacon internal edge, participant signing, and comprehension tokens.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "packages/security/src/Authentication/GatewayAuthenticationHandler.cs",
+            "apps/gateway/src/GatewayIdentityForwarding.cs",
+            "products/beacon/portal/ParticipantPortalAuth.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs",
+            "tests/Cadence.UnitTests/Gateway/GatewayAuthenticationTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V10",
+      "chapter_name": "OAuth and OIDC",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V10.4.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Authentication",
+          "requirement": "OIDC clients enforce audience separation between staff and participant portals, require HTTPS metadata and token endpoints outside Development/Test, and propagate logout/revocation.",
+          "technical_control": "BeaconPortalAuth rejects staff OIDC client/audience tokens; Gateway requires OIDC_AUDIENCE and HTTPS OIDC_TOKEN_ENDPOINT/metadata outside Development/Test and brokers revocation via OidcSessionBroker.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "apps/gateway/src/Program.cs",
+            "apps/gateway/src/OidcSessionBroker.cs",
+            "products/beacon/portal/ParticipantPortalAuth.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs",
+            "tests/Cadence.UnitTests/Gateway/GatewaySmartLaunchAndSessionPolicyTests.cs",
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V11",
+      "chapter_name": "Cryptography",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V11.3.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Integrity",
+          "requirement": "Approved cryptographic algorithms (SHA-256, HMAC-SHA256, ECDSA-P256-SHA256) protect audit chains, e-signature receipts, and clinical exports against single-byte tampering.",
+          "technical_control": "KernelAuditChainVerifier, AuditCheckpointCrypto, ProtectedExportCrypto, and GxPESignature enforce cryptographic integrity with offline verification.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "packages/security/src/Audit/AuditCheckpointCrypto.cs",
+            "packages/security/src/Exports/ProtectedExportCrypto.cs",
+            "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
+            "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs",
+            "tests/Cadence.UnitTests/Security/DataProtectionPersistenceTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V12",
+      "chapter_name": "Secure Communication",
+      "target_levels": ["L2"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V12.1.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "All external and internal service-to-service trust transport uses TLS (https://) outside Development and Test environments.",
+          "technical_control": "Gateway Program.cs fails closed at startup if OIDC_TOKEN_ENDPOINT, OIDC metadata enforcement, or any downstream service cluster URL uses plain http:// outside Development/Test; Beacon Portal enforces https:// for BEACON_INTERNAL_URL and BeaconPortal:SigTokenStoreEndpoint.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "apps/gateway/src/Program.cs",
+            "products/beacon/portal/Program.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs",
+            "tests/Cadence.UnitTests/Gateway/GatewayServiceUrlValidationTests.cs",
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V13",
+      "chapter_name": "Configuration",
+      "target_levels": ["L2"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V13.3.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "Cryptographic secrets are isolated per host/purpose, minimum entropy lengths are enforced on startup, and no default or shared secrets are accepted across trust boundaries.",
+          "technical_control": "Startup options validation in Gateway and Beacon Portal rejects short secrets and rejects key reuse across GATEWAY_SECRET, BEACON_EDGE_INTERNAL_KEY, BEACON_PORTAL_SIGNATURE_SECRET, and BEACON_COMPREHENSION_TOKEN_KEY.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "apps/gateway/src/Program.cs",
+            "products/beacon/portal/Program.cs",
+            "products/beacon/portal/ParticipantSignatureVerification.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs",
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V14",
+      "chapter_name": "Data Protection",
+      "target_levels": ["L2", "L3"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V14.2.1",
+          "asvs_level": "L3",
+          "designated_l3_category": "Disclosure",
+          "requirement": "Sensitive clinical blinding data, treatment-arm identifiers, and PII are never disclosed directly or indirectly across participant-facing or blinded staff channels.",
+          "technical_control": "Centralized treatment blinding redaction across Kernel read/export/search surfaces, pseudonymized IdentityVault storage, and zero treatment-arm or blinding-rule disclosure across all Beacon participant edge endpoints.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelIdentityVaultStore.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
+            "products/beacon/portal/BeaconPublicEdgeAllowlist.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Kernel/Api/TreatmentBlindingHostRegressionTests.cs",
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V15",
+      "chapter_name": "Secure Coding and Architecture",
+      "target_levels": ["L2"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V15.1.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "Architecture boundaries, compliance control mappings, and module isolation invariants are verified continuously in CI and via offline CLI gates.",
+          "technical_control": "CliAsvsMatrixVerifier (cadence gxp compliance verify-asvs) and AsvsComplianceMappingTests fail closed on broken evidence paths, missing chapters, or incomplete exclusions.",
+          "verification_method": "ArchitectureTest",
+          "code_evidence": [
+            "packages/cli/src/Services/Compliance/CliAsvsMatrixVerifier.cs",
+            "packages/cli/src/Commands/GxPComplianceCommands.cs"
+          ],
+          "test_evidence": [
+            "tests/architecture/AsvsComplianceMappingTests.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "chapter_id": "V16",
+      "chapter_name": "Security Logging and Error Handling",
+      "target_levels": ["L2"],
+      "accountable_owner": "Security & Platform Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-30T00:00:00Z",
+      "controls": [
+        {
+          "control_id": "V16.5.1",
+          "asvs_level": "L2",
+          "designated_l3_category": null,
+          "requirement": "Error responses at public and API edges are sanitized to prevent leaking internal stack traces, secrets, or sensitive clinical payloads.",
+          "technical_control": "BeaconInternalErrorSanitizer sanitizes upstream internal edge errors on Cadence.Beacon.Portal and ProblemDetails responses suppress internal details.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "products/beacon/portal/BeaconInternalErrorSanitizer.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs"
+          ],
+          "test_evidence": [
+            "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconEdgeHardeningTests.cs",
+            "tests/Cadence.UnitTests/Security/AsvsCrossChannelQualificationTests.cs"
+          ]
+        }
+      ]
+    }
+  ],
+  "exclusions": [
+    {
+      "exclusion_id": "ASVS-EXCL-001",
+      "control_id": "V17.1.1",
+      "asvs_level": "L2",
+      "rationale": "OWASP ASVS 5.0.0 Chapter V17 (WebRTC) does not apply because Cadence Clinical does not expose WebRTC peer-to-peer media, TURN/STUN signaling, or real-time audio/video channels on Foundation, Core, Gateway, or Beacon Portal.",
+      "compensating_control": "BeaconPublicEdgeAllowlist and Gateway ServiceTopology restrict ingress strictly to declared HTTPS REST/JSON endpoints; architecture tests fail closed if undeclared protocols or routes are introduced.",
+      "approved_by": "@fderuiter",
+      "next_review_date_utc": "2027-06-30T00:00:00Z"
+    },
+    {
+      "exclusion_id": "ASVS-EXCL-002",
+      "control_id": "V6.2.4",
+      "asvs_level": "L2",
+      "rationale": "Local password-storage hashing controls do not apply directly to Cadence Foundation services because human and participant password verification is delegated exclusively to the external OIDC identity provider (Keycloak).",
+      "compensating_control": "Gateway and Beacon Portal enforce OIDC bearer validation, dedicated client audiences, and fail-closed production startup checks prohibiting local HMAC fallback outside Development/Test.",
+      "approved_by": "@fderuiter",
+      "next_review_date_utc": "2027-06-30T00:00:00Z"
+    },
+    {
+      "exclusion_id": "ASVS-EXCL-003",
+      "control_id": "V5.3.2",
+      "asvs_level": "L2",
+      "rationale": "Server-side execution of user-uploaded archives or office macros is out of scope for Cadence Foundation APIs; binary attachment custody is governed separately under CORE-FEAT-739..741.",
+      "compensating_control": "Strict request body size caps (413 Payload Too Large), content-type validation, and non-executable object/reference metadata handling across Kernel and Beacon endpoints.",
+      "approved_by": "@fderuiter",
+      "next_review_date_utc": "2027-06-30T00:00:00Z"
+    }
+  ]
+}

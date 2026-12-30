@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cadence Clinical OWASP ASVS 5.0.0 L2/L3 Control Matrix & Exclusion Register",
+  "description": "Machine-verifiable OWASP ASVS 5.0.0 L2 and designated L3 control-to-evidence matrix and approved exclusion register for PLAT-NFR-701 and CORE-NFR-702.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "matrix_id",
+    "asvs_version",
+    "adr_ref",
+    "effective_date_utc",
+    "scope_summary",
+    "accountable_owner",
+    "approval_status",
+    "approved_by",
+    "approved_at_utc",
+    "chapters",
+    "exclusions"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "matrix_id": {
+      "type": "string",
+      "minLength": 3
+    },
+    "asvs_version": {
+      "type": "string",
+      "const": "5.0.0"
+    },
+    "adr_ref": {
+      "type": "string",
+      "minLength": 3
+    },
+    "effective_date_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scope_summary": {
+      "type": "string",
+      "minLength": 20
+    },
+    "accountable_owner": {
+      "type": "string",
+      "minLength": 2
+    },
+    "approval_status": {
+      "type": "string",
+      "enum": ["Approved", "Pending", "Rejected"]
+    },
+    "approved_by": {
+      "type": "string",
+      "minLength": 2
+    },
+    "approved_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "chapters": {
+      "type": "array",
+      "minItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chapter_id",
+          "chapter_name",
+          "target_levels",
+          "accountable_owner",
+          "approval_status",
+          "approved_by",
+          "approved_at_utc",
+          "controls"
+        ],
+        "properties": {
+          "chapter_id": {
+            "type": "string",
+            "enum": [
+              "V1",
+              "V2",
+              "V3",
+              "V4",
+              "V5",
+              "V6",
+              "V7",
+              "V8",
+              "V9",
+              "V10",
+              "V11",
+              "V12",
+              "V13",
+              "V14",
+              "V15",
+              "V16"
+            ]
+          },
+          "chapter_name": {
+            "type": "string",
+            "minLength": 3
+          },
+          "target_levels": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": ["L2", "L3"]
+            }
+          },
+          "accountable_owner": {
+            "type": "string",
+            "minLength": 2
+          },
+          "approval_status": {
+            "type": "string",
+            "enum": ["Approved", "Pending", "Rejected"]
+          },
+          "approved_by": {
+            "type": "string",
+            "minLength": 2
+          },
+          "approved_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "controls": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "control_id",
+                "asvs_level",
+                "requirement",
+                "technical_control",
+                "verification_method",
+                "code_evidence",
+                "test_evidence"
+              ],
+              "properties": {
+                "control_id": {
+                  "type": "string",
+                  "minLength": 4
+                },
+                "asvs_level": {
+                  "type": "string",
+                  "enum": ["L2", "L3"]
+                },
+                "designated_l3_category": {
+                  "type": ["string", "null"],
+                  "enum": [
+                    "Authentication",
+                    "Sessions",
+                    "Isolation",
+                    "Disclosure",
+                    "Integrity",
+                    null
+                  ]
+                },
+                "requirement": {
+                  "type": "string",
+                  "minLength": 10
+                },
+                "technical_control": {
+                  "type": "string",
+                  "minLength": 10
+                },
+                "verification_method": {
+                  "type": "string",
+                  "enum": [
+                    "AutomatedTest",
+                    "ArchitectureTest",
+                    "IntegrationTest",
+                    "CliGate"
+                  ]
+                },
+                "code_evidence": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 3
+                  }
+                },
+                "test_evidence": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 3
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "exclusion_id",
+          "control_id",
+          "asvs_level",
+          "rationale",
+          "compensating_control",
+          "approved_by",
+          "next_review_date_utc"
+        ],
+        "properties": {
+          "exclusion_id": {
+            "type": "string",
+            "minLength": 3
+          },
+          "control_id": {
+            "type": "string",
+            "minLength": 3
+          },
+          "asvs_level": {
+            "type": "string",
+            "enum": ["L2", "L3"]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 10
+          },
+          "compensating_control": {
+            "type": "string",
+            "minLength": 10
+          },
+          "approved_by": {
+            "type": "string",
+            "minLength": 2
+          },
+          "next_review_date_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}
