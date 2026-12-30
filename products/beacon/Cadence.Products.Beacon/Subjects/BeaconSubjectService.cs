@@ -359,6 +359,18 @@ public sealed partial class BeaconSubjectService(
                 return DomainError.Validation("STUDY_MISMATCH", $"Subject '{subject.SubjectCode.Value}' does not belong to study '{studyCode.Value}'.");
             }
 
+            if (!caller.AssignedStudies.Contains("*") && !caller.AssignedStudies.Contains(subject.StudyCode.Value))
+            {
+                return DomainError.Forbidden("BEACON.SCOPE_DENIED", "Caller does not hold scope for this subject's study.");
+            }
+
+            bool hasAllSiteAccess = caller.AssignedSites.Contains("*")
+                || (caller.AssignedSites.Count == 0 && caller.AssignedStudies.Contains("*") && !caller.IsParticipant);
+            if (subject.SiteCode is { } site ? !CanAccessSite(caller, site.Value) : !hasAllSiteAccess)
+            {
+                return DomainError.Forbidden("BEACON.SCOPE_DENIED", "Caller does not hold scope for this subject's site.");
+            }
+
             var gate = new BeaconEligibilityGate(db);
             await gate.LockSubjectAsync(subject, token).ConfigureAwait(false);
 

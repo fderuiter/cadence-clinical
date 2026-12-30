@@ -25,12 +25,13 @@ namespace Cadence.Products.Beacon.Epro;
 /// Durable ePRO ingestion service backed by <see cref="BeaconDbContext"/> in schema <c>beacon</c>.
 /// Enforces participant scope, transactional active consent, re-consent gates, quarantine, and conflict-resolution durability.
 /// </summary>
-public sealed class BeaconEproIngestionService(
+public sealed partial class BeaconEproIngestionService(
     BeaconDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<BeaconDbContext> auditService) : IBeaconEproIngestionService
 {
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
+    private readonly BeaconStaffSiteScopeGuard _siteScopeGuard = new(db ?? throw new ArgumentNullException(nameof(db)));
 
     /// <inheritdoc />
     public Task<BeaconEproIngestionResult> IngestSubmissionAsync(
@@ -222,73 +223,6 @@ public sealed class BeaconEproIngestionService(
             return new BeaconEproIngestionResult(true, false, "ACCEPTED", submission.Id,
                 diaryId, idempotencyKey, now, 201, null, null);
         }, cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<IReadOnlyList<BeaconEproSubmissionSummary>> ListSubmissionsAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalParticipantId participantKey,
-        CancellationToken cancellationToken = default)
-    {
-        return await db.EproSubmissions
-            .AsNoTracking()
-            .Where(e => e.TenantId == tenantKey && e.StudyKey == studyKey && e.ParticipantKey == participantKey)
-            .OrderByDescending(e => e.ServerTimestampUtc)
-            .Select(e => new BeaconEproSubmissionSummary(
-                e.Id, e.ParticipantKey, e.DiaryId, e.IdempotencyKey, e.ConsentRevision,
-                e.DeviceTimestampUtc, e.ServerTimestampUtc, e.AnswersJson, e.SyncStatus))
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-    }
-
-    public async Task<IReadOnlyList<BeaconEproQuarantineSummary>> ListQuarantinedAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalParticipantId? participantKey = null,
-        CancellationToken cancellationToken = default)
-    {
-        IQueryable<BeaconEproQuarantinedSubmission> query = db.EproQuarantinedSubmissions
-            .AsNoTracking()
-            .Where(e => e.TenantId == tenantKey && e.StudyKey == studyKey);
-
-        if (participantKey.HasValue)
-        {
-            ClinicalParticipantId pid = participantKey.Value;
-            query = query.Where(e => e.ParticipantKey == pid);
-        }
-
-        return await query
-            .OrderByDescending(e => e.UpdatedAtUtc)
-            .Select(e => new BeaconEproQuarantineSummary(
-                e.Id, e.ParticipantKey, e.DiaryId, e.IdempotencyKey, e.DeviceTimestampUtc,
-                e.ValidationErrorsJson, e.Status, e.UpdatedAtUtc))
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-    }
-
-    public async Task<IReadOnlyList<BeaconEproDefeatedSummary>> ListDefeatedAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalParticipantId? participantKey = null,
-        CancellationToken cancellationToken = default)
-    {
-        IQueryable<BeaconEproDefeatedSubmission> query = db.EproDefeatedSubmissions
-            .AsNoTracking()
-            .Where(e => e.TenantId == tenantKey && e.StudyKey == studyKey);
-
-        if (participantKey.HasValue)
-        {
-            ClinicalParticipantId pid = participantKey.Value;
-            query = query.Where(e => e.ParticipantKey == pid);
-        }
-
-        return await query
-            .OrderByDescending(e => e.CreatedAt)
-            .Select(e => new BeaconEproDefeatedSummary(
-                e.Id, e.ParticipantKey, e.DiaryId, e.IdempotencyKey, e.WinningSubmissionId,
-                e.DeviceTimestampUtc, e.Status, e.CreatedAt))
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
     }
 
     private async Task<BeaconEproIngestionResult> RecordDefeatedAsync(

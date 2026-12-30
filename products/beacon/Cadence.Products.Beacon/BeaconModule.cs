@@ -138,6 +138,7 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         services.TryAddScoped<IBeaconSubjectService, BeaconSubjectService>();
         services.TryAddScoped<EConsentCompletedConsumer>();
         services.TryAddScoped<BeaconEligibilityGate>();
+        services.TryAddScoped<BeaconStaffSiteScopeGuard>();
         RegisterBiometricLivenessEvaluator(services, configuration);
         services.TryAddScoped<IBeaconConsentService, BeaconConsentService>();
         services.TryAddScoped<BeaconConsentDisclosureEvaluator>();

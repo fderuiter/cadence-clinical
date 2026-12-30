@@ -246,7 +246,7 @@ public sealed class BeaconStudyScopeHardeningTests(WebApplicationFactory<BeaconP
         using HttpClient assignedStaff = _backendHost.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-assigned",
             Roles: ["crc", "pi"],
-            SiteIds: ["SITE-01"],
+            SiteIds: ["*"],
             TenantId: tenantKey.ToString(),
             StudyIds: [targetStudy.ToString()]));
 
