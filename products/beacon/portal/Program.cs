@@ -40,7 +40,10 @@ BeaconPortalForwardedHeadersOptions forwardedHeadersConfig =
 forwardedHeadersConfig.Validate();
 builder.Services.Configure<ForwardedHeadersOptions>(options => forwardedHeadersConfig.ApplyTo(options));
 
-// Configure OIDC and optional explicit HMAC participant token authentication (fail-closed if neither is configured).
+bool isDevOrTest = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test");
+
+// Configure dedicated participant OIDC authentication (and Development/Test-only HMAC fallback).
+// Outside Development/Test, OIDC_AUTHORITY is mandatory and HMAC fallback is refused at startup (PLAT-NFR-701).
 builder.Services.AddOptions<BeaconPortalAuthOptions>()
     .Configure<IConfiguration>((options, cfg) =>
     {
@@ -62,7 +65,17 @@ builder.Services.AddOptions<BeaconPortalAuthOptions>()
             ?? cfg["BeaconPortal:ParticipantTokenSecret"];
     })
     .Validate(
-        options => !string.IsNullOrWhiteSpace(options.OidcAuthority)
+        options => isDevOrTest || string.IsNullOrWhiteSpace(options.ParticipantTokenSecret),
+        "Cadence.Beacon.Portal refuses HMAC participant token fallback (BEACON_PORTAL_PARTICIPANT_TOKEN_SECRET / BeaconPortal:ParticipantTokenSecret) outside Development/Test.")
+    .Validate(
+        options => isDevOrTest || !string.IsNullOrWhiteSpace(options.OidcAuthority),
+        "Cadence.Beacon.Portal requires OIDC_AUTHORITY (or BeaconPortal:OidcAuthority) outside Development/Test.")
+    .Validate(
+        options => isDevOrTest || options.RequireHttpsMetadata,
+        "Cadence.Beacon.Portal requires HTTPS OIDC metadata (OIDC_REQUIRE_HTTPS_METADATA=true) outside Development/Test.")
+    .Validate(
+        options => !isDevOrTest
+            || !string.IsNullOrWhiteSpace(options.OidcAuthority)
             || options.OidcSigningKey is not null
             || (options.ParticipantTokenSecret is { Length: >= BeaconPortalAuthOptions.MinimumSecretLength }),
         "Cadence.Beacon.Portal requires OIDC_AUTHORITY (or BeaconPortal:OidcAuthority) or an explicit BeaconPortal:ParticipantTokenSecret of at least 32 characters.")
@@ -75,14 +88,12 @@ builder.Services.AddSingleton<IParticipantTokenValidator>(sp =>
     OidcParticipantTokenValidator oidcValidator = sp.GetRequiredService<OidcParticipantTokenValidator>();
     IClock clock = sp.GetRequiredService<IClock>();
 
-    HmacParticipantTokenValidator? hmacValidator = !string.IsNullOrWhiteSpace(authOptions.ParticipantTokenSecret)
+    HmacParticipantTokenValidator? hmacValidator = isDevOrTest && !string.IsNullOrWhiteSpace(authOptions.ParticipantTokenSecret)
         ? new HmacParticipantTokenValidator(authOptions.ParticipantTokenSecret, clock)
         : null;
 
     return new CompositeParticipantTokenValidator(oidcValidator, hmacValidator);
 });
-
-bool isDevOrTest = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test");
 
 // Mediated HTTP forwarding to Cadence.Platform.Host internal participant endpoints.
 builder.Services.AddOptions<BeaconInternalClientOptions>()

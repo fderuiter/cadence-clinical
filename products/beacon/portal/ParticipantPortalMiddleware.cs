@@ -61,12 +61,6 @@ internal sealed class ParticipantPortalPerimeterMiddleware(
 
         string path = context.Request.Path.Value ?? string.Empty;
 
-        if (IsPublicHealthPath(path))
-        {
-            await next(context).ConfigureAwait(false);
-            return;
-        }
-
         foreach (string staffPrefix in ForbiddenStaffPrefixes)
         {
             if (path.StartsWith(staffPrefix, StringComparison.OrdinalIgnoreCase))
@@ -82,10 +76,25 @@ internal sealed class ParticipantPortalPerimeterMiddleware(
             }
         }
 
-        if (!path.StartsWith("/api/v1/participant", StringComparison.OrdinalIgnoreCase))
+        BeaconEdgeAllowlistDecision allowlistDecision = BeaconPublicEdgeAllowlist.Evaluate(path, context.Request.Method);
+        switch (allowlistDecision.Outcome)
         {
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
+            case BeaconEdgeAllowlistOutcome.AllowedPublicHealth:
+                await next(context).ConfigureAwait(false);
+                return;
+            case BeaconEdgeAllowlistOutcome.MethodNotAllowed:
+                if (!string.IsNullOrEmpty(allowlistDecision.AllowHeaderValue))
+                {
+                    context.Response.Headers.Allow = allowlistDecision.AllowHeaderValue;
+                }
+
+                context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+                return;
+            case BeaconEdgeAllowlistOutcome.NotFound:
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            case BeaconEdgeAllowlistOutcome.AllowedParticipant:
+                break;
         }
 
         string? token = ExtractBearerToken(context.Request);
@@ -112,9 +121,7 @@ internal sealed class ParticipantPortalPerimeterMiddleware(
     }
 
     internal static bool IsPublicHealthPath(string path) =>
-        path.Equals("/healthz/live", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("/healthz/ready", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("/status", StringComparison.OrdinalIgnoreCase);
+        BeaconPublicEdgeAllowlist.IsPublicHealthPath(path);
 
     private static long ResolveMaxRequestBodySize(IConfiguration configuration)
     {

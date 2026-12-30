@@ -497,6 +497,33 @@ Validates `recovery.activate` capability and the signed `reconciliation-certific
 `kernel.recovery_epochs`, appends a `RecoveryEpochActivated` link to every in-scope tenant's audit chain, verifies
 write-authority fencing alignment, and emits a structured JSON activation outcome.
 
+#### `cadence gxp compliance`
+
+Offline pre-deployment regulatory and OWASP ASVS 5.0.0 compliance matrix verification (`CORE-NFR-701`, `PLAT-NFR-701`,
+`CORE-NFR-702`). All subcommands are Native AOT-compatible, use source-generated `System.Text.Json` serialization, and
+fail closed with exit code `1` on missing matrices, broken schema invariants, or unresolved repository evidence paths.
+
+##### `cadence gxp compliance verify`
+
+Verifies the canonical regulatory applicability matrix (`docs/compliance/regulatory-applicability-matrix.json` by
+default) against required regulatory frameworks, approval metadata, and existing code/test evidence paths.
+
+| Option            | Description                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `--matrix <path>` | Optional path to `regulatory-applicability-matrix.json` (defaults to `docs/compliance/regulatory-applicability-matrix.json`). |
+| `--json`          | Emit machine-readable JSON output.                                                                                            |
+
+##### `cadence gxp compliance verify-asvs`
+
+Verifies the canonical OWASP ASVS 5.0.0 L2 and designated L3 control matrix (`docs/compliance/asvs-control-matrix.json`
+by default) against required chapters, designated L3 categories (`Authentication`, `Sessions`, `Isolation`,
+`Disclosure`, `Integrity`), approved exclusion records, and existing code/test evidence paths.
+
+| Option            | Description                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `--matrix <path>` | Optional path to `asvs-control-matrix.json` (defaults to `docs/compliance/asvs-control-matrix.json`). |
+| `--json`          | Emit machine-readable JSON output.                                                                    |
+
 ### `cadence db`
 
 Local PostgreSQL database commands.
