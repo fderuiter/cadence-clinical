@@ -104,7 +104,8 @@ public sealed class BeaconInternalParticipantClient(
     public async Task<IResult> ForwardGetAsync<TResponse>(
         ParticipantCallerIdentity caller,
         string internalSubPath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HttpResponse? targetResponse = null)
     {
         using HttpRequestMessage request = _requestBuilder.BuildGetRequest(caller, internalSubPath);
 
@@ -120,7 +121,7 @@ public sealed class BeaconInternalParticipantClient(
 
         using (response)
         {
-            return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+            return await RelayResponseAsync<TResponse>(response, cancellationToken, targetResponse).ConfigureAwait(false);
         }
     }
 
@@ -190,11 +191,14 @@ public sealed class BeaconInternalParticipantClient(
 
     private async Task<IResult> RelayResponseAsync<TResponse>(
         HttpResponseMessage response,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HttpResponse? targetResponse = null)
     {
         int statusCode = (int)response.StatusCode;
         if (response.IsSuccessStatusCode)
         {
+            CopyPaginationHeaders(response, targetResponse);
+
             TResponse? payload = await response.Content
                 .ReadFromJsonAsync<TResponse>(PlatformHostJsonOptions, cancellationToken)
                 .ConfigureAwait(false);
@@ -217,5 +221,23 @@ public sealed class BeaconInternalParticipantClient(
         return await BeaconInternalErrorSanitizer
             .SanitizeResponseAsync(response, _logger, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static void CopyPaginationHeaders(HttpResponseMessage source, HttpResponse? target)
+    {
+        if (target is null)
+        {
+            return;
+        }
+
+        if (source.Headers.TryGetValues("X-Next-Cursor", out var nextCursors))
+        {
+            target.Headers["X-Next-Cursor"] = string.Join(",", nextCursors);
+        }
+
+        if (source.Headers.TryGetValues("X-Has-More", out var hasMoreValues))
+        {
+            target.Headers["X-Has-More"] = string.Join(",", hasMoreValues);
+        }
     }
 }

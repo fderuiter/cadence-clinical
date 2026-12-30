@@ -216,7 +216,7 @@ public sealed class BeaconEproIngestionServiceTests
             "crc-01",
             tenantId,
             new HashSet<string>(["crc"], StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(["SITE-01"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([siteId.ToString()], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
             IsParticipant: false,
             ParticipantSubject: null);

@@ -90,6 +90,7 @@ public static class BeaconPortalBffEndpoints
 
         studyScoped.MapGet("/offline-submissions", ListOfflineSubmissionsAsync)
             .Produces<IReadOnlyList<EdgeOfflineSubmissionResult>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         studyScoped.MapPost("/epro/submissions", SubmitEproAsync)
@@ -104,6 +105,7 @@ public static class BeaconPortalBffEndpoints
 
         studyScoped.MapGet("/epro/submissions", ListEproAsync)
             .Produces<IReadOnlyList<EdgeEproSubmissionSummary>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         return endpoints;
@@ -373,6 +375,8 @@ public static class BeaconPortalBffEndpoints
 
     private static Task<IResult> ListOfflineSubmissionsAsync(
         Guid studyKey,
+        int? limit,
+        string? cursor,
         [FromServices] BeaconInternalParticipantClient client,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -382,10 +386,12 @@ public static class BeaconPortalBffEndpoints
             return Task.FromResult(ForbiddenScope());
         }
 
+        string subPath = AppendPaginationQuery($"studies/{studyKey:D}/offline-submissions", limit, cursor);
         return client.ForwardGetAsync<IReadOnlyList<EdgeOfflineSubmissionResult>>(
             caller,
-            $"studies/{studyKey:D}/offline-submissions",
-            cancellationToken);
+            subPath,
+            cancellationToken,
+            httpContext.Response);
     }
 
     private static async Task<IResult> SubmitEproAsync(
@@ -431,6 +437,8 @@ public static class BeaconPortalBffEndpoints
 
     private static Task<IResult> ListEproAsync(
         Guid studyKey,
+        int? limit,
+        string? cursor,
         [FromServices] BeaconInternalParticipantClient client,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -440,10 +448,28 @@ public static class BeaconPortalBffEndpoints
             return Task.FromResult(ForbiddenScope());
         }
 
+        string subPath = AppendPaginationQuery($"studies/{studyKey:D}/epro/submissions", limit, cursor);
         return client.ForwardGetAsync<IReadOnlyList<EdgeEproSubmissionSummary>>(
             caller,
-            $"studies/{studyKey:D}/epro/submissions",
-            cancellationToken);
+            subPath,
+            cancellationToken,
+            httpContext.Response);
+    }
+
+    private static string AppendPaginationQuery(string basePath, int? limit, string? cursor)
+    {
+        List<string> parts = [];
+        if (limit.HasValue)
+        {
+            parts.Add($"limit={limit.Value}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            parts.Add($"cursor={Uri.EscapeDataString(cursor.Trim())}");
+        }
+
+        return parts.Count == 0 ? basePath : $"{basePath}?{string.Join('&', parts)}";
     }
 
     private static bool TryGetCaller(HttpContext httpContext, out ParticipantCallerIdentity caller)
