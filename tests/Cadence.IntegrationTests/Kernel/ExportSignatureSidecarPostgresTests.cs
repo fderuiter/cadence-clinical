@@ -225,7 +225,7 @@ public sealed class ExportSignatureSidecarPostgresTests(ExecutionFormModulePostg
                     manifestEntry.Should().NotBeNull();
                     archive.GetEntry(ProtectedExportCrypto.ManifestSignatureEntryName)
                         .Should().BeNull("post-#6808 study ZIPs must keep embedManifestSignature: false");
-                    using Stream ms = manifestEntry!.Open();
+                    await using Stream ms = await manifestEntry!.OpenAsync(ct);
                     using JsonDocument doc = await JsonDocument.ParseAsync(ms, cancellationToken: ct);
                     manifestCount = doc.RootElement.GetProperty("files").GetArrayLength();
                 }
