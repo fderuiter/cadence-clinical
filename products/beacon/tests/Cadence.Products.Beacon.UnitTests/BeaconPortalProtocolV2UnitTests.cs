@@ -130,6 +130,78 @@ public sealed class BeaconPortalProtocolV2UnitTests
     }
 
     [Fact]
+    public async Task BeaconInternalParticipantClient_Sanitizes409ComprehensionFailure_PreservingScoreExtensions_AndStrippingInternalFields()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        const string raw409 = """
+            {
+              "title": "BEACON.COMPREHENSION_FAILED",
+              "status": 409,
+              "detail": "Comprehension score did not meet the study minimum threshold.",
+              "score": 0.5,
+              "minimum_required_score": 0.8,
+              "remediation_required": true,
+              "stackTrace": "   at Cadence.Products.Beacon.Consent.BeaconConsentService.SubmitComprehensionAttemptAsync()",
+              "internalSql": "SELECT * FROM beacon_comprehension_attempts",
+              "unknownInternalField": "should-be-stripped"
+            }
+            """;
+
+        using var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(raw409, Encoding.UTF8, "application/problem+json"),
+        }));
+
+        (int statusCode, string contentType, string body) = await ExecuteForwardGetAsync(handler, ct);
+
+        statusCode.Should().Be(StatusCodes.Status409Conflict);
+        contentType.Should().StartWith("application/problem+json");
+
+        using JsonDocument doc = JsonDocument.Parse(body);
+        JsonElement root = doc.RootElement;
+        root.GetProperty("title").GetString().Should().Be("BEACON.COMPREHENSION_FAILED");
+        root.GetProperty("status").GetInt32().Should().Be(StatusCodes.Status409Conflict);
+        root.GetProperty("detail").GetString().Should().Be("Comprehension score did not meet the study minimum threshold.");
+        root.GetProperty("score").GetDouble().Should().Be(0.5);
+        root.GetProperty("minimum_required_score").GetDouble().Should().Be(0.8);
+        root.GetProperty("remediation_required").GetBoolean().Should().BeTrue();
+        root.TryGetProperty("stackTrace", out _).Should().BeFalse();
+        root.TryGetProperty("internalSql", out _).Should().BeFalse();
+        root.TryGetProperty("unknownInternalField", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AddParticipantCredentialVerification_SharesSingletonBackChannelTokenValidatorAcrossTransientVerifiers()
+    {
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [ParticipantSignatureCredentialOptions.AuthorityEnvironmentVariable] = "https://idp.cadence.test/realms/cadence",
+                [ParticipantSignatureCredentialOptions.ClientIdEnvironmentVariable] = "cadence-participant-esignature",
+                [ParticipantSignatureCredentialOptions.ClientSecretEnvironmentVariable] = "test-client-secret", // pragma: allowlist secret
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IClock>(SystemClock.Instance);
+        services.AddOptions<BeaconPortalAuthOptions>().Configure(static opts =>
+        {
+            opts.OidcAuthority = "https://idp.cadence.test/realms/cadence";
+        });
+        services.AddParticipantCredentialVerification(config, new StubHostEnvironment("Production"));
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        KeycloakBackChannelTokenValidator singletonValidator = provider.GetRequiredService<KeycloakBackChannelTokenValidator>();
+        KeycloakParticipantCredentialVerifier first = provider.GetRequiredService<KeycloakParticipantCredentialVerifier>();
+        KeycloakParticipantCredentialVerifier second = provider.GetRequiredService<KeycloakParticipantCredentialVerifier>();
+
+        first.Should().NotBeSameAs(second, "typed HttpClient verifiers are transient");
+        first.TokenValidator.Should().BeSameAs(singletonValidator);
+        second.TokenValidator.Should().BeSameAs(singletonValidator);
+    }
+
+    [Fact]
     public async Task BeaconInternalParticipantClient_MapsRedirectAndTransportFailuresToSanitizedProblemDetails()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

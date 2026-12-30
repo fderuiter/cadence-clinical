@@ -125,12 +125,15 @@ public sealed class KeycloakParticipantCredentialVerifier(
     IOptions<BeaconPortalAuthOptions> authOptions,
     IClock clock,
     ILogger<KeycloakParticipantCredentialVerifier> logger,
-    IHttpContextAccessor? httpContextAccessor = null) : IParticipantCredentialVerifier
+    IHttpContextAccessor? httpContextAccessor = null,
+    KeycloakBackChannelTokenValidator? tokenValidator = null) : IParticipantCredentialVerifier
 {
     /// <summary>Default HTTP timeout for back-channel Keycloak step-up verification.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly KeycloakBackChannelTokenValidator _tokenValidator = new(authOptions, clock);
+    private readonly KeycloakBackChannelTokenValidator _tokenValidator = tokenValidator ?? new(authOptions, clock);
+
+    internal KeycloakBackChannelTokenValidator TokenValidator => _tokenValidator;
 
     public async Task<ParticipantCredentialCheckResult> VerifyAsync(
         EdgeTenantId tenantId,
@@ -420,6 +423,7 @@ public static class ParticipantCredentialVerificationRegistration
                 $"{ParticipantSignatureCredentialOptions.ClientSecretEnvironmentVariable} must be configured outside Development/Test for the confidential participant e-signature Keycloak client.")
             .ValidateOnStart();
 
+        services.TryAddSingleton<KeycloakBackChannelTokenValidator>();
         services.AddHttpClient<KeycloakParticipantCredentialVerifier>(static client =>
                 client.Timeout = KeycloakParticipantCredentialVerifier.DefaultTimeout)
             .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler

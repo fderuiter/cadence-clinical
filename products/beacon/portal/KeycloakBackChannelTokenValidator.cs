@@ -29,16 +29,21 @@ internal sealed record BackChannelTokenValidationResult(
 /// <summary>
 /// Cryptographically validates Keycloak back-channel step-up JWTs against <see cref="BeaconPortalAuthOptions"/>
 /// JWKS/issuer configuration and <see cref="IClock"/>, enforcing client, audience, tenant, subject, and participant role claims.
+/// Designed to be registered as a singleton so <see cref="ConfigurationManager{T}"/> caches OIDC metadata and JWKS across requests.
 /// </summary>
-internal sealed class KeycloakBackChannelTokenValidator
+public sealed class KeycloakBackChannelTokenValidator : IDisposable
 {
     private static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(5);
 
     private readonly IOptions<BeaconPortalAuthOptions> _authOptions;
     private readonly IClock _clock;
     private readonly JwtSecurityTokenHandler _tokenHandler = new() { MapInboundClaims = false };
+    private readonly HttpClient? _metadataHttpClient;
     private readonly ConfigurationManager<OpenIdConnectConfiguration>? _configManager;
 
+    /// <summary>
+    /// Initializes a new instance of <see cref="KeycloakBackChannelTokenValidator"/>.
+    /// </summary>
     public KeycloakBackChannelTokenValidator(
         IOptions<BeaconPortalAuthOptions> authOptions,
         IClock clock)
@@ -50,11 +55,11 @@ internal sealed class KeycloakBackChannelTokenValidator
         if (!string.IsNullOrWhiteSpace(opts.OidcAuthority) && opts.OidcSigningKey is null)
         {
             string metadataAddress = opts.OidcAuthority.TrimEnd('/') + "/.well-known/openid-configuration";
-            var metadataClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            _metadataHttpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
             {
                 Timeout = KeycloakParticipantCredentialVerifier.DefaultTimeout,
             };
-            var retriever = new HttpDocumentRetriever(metadataClient)
+            var retriever = new HttpDocumentRetriever(_metadataHttpClient)
             {
                 RequireHttps = opts.RequireHttpsMetadata,
             };
@@ -65,7 +70,10 @@ internal sealed class KeycloakBackChannelTokenValidator
         }
     }
 
-    public async Task<BackChannelTokenValidationResult> ValidateAsync(
+    /// <inheritdoc />
+    public void Dispose() => _metadataHttpClient?.Dispose();
+
+    internal async Task<BackChannelTokenValidationResult> ValidateAsync(
         string? rawAccessToken,
         EdgeTenantId expectedTenantId,
         string expectedSubject,

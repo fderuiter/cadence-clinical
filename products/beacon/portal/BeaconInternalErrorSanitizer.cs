@@ -50,6 +50,11 @@ internal static class BeaconInternalErrorSanitizer
         "currentVersion",
         "comprehension_passed",
         "comprehensionPassed",
+        "score",
+        "minimum_required_score",
+        "minimumRequiredScore",
+        "remediation_required",
+        "remediationRequired",
         "liveness_required",
         "livenessRequired",
     };
