@@ -9,10 +9,8 @@ import {
 } from "../src/auth/gatewayAuthClient.js";
 import { initKeycloakAuth } from "../src/auth/bootstrap.js";
 import { setKeycloakClient } from "../src/auth/keycloak.js";
-import {
-  setSessionEndedHandler,
-  stopWorkspaceCrossTabSync,
-} from "../src/auth/sessionCoordinator.js";
+import { setSessionEndedHandler } from "../src/auth/sessionCoordinator.js";
+import { stopWorkspaceCrossTabSync } from "../src/auth/workspaceCrossTab.js";
 import { useAuthStore } from "../src/stores/auth";
 import LoginView from "../src/views/LoginView.vue";
 

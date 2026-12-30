@@ -130,7 +130,7 @@ import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/productCatalog.js";
 import { useAuthStore } from "../stores/auth";
 import { formatRoleList } from "../utils/clinicalLabels";
 import DemoResetButton from "./demo/DemoResetButton.vue";
-import LoginReadinessPanel from "./LoginReadinessPanel.vue";
+import LoginReadinessPanel from "../components/auth/LoginReadinessPanel.vue";
 
 const authStore = useAuthStore();
 const router = useRouter();

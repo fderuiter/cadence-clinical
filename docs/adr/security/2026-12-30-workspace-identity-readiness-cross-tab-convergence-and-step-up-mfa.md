@@ -34,7 +34,30 @@ Following `ADR-SECURITY-20261214-kernel-mediated-durable-authority-session-and-r
 - **Deterministic Clock & Stateless Gateway:** Step-up `auth_time` freshness MUST use `IClock` (never `DateTime.UtcNow`/`DateTimeOffset.UtcNow`) and preserve the DB-free gateway boundary.
 - **All-Role 21 CFR Part 11 MFA Assurance:** In production assurance profiles (`GATEWAY_SIGNATURE_MFA_ENFORCEMENT`, defaulting to `!IsDevelopment()`), every permitted signing role (`CRA`, `CRC`, `Trial Coordinator`, `pharmacist`, `QA`, `Principal Investigator`, etc.) must supply a valid 6-digit TOTP code and present verified step-up MFA (`amr`/`acr`) with fresh `auth_time` (`<= 5 minutes`).
 
-## 3. Decision
+## 3. Options Considered
+
+### Option 1: Full Post-#6580 Workspace Identity Closure (Selected)
+
+- **Overview:** Implement a non-blocking SPA mount with a typed OIDC readiness state machine (`initializing | challenge | unavailable | rechecking | ready`), host-namespaced token-free cross-tab convergence bus and 15-minute privileged idle monitor in `packages/ui/session.js`, gateway `#6580` auth control-plane wiring (`POST /api/v1/auth/logout`, `/revoke`, `/refresh`) and all 11 RFC 9457 problem code handlers in `apps/web`, Keycloak realm ceiling alignment (`300s / 900s / 28800s`), and all-role 21 CFR Part 11 step-up MFA enforcement in `apps/gateway` and the signature modal.
+- **Pros:**
+  - Eliminates blank-screen IdP hangs and full-page reload recovery without relaxing fail-closed route guards.
+  - Preserves `apps/subject-portal` physical isolation via opt-in, host-namespaced channels and zero token transmission.
+  - Closes `WORK-FEAT-711` (3/3), `WORK-NFR-702` (5/5), and `WORK-AMB-703` end-to-end on top of PR `#6580`.
+- **Cons:**
+  - Production signing workflows require an enrolled TOTP authenticator for every permitted signing role.
+
+### Option 2: Client-Only Readiness UI Without Cross-Tab or All-Role Step-Up MFA
+
+- **Overview:** Add non-blocking mount and LoginView states only, deferring cross-tab convergence, gateway `#6580` logout/revoke/refresh wiring, and all-role step-up MFA enforcement.
+- **Pros:**
+  - Smaller immediate diff.
+- **Cons:**
+  - Leaves `WORK-AMB-703` unresolved and leaves sibling tabs, idle timeout, and non-PI signing roles non-compliant with `WORK-NFR-702`.
+
+## 4. Decision Outcome
+
+- **Chosen Option:** Option 1
+- **Justification:** Option 1 satisfies all four decision drivers (non-blocking fail-closed mount, physical Subject Portal isolation, zero secrets/PHI in browser convergence envelopes, deterministic `IClock`-based all-role step-up MFA) and cleanly closes `WORK-FEAT-711`, `WORK-NFR-702`, and `WORK-AMB-703`.
 
 1. **Typed OIDC Readiness State Machine & Non-Blocking SPA Mount (`WORK-FEAT-711`):**
    - `apps/web/src/main.js` sets `identityReadiness = "initializing"`, starts cross-tab convergence, and mounts Vue immediately before awaiting `initKeycloakAuth`.
@@ -55,7 +78,13 @@ Following `ADR-SECURITY-20261214-kernel-mediated-durable-authority-session-and-r
    - `SignatureTokenEndpoints.cs` binds `GatewaySignatureAssuranceOptions` (`GATEWAY_SIGNATURE_MFA_ENFORCEMENT`, default `!IsDevelopment()`) and enforces 6-digit TOTP, verified step-up `amr`/`acr` (`403 SIGNATURE_MFA_REQUIRED`), and `IClock`-checked `auth_time` freshness within 5 minutes (`401 SIGNATURE_STEPUP_STALE`) for all permitted Part 11 signing roles.
    - `ClinicalSignatureModal.vue` and `SignatureCaptureModal.vue` enforce required 6-digit TOTP input and surface clear error guidance when production assurance is active.
 
-## 4. Consequences
+## 5. Consequences & Trade-offs
 
-- **Positive:** Eliminates blank-screen IdP hangs, resolves `WORK-AMB-703` with deterministic cross-tab convergence and fail-closed unavailable verification semantics, aligns Keycloak and gateway session ceilings, and closes all-role 21 CFR Part 11 step-up MFA gaps.
-- **Trade-offs:** Production signing workflows require an enrolled TOTP authenticator for every permitted signing role; local Development environments preserve optional TOTP unless `GATEWAY_SIGNATURE_MFA_ENFORCEMENT=true` is set.
+- **Positive Impact:** Eliminates blank-screen IdP hangs, resolves `WORK-AMB-703` with deterministic cross-tab convergence and fail-closed unavailable verification semantics, aligns Keycloak and gateway session ceilings, and closes all-role 21 CFR Part 11 step-up MFA gaps.
+- **Negative Impact / Technical Debt:** Production signing workflows require an enrolled TOTP authenticator for every permitted signing role; gateway session policy handlers are lazy-loaded to keep the cold-boot JS bundle within budget.
+- **Mitigation Strategy:** Local Development environments preserve optional TOTP unless `GATEWAY_SIGNATURE_MFA_ENFORCEMENT=true` is set, and cold-boot bundle budgets are enforced continuously by `apps/web/tests/cold_boot_bundle.spec.ts`.
+
+## 6. Implementation & Verification
+
+- **Affected Repositories / Services:** `apps/web`, `packages/ui`, `apps/gateway`, `docker/cadence-realm.json`, `docs/env/gateway-routing.json`, `docs/env/manifest.json`, `docs/parity/amb-disposition/workspace.json`, `docs/parity/ledger/workspace.json`.
+- **Verification Plan:** Validated via `tests/Cadence.UnitTests/Gateway/SignatureTokenEndpointTests.cs`, `packages/ui/tests/sessionCrossTabAndIdle.spec.js`, `apps/web/tests/workspace_identity_readiness_and_convergence.spec.ts`, `apps/web/tests/signature_stepup_mfa.spec.ts`, `apps/web/tests/cold_boot_bundle.spec.ts`, `Cadence.ArchitectureTests`, and CI quality sentinels (`cadence check`).

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isStepUpAuthFailure } from "../session.js";
 import {
   createCrossTabSessionBus,
   createPrivilegedIdleMonitor,
   DEFAULT_PRIVILEGED_IDLE_TIMEOUT_MS,
-  isStepUpAuthFailure,
   WORKSPACE_SESSION_CHANNEL,
   WORKSPACE_SESSION_STORAGE_KEY,
-} from "../session.js";
+} from "../src/utils/sessionControls.js";
 
 describe("packages/ui/session — Cross-tab convergence bus & privileged idle monitor", () => {
   beforeEach(() => {

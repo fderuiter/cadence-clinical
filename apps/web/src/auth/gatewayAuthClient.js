@@ -1,11 +1,7 @@
-import { resolveGatewayBaseUrl } from "../utils/demoMode.js";
-
 /**
  * Typed OIDC identity readiness states for Cadence Workspace (`WORK-FEAT-711`).
- *
  * @typedef {"initializing" | "challenge" | "unavailable" | "rechecking" | "ready"} IdentityReadinessState
  */
-
 export const IDENTITY_READINESS_STATES = Object.freeze([
   "initializing",
   "challenge",
@@ -14,7 +10,7 @@ export const IDENTITY_READINESS_STATES = Object.freeze([
   "ready",
 ]);
 
-/** Gateway #6580 RFC 9457 problem codes that require deterministic session/readiness convergence. */
+/** Gateway #6580 RFC 9457 problem codes requiring deterministic session/readiness convergence. */
 export const GATEWAY_SESSION_POLICY_CODES = new Set([
   "SESSION_INACTIVITY_TIMEOUT",
   "SESSION_ABSOLUTE_CEILING_EXCEEDED",
@@ -29,7 +25,7 @@ export const GATEWAY_SESSION_POLICY_CODES = new Set([
   "K.Authority.SessionControlUnavailable",
 ]);
 
-/** Terminal #6580 problem codes that converge immediately without retrying the same dead session. */
+/** Terminal #6580 problem codes that converge immediately without retrying the dead session. */
 export const TERMINAL_GATEWAY_SESSION_CODES = new Set([
   "SESSION_INACTIVITY_TIMEOUT",
   "SESSION_ABSOLUTE_CEILING_EXCEEDED",
@@ -54,16 +50,9 @@ const UNAVAILABLE_PROBLEM_CODES = new Set([
   "K.Authority.SessionControlUnavailable",
 ]);
 
-/**
- * Extracts a canonical RFC 9457 problem code from a gateway error payload.
- *
- * @param {unknown} errorBody
- * @returns {string | null}
- */
+/** Extracts a canonical RFC 9457 problem code from a gateway error payload. */
 export function extractGatewayProblemCode(errorBody) {
-  if (!errorBody || typeof errorBody !== "object") {
-    return null;
-  }
+  if (!errorBody || typeof errorBody !== "object") return null;
   const body =
     /** @type {{ code?: unknown, error?: unknown, error_code?: unknown }} */ (
       errorBody
@@ -72,12 +61,7 @@ export function extractGatewayProblemCode(errorBody) {
   return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
 }
 
-/**
- * True when the URL targets one of PR #6580's gateway auth control-plane endpoints.
- *
- * @param {string | URL | null | undefined} url
- * @returns {boolean}
- */
+/** True when the URL targets one of PR #6580's gateway auth control-plane endpoints. */
 export function isGatewayAuthControlRequest(url) {
   const text = String(url || "");
   return (
@@ -87,14 +71,7 @@ export function isGatewayAuthControlRequest(url) {
   );
 }
 
-/**
- * Maps a gateway RFC 9457 problem code to the deterministic `IdentityReadinessState`
- * and accessible user-facing notice.
- *
- * @param {string} code
- * @param {string | null} [detail]
- * @returns {{ readiness: IdentityReadinessState, notice: string, eventType: string }}
- */
+/** Maps a gateway RFC 9457 problem code to `IdentityReadinessState` and user notice. */
 export function resolveReadinessForGatewayProblem(code, detail = null) {
   if (CHALLENGE_PROBLEM_CODES.has(code)) {
     return {
@@ -147,13 +124,7 @@ export function resolveReadinessForGatewayProblem(code, detail = null) {
   };
 }
 
-/**
- * Formats an accessible status banner message for cross-tab convergence events.
- *
- * @param {string} type
- * @param {string} reason
- * @returns {string}
- */
+/** Formats an accessible status banner message for cross-tab convergence events. */
 export function resolveCrossTabNoticeForReason(type, reason) {
   if (
     type === "idle_timeout" ||
@@ -178,20 +149,10 @@ export function resolveCrossTabNoticeForReason(type, reason) {
 }
 
 function resolveGatewayEndpoint(path) {
-  const base = resolveGatewayBaseUrl();
-  if (!base || base === "/") {
-    return path;
-  }
-  return `${String(base).replace(/\/+$/, "")}${path}`;
-}
-
-function buildLogoutBody(opts) {
-  return JSON.stringify({
-    family_id: opts.familyId || null,
-    idp_refresh_token: opts.idpRefreshToken || null,
-    all_sessions: opts.allSessions !== false,
-    reason: opts.reason || "USER_LOGOUT",
-  });
+  const base = import.meta.env?.VITE_API_BASE_URL || "http://localhost:8000";
+  return !base || base === "/"
+    ? path
+    : `${String(base).replace(/\/+$/, "")}${path}`;
 }
 
 /** Calls PR #6580's `POST /api/v1/auth/logout` endpoint. */
@@ -211,10 +172,47 @@ export async function postGatewayAuthLogout(
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
-      body: buildLogoutBody(options),
+      body: JSON.stringify({
+        family_id: options.familyId || null,
+        idp_refresh_token: options.idpRefreshToken || null,
+        all_sessions: options.allSessions !== false,
+        reason: options.reason || "USER_LOGOUT",
+      }),
     }
   );
   return { ok: response.ok, status: response.status };
+}
+
+/** Notifies the auth store on PR #6580 RFC 9457 session/authority problem codes. */
+export async function notifyGatewaySessionProblem(
+  status,
+  errorBody,
+  url,
+  getAuthStore
+) {
+  if (isGatewayAuthControlRequest(url)) return null;
+  const code = extractGatewayProblemCode(errorBody);
+  if (!code || !GATEWAY_SESSION_POLICY_CODES.has(code)) return null;
+  try {
+    await getAuthStore().handleGatewaySessionProblem?.(status, errorBody);
+  } catch {
+    /* Pinia store not active */
+  }
+  return code;
+}
+
+/** Checks a 401 body for terminal #6580 problem codes; notifies and returns `{ code, terminal }`. */
+export async function inspectUnauthorizedGatewayProblem(
+  url,
+  errorBody,
+  getAuthStore
+) {
+  const code = extractGatewayProblemCode(errorBody);
+  const terminal = Boolean(code && TERMINAL_GATEWAY_SESSION_CODES.has(code));
+  if (terminal) {
+    await notifyGatewaySessionProblem(401, errorBody, url, getAuthStore);
+  }
+  return { code, terminal };
 }
 
 /** Inspects a gateway 401/403/503 response for subscription or session policy codes. */
@@ -236,7 +234,7 @@ export async function inspectGatewayPolicyResponse(
     problemCode &&
     (status !== 401 || TERMINAL_GATEWAY_SESSION_CODES.has(problemCode))
   ) {
-    onSessionProblem(status, errBody, url);
+    await onSessionProblem(status, errBody, url);
   }
 }
 

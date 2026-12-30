@@ -9,64 +9,23 @@ import {
 } from "../auth/gatewayAuthClient.js";
 import { getKeycloakClient } from "../auth/keycloak.js";
 import {
-  broadcastWorkspaceSessionEvent,
-  invokeReadinessRechecker,
   notifySessionCacheCleared,
   notifySessionEnded,
   resetClinicalSession,
   runLogoutCleanups,
 } from "../auth/sessionCoordinator.js";
-import { purgeUserScopedStorage } from "../utils/userScopedStorage.js";
+import {
+  broadcastWorkspaceSessionEvent,
+  invokeReadinessRechecker,
+} from "../auth/workspaceCrossTab.js";
 
-export function createEmptyAuthState(isDemoMode) {
-  return {
-    isAuthenticated: false,
-    sessionExpired: false,
-    isLoggingOut: false,
-    /** @type {"initializing" | "challenge" | "unavailable" | "rechecking" | "ready"} */
-    identityReadiness: "ready",
-    /** @type {string | null} */
-    identityReadinessDetail: null,
-    /** @type {string | null} */
-    crossTabSessionNotice: null,
-    /** @type {string | null} */
-    accessToken: null,
-    /** @type {string | null} */
-    idToken: null,
-    /** @type {string | null} */
-    gatewayRefreshToken: null,
-    /** @type {string | null} */
-    gatewayRefreshFamilyId: null,
-    /** @type {number | null} */
-    tokenExpiresAt: null,
-    /** @type {any} */
-    user: null,
-    /** @type {string[]} */
-    rawRoles: [],
-    /** @type {string[]} */
-    siteIds: [],
-    /** @type {string[]} */
-    studyIds: [],
-    /** @type {string[]} */
-    assignedStudies: [],
-    /** @type {string[]} */
-    assignedSites: [],
-    hasAllStudiesScope: false,
-    /** @type {string | null} */
-    currentPersona: null,
-    /** @type {string | null} */
-    authError: null,
-    /** @type {import("../api/kernel/entitlements").KernelEntitlements | null} */
-    entitlements: null,
-    entitlementsLoaded: false,
-    /** @type {string | null} */
-    subscriptionExpiredNotice: null,
-    isDemoMode,
-  };
-}
-
-export function performLocalSessionCleanup(store, reason, purgeDrafts = false) {
-  if (purgeDrafts) purgeUserScopedStorage(null);
+export function performLocalSessionCleanup(
+  store,
+  reason,
+  purgeDrafts = false,
+  purgeUserScopedStorageFn = null
+) {
+  if (purgeDrafts) purgeUserScopedStorageFn?.(null);
   clearActiveStudyScope();
   runLogoutCleanups();
   try {
@@ -196,6 +155,7 @@ export async function logoutAction(store, options = {}, deps) {
     beginVoluntaryLogout,
     clearWebReturnUrl,
     purgeLegacyAuthStorage,
+    purgeUserScopedStorage,
     runFullDemoReset,
     isDemoBuild,
   } = deps;
@@ -213,7 +173,7 @@ export async function logoutAction(store, options = {}, deps) {
   store.clearAuth();
   store.isLoggingOut = true;
   purgeLegacyAuthStorage();
-  performLocalSessionCleanup(store, "logout", true);
+  performLocalSessionCleanup(store, "logout", true, purgeUserScopedStorage);
   broadcastWorkspaceSessionEvent("logout", options.reason || "USER_LOGOUT");
 
   const gatewayLogoutTask =

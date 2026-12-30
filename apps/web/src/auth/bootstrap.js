@@ -1,3 +1,4 @@
+import { sanitizeReturnUrl } from "ui/session";
 import { resolveAssetUrl } from "../utils/url";
 import {
   KEYCLOAK_BUILD_ENV,
@@ -5,10 +6,14 @@ import {
   setKeycloakClient,
 } from "./keycloak.js";
 import {
-  registerReadinessRechecker,
+  consumeWebReturnUrl,
   setSessionEndedHandler,
   syncKeycloakClientWithCoordinator,
 } from "./sessionCoordinator.js";
+import {
+  registerReadinessRechecker,
+  startWorkspaceCrossTabSync,
+} from "./workspaceCrossTab.js";
 
 const CHALLENGE_ERROR_CODES = new Set([
   "interaction_required",
@@ -142,4 +147,89 @@ export async function initKeycloakAuth({
   } catch (err) {
     return handleKeycloakInitError(authStore, err);
   }
+}
+
+function buildE2eProxyTokenParsed(session) {
+  return {
+    sub: session.user_id || "",
+    preferred_username: session.username || session.user_id || "",
+    tenant_id: session.tenant_id || "",
+    site_id: session.site_ids || [],
+    study_ids: session.study_ids || ["*"],
+    realm_access: { roles: session.roles || [] },
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+}
+
+async function bootstrapE2eProxyAuth(authStore, handleSessionEnded) {
+  try {
+    const resp = await fetch("/__e2e__/session", {
+      credentials: "same-origin",
+    });
+    if (resp.ok) {
+      const session = await resp.json();
+      authStore.setAuth({
+        authenticated: Boolean(session.authenticated),
+        token: "e2e-signing-proxy-session",
+        tokenParsed: buildE2eProxyTokenParsed(session),
+      });
+    }
+  } catch (err) {
+    console.error("E2E signing proxy session bootstrap failed:", err);
+  }
+  setSessionEndedHandler(handleSessionEnded);
+  startWorkspaceCrossTabSync((event) => {
+    authStore.convergeSessionFromRemote(event);
+  });
+}
+
+function resolveCleanedAppPath() {
+  const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
+  const { pathname, search, hash } = window.location;
+  const path = pathname.startsWith(base)
+    ? pathname.slice(base.length)
+    : pathname;
+  return { path, currentTarget: `${path || "/"}${search}${hash}` };
+}
+
+async function navigateAfterOidcBootstrap(authStore, router, mountedEarly) {
+  if (!authStore.isAuthenticated && mountedEarly) return;
+  const { path, currentTarget } = resolveCleanedAppPath();
+  const rawRedirect = router.currentRoute.value?.query?.redirect;
+  const queryRedirect = sanitizeReturnUrl(
+    typeof rawRedirect === "string" ? rawRedirect : ""
+  );
+  const isLanding = !path || path === "/" || path === "/login";
+  const savedReturnUrl =
+    authStore.isAuthenticated && isLanding
+      ? queryRedirect || consumeWebReturnUrl()
+      : null;
+  await router.replace(savedReturnUrl || currentTarget);
+}
+
+export async function bootstrapNonDemoAuth({
+  authStore,
+  router,
+  handleSessionEnded,
+  mountRouterAndApp,
+}) {
+  let mountedEarly = false;
+  if (import.meta.env.VITE_E2E_PROXY_AUTH === "true") {
+    await bootstrapE2eProxyAuth(authStore, handleSessionEnded);
+  } else {
+    authStore.setIdentityReadiness("initializing");
+    setSessionEndedHandler(handleSessionEnded);
+    startWorkspaceCrossTabSync((event) => {
+      authStore.convergeSessionFromRemote(event);
+    });
+    mountedEarly = true;
+    await mountRouterAndApp();
+    const { default: Keycloak } = await import("keycloak-js");
+    await initKeycloakAuth({
+      authStore,
+      Keycloak,
+      onSessionEnded: handleSessionEnded,
+    });
+  }
+  await navigateAfterOidcBootstrap(authStore, router, mountedEarly);
 }

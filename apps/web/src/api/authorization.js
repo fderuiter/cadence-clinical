@@ -3,46 +3,29 @@ import {
   ensureEncodedChangeReasonHeader,
 } from "ui/transport";
 import { isStepUpAuthFailure } from "ui/session";
-import {
-  extractGatewayProblemCode,
-  GATEWAY_SESSION_POLICY_CODES,
-  inspectGatewayPolicyResponse,
-  isGatewayAuthControlRequest,
-  TERMINAL_GATEWAY_SESSION_CODES,
-} from "../auth/gatewayAuthClient.js";
 import { useAuthStore } from "../stores/auth";
 import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
-
-export {
-  extractGatewayProblemCode,
-  GATEWAY_SESSION_POLICY_CODES,
-  isGatewayAuthControlRequest,
-  postGatewayAuthLogout,
-  postGatewayAuthRefresh,
-  postGatewayAuthRevoke,
-  TERMINAL_GATEWAY_SESSION_CODES,
-} from "../auth/gatewayAuthClient.js";
 
 /** Seconds of remaining validity below which the token is refreshed first. */
 export const TOKEN_MIN_VALIDITY_SECONDS = 30;
 /** Canonical RFC 9457 error code returned when a tenant's trial has expired. */
 export const KERNEL_SUBSCRIPTION_EXPIRED_CODE = "K.Subscription.Expired";
 
+const loadGatewayAuth = () => import("../auth/gatewayAuthClient.js");
+
 /** Notifies the auth store on PR #6580 RFC 9457 session/authority problem codes. */
-export function notifyGatewaySessionProblemIfNeeded(
+export async function notifyGatewaySessionProblemIfNeeded(
   status,
   errorBody,
   url = null
 ) {
-  if (isGatewayAuthControlRequest(url)) return null;
-  const code = extractGatewayProblemCode(errorBody);
-  if (!code || !GATEWAY_SESSION_POLICY_CODES.has(code)) return null;
-  try {
-    useAuthStore().handleGatewaySessionProblem?.(status, errorBody);
-  } catch {
-    /* Pinia store not active */
-  }
-  return code;
+  if (isDemoBuild()) return null;
+  return (await loadGatewayAuth()).notifyGatewaySessionProblem(
+    status,
+    errorBody,
+    url,
+    useAuthStore
+  );
 }
 
 /** Actionable user-facing upgrade guidance when a write is blocked by trial expiry. */
@@ -207,10 +190,13 @@ export async function refreshBearerTokenOnUnauthorized(url, errorBody = null) {
   if (isStepUpAuthFailure(url, 401, errorBody)) {
     return null;
   }
-  const problemCode = extractGatewayProblemCode(errorBody);
-  if (problemCode && TERMINAL_GATEWAY_SESSION_CODES.has(problemCode)) {
-    notifyGatewaySessionProblemIfNeeded(401, errorBody, url);
-    return null;
+  let problemCode = null;
+  if (!isDemoBuild() && errorBody && typeof errorBody === "object") {
+    const check = await (
+      await loadGatewayAuth()
+    ).inspectUnauthorizedGatewayProblem(url, errorBody, useAuthStore);
+    problemCode = check.code;
+    if (check.terminal) return null;
   }
   let authStore;
   try {
@@ -221,7 +207,7 @@ export async function refreshBearerTokenOnUnauthorized(url, errorBody = null) {
   if (typeof authStore.refreshAfterUnauthorized === "function") {
     const token = await authStore.refreshAfterUnauthorized();
     if (!token && problemCode) {
-      notifyGatewaySessionProblemIfNeeded(401, errorBody, url);
+      await notifyGatewaySessionProblemIfNeeded(401, errorBody, url);
     }
     return token;
   }
@@ -411,6 +397,31 @@ export function buildNormalizedGatewayHeaders(rawHeaders, changeReasonOption) {
   return headers;
 }
 
+async function handleGatewayResponsePolicy(response, url) {
+  const status = response.status;
+  if (isDemoBuild()) {
+    if (status === 403) {
+      notifySubscriptionExpiredIfNeeded(
+        403,
+        await response
+          .clone()
+          .json()
+          .catch(() => null)
+      );
+    }
+    return;
+  }
+  if (status === 401 || status === 403 || status === 503) {
+    await (
+      await loadGatewayAuth()
+    ).inspectGatewayPolicyResponse(response, url, {
+      isStepUpFailure: isStepUpAuthFailure,
+      onSubscriptionExpired: notifySubscriptionExpiredIfNeeded,
+      onSessionProblem: notifyGatewaySessionProblemIfNeeded,
+    });
+  }
+}
+
 /**
  * Wraps `target.fetch` so gateway-bound requests carry the bearer token and
  * RFC 8187-encoded `X-Change-Reason` header. Idempotent.
@@ -446,11 +457,7 @@ export function installAuthorizedFetch(target = globalThis) {
       { ...init, headers },
       { fetchImpl: boundOriginal, canRetry: !hadExplicitAuth }
     );
-    await inspectGatewayPolicyResponse(response, url, {
-      isStepUpFailure: isStepUpAuthFailure,
-      onSubscriptionExpired: notifySubscriptionExpiredIfNeeded,
-      onSessionProblem: notifyGatewaySessionProblemIfNeeded,
-    });
+    await handleGatewayResponsePolicy(response, url);
     return response;
   };
   authorizedFetch.__cadenceAuthorized = true;

@@ -8,7 +8,6 @@ import {
 } from "demo-fixtures";
 import { flushRegisteredDraftSourcesSync } from "ui/composables";
 import { getKeycloakClient } from "../auth/keycloak.js";
-import { IDENTITY_READINESS_STATES } from "../auth/gatewayAuthClient.js";
 import {
   clearWebReturnUrl,
   getCurrentInAppReturnUrl,
@@ -18,19 +17,20 @@ import {
   registerAuthSessionBridge,
   rehydrateClinicalPersona,
   rehydrateOnboardingPersona,
+  resetClinicalSession,
   resolveWebRedirectUri,
+  runLogoutCleanups,
   saveWebReturnUrl,
   webSessionCoordinator,
 } from "../auth/sessionCoordinator.js";
 import {
-  convergeSessionFromRemoteAction,
+  applyIdentityReadiness,
+  applyRemoteSessionConvergence,
   createEmptyAuthState,
-  handleGatewaySessionProblemAction,
-  handlePrivilegedIdleTimeoutAction,
-  logoutAction,
-  recheckIdentityReadinessAction,
-  rotateGatewayRefreshFamilyAction,
-} from "./authIdentityActions.js";
+  preserveReadiness,
+  runDemoLogout,
+} from "./authState.js";
+import { clearActiveStudyScope } from "./studyScopeBridge";
 import { kernelEntitlementsApi } from "../api/kernel/entitlements";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/environmentNotice.js";
 import { demoNowMs, isDemoBuild } from "../utils/demoMode.js";
@@ -460,6 +460,8 @@ export function formatTrialEndDate(trialEndsAtIso) {
   }).format(parsed);
 }
 
+const loadIdentityActions = () => import("./authIdentityActions.js");
+
 function emptyAuthState() {
   return createEmptyAuthState(isDemoBuild());
 }
@@ -677,58 +679,29 @@ export const useAuthStore = defineStore("auth", {
       }
     },
     clearAuth() {
-      const {
-        authError,
-        identityReadiness,
-        identityReadinessDetail,
-        crossTabSessionNotice,
-      } = this;
-      Object.assign(this, emptyAuthState(), {
-        authError,
-        identityReadiness,
-        identityReadinessDetail,
-        crossTabSessionNotice,
-      });
+      clearActiveStudyScope();
+      Object.assign(this, emptyAuthState(), preserveReadiness(this));
       resetCanvasSessionCaches();
     },
     /** @param {"initializing" | "challenge" | "unavailable" | "rechecking" | "ready"} nextState @param {string | null} [detail] */
     setIdentityReadiness(nextState, detail = null) {
-      if (!IDENTITY_READINESS_STATES.includes(nextState)) return;
-      this.identityReadiness = nextState;
-      this.identityReadinessDetail = detail;
-      if (nextState !== "ready") {
-        Object.assign(this, {
-          isAuthenticated: false,
-          accessToken: null,
-          idToken: null,
-          tokenExpiresAt: null,
-        });
-      }
-    },
-    setCrossTabSessionNotice(message) {
-      this.crossTabSessionNotice =
-        typeof message === "string" && message.trim() ? message.trim() : null;
+      applyIdentityReadiness(this, nextState, detail);
     },
     clearCrossTabSessionNotice() {
       this.crossTabSessionNotice = null;
     },
     async recheckReadiness() {
-      return recheckIdentityReadinessAction(this);
+      if (isDemoBuild()) {
+        this.identityReadiness = "ready";
+        this.identityReadinessDetail = null;
+        return true;
+      }
+      return (await loadIdentityActions()).recheckIdentityReadinessAction(this);
     },
     expireSession(returnPath) {
-      const {
-        authError,
-        identityReadiness,
-        identityReadinessDetail,
-        crossTabSessionNotice,
-      } = this;
       flushRegisteredDraftSourcesSync();
       saveWebReturnUrl(returnPath || getCurrentInAppReturnUrl());
-      Object.assign(this, emptyAuthState(), {
-        authError,
-        identityReadiness,
-        identityReadinessDetail,
-        crossTabSessionNotice,
+      Object.assign(this, emptyAuthState(), preserveReadiness(this), {
         sessionExpired: true,
       });
       resetCanvasSessionCaches();
@@ -892,24 +865,55 @@ export const useAuthStore = defineStore("auth", {
         "Workspace trial has expired (Read & Export mode). Complete study scoping on Plans to activate write access.";
     },
     async logout(options = {}) {
-      await logoutAction(this, options, {
+      if (isDemoBuild()) {
+        await runDemoLogout(this, {
+          clearWebReturnUrl,
+          purgeLegacyAuthStorage,
+          purgeUserScopedStorage,
+          runLogoutCleanups,
+          resetClinicalSession,
+          resetCanvasSessionCaches,
+          runFullDemoReset,
+          notifySessionEnded,
+        });
+        return;
+      }
+      await (
+        await loadIdentityActions()
+      ).logoutAction(this, options, {
         keycloak: getKeycloakClient(),
         beginVoluntaryLogout: () =>
           webSessionCoordinator.beginVoluntaryLogout(),
         clearWebReturnUrl,
         purgeLegacyAuthStorage,
+        purgeUserScopedStorage,
         runFullDemoReset,
         isDemoBuild,
       });
     },
     convergeSessionFromRemote(event = {}) {
-      convergeSessionFromRemoteAction(this, event);
+      if (isDemoBuild()) return;
+      applyRemoteSessionConvergence(
+        this,
+        event,
+        loadIdentityActions,
+        notifySessionEnded,
+        purgeUserScopedStorage
+      );
     },
     async handlePrivilegedIdleTimeout() {
-      await handlePrivilegedIdleTimeoutAction(this);
+      if (isDemoBuild()) return;
+      await (
+        await loadIdentityActions()
+      ).handlePrivilegedIdleTimeoutAction(this);
     },
-    handleGatewaySessionProblem(status, errorBody) {
-      handleGatewaySessionProblemAction(this, status, errorBody);
+    async handleGatewaySessionProblem(status, errorBody) {
+      if (isDemoBuild()) return;
+      (await loadIdentityActions()).handleGatewaySessionProblemAction(
+        this,
+        status,
+        errorBody
+      );
     },
     /** @param {string | null} refreshToken @param {string | null} [familyId] */
     setGatewayRefreshFamily(refreshToken, familyId = null) {
@@ -917,7 +921,10 @@ export const useAuthStore = defineStore("auth", {
       this.gatewayRefreshFamilyId = familyId || null;
     },
     async rotateGatewayRefreshFamily() {
-      return rotateGatewayRefreshFamilyAction(this);
+      if (isDemoBuild()) return null;
+      return (await loadIdentityActions()).rotateGatewayRefreshFamilyAction(
+        this
+      );
     },
     /**
      * Refreshes the access token when it expires within `minValidity` seconds.
@@ -928,11 +935,11 @@ export const useAuthStore = defineStore("auth", {
       if (!this.isAuthenticated) {
         return false;
       }
-      if (this.gatewayRefreshToken) {
-        const rotated = await this.rotateGatewayRefreshFamily();
-        if (rotated) {
-          return true;
-        }
+      if (
+        this.gatewayRefreshToken &&
+        (await this.rotateGatewayRefreshFamily())
+      ) {
+        return true;
       }
       const keycloak = getKeycloakClient();
       if (!keycloak || typeof keycloak.updateToken !== "function") {

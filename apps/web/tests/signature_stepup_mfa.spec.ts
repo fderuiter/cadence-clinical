@@ -54,7 +54,7 @@ describe("21 CFR Part 11 All-Role Step-Up MFA UI Enforcement (WORK-NFR-702)", ()
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
-        password: "clinical-password-123",
+        password: "clinical-password-123", // pragma: allowlist secret
         totp: "654321",
       })
     );
