@@ -31,6 +31,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Cadence.Products.Beacon.IntegrationTests;
@@ -63,6 +64,7 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
         services.AddCoreGxPDurableSignatureTokens(configuration);
         services.AddCoreGxPDurableAudit(configuration);
         services.AddCoreGxPDurableAuthority(configuration);
+        services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>());
         services.AddDbContext<BeaconDbContext>(options =>
         {
             options.UseNpgsql(connectionString, npgsql =>
@@ -237,6 +239,12 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
         DisplayName: "Test Participant");
 
     private static HashSet<string> Set(params string[] values) => new(values, StringComparer.OrdinalIgnoreCase);
+
+    private sealed class UnlockedClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
 }
 
 /// <summary>The two single-use attestations a participant earns before signing a consent form.</summary>

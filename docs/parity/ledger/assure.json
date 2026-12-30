@@ -862,13 +862,15 @@
       "products/assure/Cadence.Products.Assure.Contracts/AssureKriContracts.cs",
       "products/assure/Cadence.Products.Assure/Kri/KriScoringEngine.cs",
       "products/assure/Cadence.Products.Assure/Kri/AssureKriMonitoringService.cs",
-      "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs",
+      "products/assure/Cadence.Products.Assure/Kri/AssureKriMappers.cs"
     ],
     "test_evidence": [
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
-      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureUnifiedLockAndGroundedBinderTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2158,7 +2160,8 @@
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
-      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureUnifiedLockAndGroundedBinderTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2245,7 +2248,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs",
       "apps/web/src/composables/useAssureQualityQueries.ts",
       "apps/web/src/components/quality/AssureLiveQualityWorkbench.vue",
-      "apps/web/src/views/QualityCockpitView.vue"
+      "apps/web/src/views/QualityCockpitView.vue",
+      "platform/core/Cadence.Core.GxP/Security/IGxPKernelExportManifestPort.cs",
+      "platform/host/Cadence.Platform.Host/LocalKernelLockClient.cs",
+      "platform/host/Cadence.Platform.Host/LocalKernelExportManifestPort.cs"
     ],
     "test_evidence": [
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
@@ -2254,7 +2260,9 @@
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
-      "apps/web/tests/assure_quality_cockpit_live.spec.ts"
+      "apps/web/tests/assure_quality_cockpit_live.spec.ts",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureUnifiedLockAndGroundedBinderTests.cs",
+      "tests/Cadence.UnitTests/Platform/UnifiedLockAndDeterministicExportTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2347,7 +2355,11 @@
       "platform/core/Cadence.Core.GxP/Audit/GxPAuditChainVerifier.cs",
       "platform/core/Cadence.Core.GxP/Persistence/CoreAuditDbContext.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateProductAuditVerifier.cs",
-      "packages/database/src/GxPAuditInterceptor.cs"
+      "packages/database/src/GxPAuditInterceptor.cs",
+      "platform/core/Cadence.Core.GxP/Security/IGxPKernelExportManifestPort.cs",
+      "platform/host/Cadence.Platform.Host/LocalKernelExportManifestPort.cs",
+      "products/assure/Cadence.Products.Assure/Quality/IAssureInspectionBinderService.cs",
+      "products/assure/Cadence.Products.Assure/Quality/AssureBinderGrounding.cs"
     ],
     "test_evidence": [
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
@@ -2357,7 +2369,9 @@
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs",
-      "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureUnifiedLockAndGroundedBinderTests.cs",
+      "tests/Cadence.UnitTests/Platform/UnifiedLockAndDeterministicExportTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -2727,7 +2741,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureBinderEndpoints.cs",
       "apps/web/src/composables/useAuditorQueries.ts",
       "apps/web/src/components/auditor/InspectionBinderPortalSection.vue",
-      "apps/web/src/components/auditor/BinderVerificationDrawer.vue"
+      "apps/web/src/components/auditor/BinderVerificationDrawer.vue",
+      "platform/host/Cadence.Platform.Host/LocalKernelLockClient.cs",
+      "platform/host/Cadence.Platform.Host/LocalKernelExportManifestPort.cs",
+      "products/assure/Cadence.Products.Assure/Quality/AssureBinderGrounding.cs"
     ],
     "test_evidence": [
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
@@ -2736,7 +2753,8 @@
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
       "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
-      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureUnifiedLockAndGroundedBinderTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

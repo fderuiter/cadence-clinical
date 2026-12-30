@@ -655,6 +655,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/studies/{studyRef}/exports/{versionId}/signature": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Retrieves the detached ECDSA-P256-SHA256 signature sidecar (.sig.json) for a study export version. */
+    get: operations["KernelGetStudyExportSignature"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/enrollments/{enrollmentRef}/casebook": {
     parameters: {
       query?: never;
@@ -2594,6 +2611,24 @@ export interface components {
       detail?: null | string;
       instance?: null | string;
     };
+    /** @description Asymmetrically signed envelope attesting to a protected clinical export payload or bundle manifest (`CORE-NFR-710`). */
+    Kernel_ProtectedExportSignatureEnvelope: {
+      payload_sha256: string;
+      content_type: string;
+      subject_ref: string;
+      /** Format: date-time */
+      generated_at_utc: string;
+      /** Format: date-time */
+      valid_at_utc: string;
+      /** Format: date-time */
+      known_at_utc: string;
+      disclosure: string;
+      hidden_more_exist: boolean;
+      key_id: string;
+      algorithm: string;
+      envelope_version: string;
+      signature_base64: string;
+    };
     /** @description Request to promote an identified release into a target environment (`CORE-FEAT-756`). */
     Kernel_ReleasePromotionRequest: {
       /** @description Release version tag (e.g., `2.4.0`). */
@@ -4488,6 +4523,56 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetStudyExportSignature: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyRef: string;
+        versionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_ProtectedExportSignatureEnvelope"];
+        };
       };
       /** @description Bad Request */
       400: {

@@ -21,13 +21,9 @@ namespace Cadence.Products.Assure.Kri;
 internal sealed class AssureKriMonitoringService(
     AssureDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService<AssureDbContext> auditService) : IAssureKriMonitoringService
+    IGxPMerkleAuditService<AssureDbContext> auditService,
+    IGxPClinicalWriteLock? writeLock = null) : IAssureKriMonitoringService
 {
-    private static readonly JsonSerializerOptions WireJson = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
-
     private static readonly HashSet<string> ValidMeasureTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "EventCount", "BinaryParticipant",
@@ -46,6 +42,7 @@ internal sealed class AssureKriMonitoringService(
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     public async Task<KriPolicySummary> CreatePolicyAsync(
         GxPCallerContext caller,
@@ -86,6 +83,7 @@ internal sealed class AssureKriMonitoringService(
 
         ArgumentOutOfRangeException.ThrowIfNegative(request.MinimumAccrualSupport);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.Weight);
+        await EnsureStudyWritableAsync(request.StudyKey, cancellationToken).ConfigureAwait(false);
 
         Guid policyId = Guid.CreateVersion7();
         DateTimeOffset nowUtc = _clock.UtcNow;
@@ -139,7 +137,7 @@ internal sealed class AssureKriMonitoringService(
             };
 
             _db.KriPolicies.Add(entity);
-            return ToSummary(entity);
+            return AssureKriMappers.ToSummary(entity);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -160,7 +158,7 @@ internal sealed class AssureKriMonitoringService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return rows.Select(ToSummary).ToArray();
+        return rows.Select(AssureKriMappers.ToSummary).ToArray();
     }
 
     public async Task<KriMeasureMappingSummary> CreateMeasureMappingAsync(
@@ -183,6 +181,7 @@ internal sealed class AssureKriMonitoringService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.NumeratorExpression);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.DenominatorExpression);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
+        await EnsureStudyWritableAsync(request.StudyKey, cancellationToken).ConfigureAwait(false);
 
         Guid mappingId = Guid.CreateVersion7();
         DateTimeOffset nowUtc = _clock.UtcNow;
@@ -235,7 +234,7 @@ internal sealed class AssureKriMonitoringService(
             };
 
             _db.KriMeasureMappings.Add(entity);
-            return ToSummary(entity);
+            return AssureKriMappers.ToSummary(entity);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -259,7 +258,7 @@ internal sealed class AssureKriMonitoringService(
         }
 
         List<AssureKriMeasureMapping> rows = await query.OrderBy(r => r.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return rows.Select(ToSummary).ToArray();
+        return rows.Select(AssureKriMappers.ToSummary).ToArray();
     }
 
     public async Task<KriSignalEvaluationSummary> EvaluateSignalsAsync(
@@ -278,6 +277,7 @@ internal sealed class AssureKriMonitoringService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SnapshotLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
         ArgumentNullException.ThrowIfNull(request.Observations);
+        await EnsureStudyWritableAsync(request.StudyKey, cancellationToken).ConfigureAwait(false);
 
         AssureKriPolicy? policy = await _db.KriPolicies.AsNoTracking()
             .SingleOrDefaultAsync(
@@ -341,7 +341,7 @@ internal sealed class AssureKriMonitoringService(
                 SevereGroupCount = computed.SevereGroupCount,
                 InsufficientAccrualGroupCount = computed.InsufficientAccrualGroupCount,
                 DeltaFromPriorCompositeScore = delta,
-                GroupResultsJson = JsonSerializer.Serialize(computed.GroupResults, WireJson),
+                GroupResultsJson = JsonSerializer.Serialize(computed.GroupResults, AssureKriMappers.WireJson),
                 AuditBlockHash = auditEntry.BlockHash,
                 EvaluatedAtUtc = nowUtc,
                 CreatedAt = nowUtc.UtcDateTime,
@@ -391,7 +391,7 @@ internal sealed class AssureKriMonitoringService(
         }
 
         List<AssureKriSignalEvaluation> rows = await query.OrderBy(r => r.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return rows.Select(ToSummary).ToArray();
+        return rows.Select(AssureKriMappers.ToSummary).ToArray();
     }
 
     public async Task<KriSignalReviewSummary> RecordSignalReviewAsync(
@@ -411,6 +411,7 @@ internal sealed class AssureKriMonitoringService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Decision);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Rationale);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
+        await EnsureStudyWritableAsync(request.StudyKey, cancellationToken).ConfigureAwait(false);
 
         Guid reviewId = Guid.CreateVersion7();
         DateTimeOffset nowUtc = _clock.UtcNow;
@@ -477,7 +478,7 @@ internal sealed class AssureKriMonitoringService(
             };
 
             _db.KriSignalReviews.Add(entity);
-            return ToSummary(entity);
+            return AssureKriMappers.ToSummary(entity);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -499,30 +500,17 @@ internal sealed class AssureKriMonitoringService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return rows.Select(ToSummary).ToArray();
+        return rows.Select(AssureKriMappers.ToSummary).ToArray();
     }
 
-    private static KriPolicySummary ToSummary(AssureKriPolicy e) =>
-        new(e.Id, e.TenantId, e.StudyKey, e.PolicyCode, e.Title, e.MeasureType, e.DenominatorUnit,
-            e.GroupingLevel, e.ComparisonMethod, e.WarningThreshold, e.SevereThreshold,
-            e.MinimumAccrualSupport, e.Weight, e.AuditBlockHash, e.CreatedAtUtc);
-
-    private static KriMeasureMappingSummary ToSummary(AssureKriMeasureMapping e) =>
-        new(e.Id, e.TenantId, e.StudyKey, e.PolicyId, e.MappingCode, e.InputDomain, e.ParticipantIdField,
-            e.GroupField, e.NumeratorExpression, e.DenominatorExpression, e.FieldTransformationsJson,
-            e.AuditBlockHash, e.CreatedAtUtc);
-
-    private static KriSignalEvaluationSummary ToSummary(AssureKriSignalEvaluation e)
+    private async Task EnsureStudyWritableAsync(ClinicalStudyId studyKey, CancellationToken cancellationToken)
     {
-        IReadOnlyList<KriGroupSignalResult> groups = JsonSerializer.Deserialize<List<KriGroupSignalResult>>(e.GroupResultsJson, WireJson) ?? [];
-        return new KriSignalEvaluationSummary(
-            e.Id, e.TenantId, e.StudyKey, e.PolicyId, e.SnapshotLabel, e.StudyMeanRate,
-            e.CompositeRiskScore, e.WarningGroupCount, e.SevereGroupCount,
-            e.InsufficientAccrualGroupCount, e.DeltaFromPriorCompositeScore,
-            groups, e.AuditBlockHash, e.EvaluatedAtUtc);
+        if (_writeLock is not null
+            && !await _writeLock.IsWritableAsync(studyKey.ToString(), siteCode: null, subjectCode: null, enrollmentId: null, cancellationToken).ConfigureAwait(false))
+        {
+            throw new StudyLockActiveException(
+                studyKey,
+                $"Write refused ({StudyLockActiveException.LockActiveCode}): study '{studyKey}' is locked.");
+        }
     }
-
-    private static KriSignalReviewSummary ToSummary(AssureKriSignalReview e) =>
-        new(e.Id, e.TenantId, e.StudyKey, e.EvaluationId, e.GroupCode, e.Decision, e.Rationale,
-            e.LinkedCapaId, e.ReviewedBy, e.AuditBlockHash, e.ReviewedAtUtc);
 }

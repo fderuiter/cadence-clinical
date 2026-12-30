@@ -4,6 +4,7 @@ Generated from `docs/openapi/assure_openapi.json` by `pnpm cadence generate-api-
 
 | Method | Path | Operation | Summary |
 | ------ | ---- | --------- | ------- |
+| `GET` | `/api/v1/assure/binders/{binderId}/proofs` | AssureGetBinderProofs |  |
 | `GET` | `/api/v1/assure/capas` | AssureListCapas |  |
 | `POST` | `/api/v1/assure/capas` | AssureOpenCapa |  |
 | `POST` | `/api/v1/assure/capas/{capaId}/close` | AssureCloseCapa |  |
@@ -13,6 +14,7 @@ Generated from `docs/openapi/assure_openapi.json` by `pnpm cadence generate-api-
 | `GET` | `/api/v1/assure/inspection-binders` | AssureListInspectionBinders |  |
 | `GET` | `/api/v1/assure/inspection-binders/{binderId}` | AssureGetInspectionBinder |  |
 | `GET` | `/api/v1/assure/inspection-binders/{binderId}/download` | AssureDownloadInspectionBinder |  |
+| `GET` | `/api/v1/assure/inspection-binders/{binderId}/proofs` | AssureGetInspectionBinderProofs |  |
 | `GET` | `/api/v1/assure/inspection-binders/{binderId}/verify` | AssureVerifyInspectionBinder |  |
 | `GET` | `/api/v1/assure/kri/evaluations` | AssureListKriSignalEvaluations |  |
 | `POST` | `/api/v1/assure/kri/evaluations` | AssureEvaluateKriSignals |  |

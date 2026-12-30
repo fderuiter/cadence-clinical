@@ -2796,6 +2796,75 @@
         }
       }
     },
+    "/api/v1/kernel/studies/{studyRef}/exports/{versionId}/signature": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Retrieves the detached ECDSA-P256-SHA256 signature sidecar (.sig.json) for a study export version.",
+        "operationId": "KernelGetStudyExportSignature",
+        "parameters": [
+          {
+            "name": "studyRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProtectedExportSignatureEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/enrollments/{enrollmentRef}/casebook": {
       "get": {
         "tags": [
@@ -12518,6 +12587,65 @@
             ]
           }
         }
+      },
+      "Kernel_ProtectedExportSignatureEnvelope": {
+        "required": [
+          "payload_sha256",
+          "content_type",
+          "subject_ref",
+          "generated_at_utc",
+          "valid_at_utc",
+          "known_at_utc",
+          "disclosure",
+          "hidden_more_exist",
+          "key_id",
+          "algorithm",
+          "envelope_version",
+          "signature_base64"
+        ],
+        "type": "object",
+        "properties": {
+          "payload_sha256": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "subject_ref": {
+            "type": "string"
+          },
+          "generated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "known_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disclosure": {
+            "type": "string"
+          },
+          "hidden_more_exist": {
+            "type": "boolean"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "envelope_version": {
+            "type": "string"
+          },
+          "signature_base64": {
+            "type": "string"
+          }
+        },
+        "description": "Asymmetrically signed envelope attesting to a protected clinical export payload or bundle manifest (\u0060CORE-NFR-710\u0060)."
       },
       "Kernel_ReleasePromotionRequest": {
         "required": [

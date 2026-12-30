@@ -166,6 +166,10 @@ export interface components {
       payload_canonical_json: string;
       signer_display_name: string;
       reason_for_change: string;
+      site_code?: null | string;
+      subject_code?: null | string;
+      /** Format: uuid */
+      enrollment_id?: null | string;
     };
     Platform_FolioESourceSummary: {
       /** Format: uuid */
@@ -385,6 +389,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
     };
   };
   FolioTransitionSubjectStatus: {
@@ -429,6 +442,15 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };

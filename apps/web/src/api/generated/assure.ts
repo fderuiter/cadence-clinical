@@ -164,6 +164,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/assure/inspection-binders/{binderId}/proofs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureGetInspectionBinderProofs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/assure/binders/{binderId}/proofs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AssureGetBinderProofs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/assure/release-dispositions": {
     parameters: {
       query?: never;
@@ -330,12 +362,26 @@ export interface components {
       root_hash: string;
       audit_path: string[];
     };
+    Platform_InspectionBinderMerkleProofPage: {
+      /** Format: uuid */
+      binder_id: string;
+      merkle_root_sha256: string;
+      /** Format: int32 */
+      total_count: number | string;
+      /** Format: int32 */
+      page: number | string;
+      /** Format: int32 */
+      page_size: number | string;
+      items: components["schemas"]["Platform_InspectionBinderMerkleProof"][];
+    };
     Platform_InspectionBinderRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
       signer_display_name: null | string;
       reason_for_change: string;
       study_code?: null | string;
+      /** Format: date-time */
+      pinned_cut_at_utc?: null | string;
     };
     Platform_InspectionBinderSummary: {
       /** Format: uuid */
@@ -1260,6 +1306,110 @@ export interface operations {
       };
     };
   };
+  AssureGetInspectionBinderProofs: {
+    parameters: {
+      query?: {
+        page?: number | string;
+        pageSize?: number | string;
+      };
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderMerkleProofPage"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AssureGetBinderProofs: {
+    parameters: {
+      query?: {
+        page?: number | string;
+        pageSize?: number | string;
+      };
+      header?: never;
+      path: {
+        binderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_InspectionBinderMerkleProofPage"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
   AssureListReleaseDispositions: {
     parameters: {
       query: {
@@ -1342,6 +1492,15 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };
@@ -1433,6 +1592,15 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };
@@ -1532,6 +1700,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
     };
   };
   AssureListKriSignalEvaluations: {
@@ -1617,6 +1794,15 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };
@@ -1721,6 +1907,15 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };

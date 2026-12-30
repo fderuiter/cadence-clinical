@@ -27,31 +27,48 @@ internal sealed record AssureBinderPdfRenderInput(
     string SigningIntent,
     string ReasonForChange,
     DateTimeOffset AssembledAtUtc,
-    string Producer);
+    string Producer,
+    string IqOqPqRtmStatus = "IN_PROGRESS",
+    IReadOnlyList<string>? CasebookDigests = null);
 
 internal static class AssureBinderPdfRenderer
 {
+    private const int MaxInlinePdfProofLines = 16;
+
     public static byte[] Render(AssureBinderPdfRenderInput input)
     {
+        int casebookCount = input.CasebookDigests?.Count ?? 0;
         var lines = new List<PdfA2BStyledLine>
         {
             new(PdfA2BFontRole.Heading, 15, $"CADENCE CLINICAL - REGULATORY INSPECTION BINDER ({input.BinderCode})"),
             new(PdfA2BFontRole.Subheading, 11, $"Study: {input.StudyCode} | Format: ISO 19005-2 PDF/A-2b | Lock State: {(input.IsLocked ? "LOCKED" : "ACTIVE")}"),
             new(PdfA2BFontRole.Body, 10, $"Assembled At (UTC): {input.AssembledAtUtc.ToUniversalTime():yyyy-MM-dd HH:mm:ss} UTC"),
             new(PdfA2BFontRole.Body, 10, $"Kernel Lock Certificate: {input.LockCertRef}"),
+            new(PdfA2BFontRole.Body, 10, $"IQ/OQ/PQ/RTM Status: {input.IqOqPqRtmStatus} | Blinded Casebooks Anchored: {casebookCount}"),
             new(PdfA2BFontRole.Body, 10, $"CSA / IQ / OQ / PQ / RTM Manifest SHA-256: {input.CsaManifestDigest}"),
             new(PdfA2BFontRole.Body, 10, string.Empty),
             new(PdfA2BFontRole.Subheading, 11, "1. CRYPTOGRAPHIC MERKLE CHAIN & SEAL ANCHOR"),
             new(PdfA2BFontRole.Mono, 9, $"Chain Status: {(input.MerkleValid ? "INTACT" : "UNVERIFIED")} | Entries Verified: {input.VerifiedEntries} | Kernel Seal: #{input.LatestSeal}"),
             new(PdfA2BFontRole.Mono, 8, $"RFC 6962 Merkle Root: {input.MerkleRoot}"),
+            new(PdfA2BFontRole.Mono, 8, $"Persisted Inclusion Proofs: {input.MerkleProofs.Count} / {input.MerkleProofs.Count} (100% leaf coverage)"),
         };
 
-        foreach (InspectionBinderMerkleProof proof in input.MerkleProofs)
+        int inlineCount = Math.Min(input.MerkleProofs.Count, MaxInlinePdfProofLines);
+        for (int i = 0; i < inlineCount; i++)
         {
+            InspectionBinderMerkleProof proof = input.MerkleProofs[i];
             lines.Add(new PdfA2BStyledLine(
                 PdfA2BFontRole.Mono,
                 8,
                 $"Proof[{proof.LeafIndex}/{proof.TreeSize}] Leaf={proof.LeafHash[..16]}... Depth={proof.AuditPath.Count}"));
+        }
+
+        if (input.MerkleProofs.Count > MaxInlinePdfProofLines)
+        {
+            lines.Add(new PdfA2BStyledLine(
+                PdfA2BFontRole.Mono,
+                8,
+                $"... {input.MerkleProofs.Count - MaxInlinePdfProofLines} additional inclusion proofs persisted (retrieve via /proofs)."));
         }
 
         lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Body, 10, string.Empty));

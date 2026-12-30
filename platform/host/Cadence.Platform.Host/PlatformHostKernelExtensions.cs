@@ -99,6 +99,8 @@ internal static class PlatformHostKernelExtensions
         {
             services.Replace(ServiceDescriptor.Scoped<IGxPAuthorityMutationPort, KernelTrustAuthorityBridge>());
             services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, LocalKernelClinicalWriteLock>());
+            services.Replace(ServiceDescriptor.Scoped<IGxPKernelLockClient, LocalKernelLockClient>());
+            services.Replace(ServiceDescriptor.Scoped<IGxPKernelExportManifestPort, LocalKernelExportManifestPort>());
         }
 
         return services;

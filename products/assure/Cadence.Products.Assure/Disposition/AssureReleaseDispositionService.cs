@@ -28,12 +28,14 @@ internal sealed class AssureReleaseDispositionService(
     AssureDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<AssureDbContext> auditService,
-    IGxPESignatureService signatureService) : IAssureReleaseDispositionService
+    IGxPESignatureService signatureService,
+    IGxPClinicalWriteLock? writeLock = null) : IAssureReleaseDispositionService
 {
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     public Task<ReleaseDispositionSummary> RecordDispositionAsync(
         GxPCallerContext caller,
@@ -57,6 +59,7 @@ internal sealed class AssureReleaseDispositionService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ResidualRiskRationale);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
         ArgumentException.ThrowIfNullOrWhiteSpace(signerDisplayName);
+        await EnsureStudyWritableAsync(request.StudyKey, cancellationToken).ConfigureAwait(false);
 
         int openBlockingCapas = await _db.CapaRecords.AsNoTracking()
             .CountAsync(
@@ -258,6 +261,17 @@ internal sealed class AssureReleaseDispositionService(
         }
 
         return ("ApprovedForRelease", true, null);
+    }
+
+    private async Task EnsureStudyWritableAsync(ClinicalStudyId studyKey, CancellationToken cancellationToken)
+    {
+        if (_writeLock is not null
+            && !await _writeLock.IsWritableAsync(studyKey.ToString(), siteCode: null, subjectCode: null, enrollmentId: null, cancellationToken).ConfigureAwait(false))
+        {
+            throw new StudyLockActiveException(
+                studyKey,
+                $"Write refused ({StudyLockActiveException.LockActiveCode}): study '{studyKey}' is locked.");
+        }
     }
 
     private static ReleaseDispositionSummary ToSummary(AssureReleaseDisposition e) =>

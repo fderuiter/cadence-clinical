@@ -18,10 +18,18 @@ internal sealed class LocalKernelClinicalWriteLock(
     ILockRecords locks,
     ICurrentTenantAccessor tenantAccessor) : IGxPClinicalWriteLock
 {
+    public Task<bool> IsWritableAsync(
+        string studyCode,
+        string? siteCode,
+        string? subjectCode,
+        CancellationToken cancellationToken) =>
+        IsWritableAsync(studyCode, siteCode, subjectCode, enrollmentId: null, cancellationToken);
+
     public async Task<bool> IsWritableAsync(
         string studyCode,
         string? siteCode,
         string? subjectCode,
+        Guid? enrollmentId,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(studyCode))
@@ -37,13 +45,14 @@ internal sealed class LocalKernelClinicalWriteLock(
 
         try
         {
+            Guid? normalizedEnrollmentId = enrollmentId is { } eid && eid != Guid.Empty ? eid : null;
             ScopeWriteLockCheck check = await locks
                 .CheckScopeWriteLockAsync(
                     new TenantId(tenantId),
                     studyCode.Trim(),
                     string.IsNullOrWhiteSpace(siteCode) ? null : siteCode.Trim(),
                     string.IsNullOrWhiteSpace(subjectCode) ? null : subjectCode.Trim(),
-                    enrollmentId: null,
+                    enrollmentId: normalizedEnrollmentId,
                     cancellationToken)
                 .ConfigureAwait(false);
             return check.StudyExists && !check.Locked;

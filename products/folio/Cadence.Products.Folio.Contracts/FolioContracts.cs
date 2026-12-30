@@ -44,6 +44,9 @@ public sealed record FolioFormSummary(
 /// <param name="PayloadCanonicalJson">Canonical JSON representation of the captured eSource payload.</param>
 /// <param name="SignerDisplayName">Verified display name of the attesting investigator.</param>
 /// <param name="ReasonForChange">Mandatory 21 CFR Part 11 attestation reason.</param>
+/// <param name="SiteCode">Optional clinical site scope identifier for site-level lock evaluation.</param>
+/// <param name="SubjectCode">Optional subject/participant scope identifier for subject-level lock evaluation.</param>
+/// <param name="EnrollmentId">Optional canonical enrollment identifier for enrollment-level lock evaluation.</param>
 public sealed record FolioESourceAttestationRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -52,7 +55,10 @@ public sealed record FolioESourceAttestationRequest(
     string ExternalRecordId,
     string PayloadCanonicalJson,
     string SignerDisplayName,
-    string ReasonForChange);
+    string ReasonForChange,
+    string? SiteCode = null,
+    string? SubjectCode = null,
+    Guid? EnrollmentId = null);
 
 /// <summary>Summary projection of a signed Folio eSource attestation.</summary>
 /// <param name="AttestationId">Unique eSource attestation identifier.</param>

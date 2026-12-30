@@ -60,6 +60,12 @@ public static class KernelExportEndpoints
     /// <summary>Response header carrying the signed export disclosure level (<c>blinded</c>, <c>unblinded</c>, or <c>masked</c>, <c>CORE-NFR-710</c>).</summary>
     public const string ExportDisclosureHeader = "X-Export-Disclosure";
 
+    /// <summary>Response header indicating whether the export cut came from <c>study_lock</c>, <c>explicit</c>, or <c>clock</c>.</summary>
+    public const string ExportCutSourceHeader = "X-Export-Cut-Source";
+
+    /// <summary>Response header carrying the persisted <c>ArtifactVersionId</c> used to fetch the detached signature sidecar.</summary>
+    public const string ExportVersionIdHeader = "X-Export-Version-Id";
+
     /// <summary>Response header carrying the wall-clock UTC timestamp when the export response was generated.</summary>
     public const string GeneratedAtHeader = "X-Generated-At";
 
@@ -86,6 +92,14 @@ public static class KernelExportEndpoints
             .Produces(StatusCodes.Status200OK, contentType: "text/csv")
             .Produces(StatusCodes.Status200OK, contentType: "application/xml")
             .Produces(StatusCodes.Status200OK, contentType: "application/zip")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        reads.MapGet("/studies/{studyRef}/exports/{versionId}/signature", KernelExportSignatureSidecarStore.GetStudyExportSignatureAsync)
+            .WithName("KernelGetStudyExportSignature")
+            .WithSummary("Retrieves the detached ECDSA-P256-SHA256 signature sidecar (.sig.json) for a study export version.")
+            .Produces<ProtectedExportSignatureEnvelope>(StatusCodes.Status200OK, "application/json")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -152,9 +166,43 @@ public static class KernelExportEndpoints
         }
 
         using var authReadScope = AuthorityReadScope.Begin(tenant);
-        var effectiveValidAt = validAt ?? asOf ?? generatedAt;
-        var effectiveKnownAt = knownAt ?? asOf ?? generatedAt;
         var studyId = StudyId.FromGuid(studyNode.Id);
+        var hasExplicitCut = asOf is not null || validAt is not null || knownAt is not null;
+        DateTimeOffset effectiveValidAt;
+        DateTimeOffset effectiveKnownAt;
+        DateTimeOffset effectiveGeneratedAt;
+        string cutSource;
+        if (hasExplicitCut)
+        {
+            effectiveValidAt = validAt ?? asOf ?? generatedAt;
+            effectiveKnownAt = knownAt ?? asOf ?? generatedAt;
+            effectiveGeneratedAt = generatedAt;
+            cutSource = "explicit";
+        }
+        else
+        {
+            DateTimeOffset? activeStudyLockAt = await TryResolveActiveStudyLockAtAsync(
+                context,
+                tenant,
+                studyId,
+                studyNode,
+                generatedAt,
+                cancellationToken).ConfigureAwait(false);
+            if (activeStudyLockAt is { } lockedAt)
+            {
+                effectiveValidAt = lockedAt;
+                effectiveKnownAt = lockedAt;
+                effectiveGeneratedAt = lockedAt;
+                cutSource = "study_lock";
+            }
+            else
+            {
+                effectiveValidAt = generatedAt;
+                effectiveKnownAt = generatedAt;
+                effectiveGeneratedAt = generatedAt;
+                cutSource = "clock";
+            }
+        }
         var (contentType, mediaType, extension) = exportFormat switch
         {
             StudyExportFormat.Csv => ("text/csv; charset=utf-8", "text/csv", "csv"),
@@ -290,7 +338,8 @@ public static class KernelExportEndpoints
                         archiveCasebooks,
                         cancellationToken,
                         exportSigner,
-                        disclosure).ConfigureAwait(false);
+                        disclosure,
+                        embedManifestSignature: false).ConfigureAwait(false);
                     break;
                 }
         }
@@ -327,21 +376,24 @@ public static class KernelExportEndpoints
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = contentType;
         context.Response.Headers[ContentSha256Header] = wireSha256;
+        context.Response.Headers[ExportCutSourceHeader] = cutSource;
+        context.Response.Headers[ExportVersionIdHeader] = versionId.ToString();
         if (exportSigner is not null)
         {
             ProtectedExportSignatureEnvelope signatureEnvelope = exportSigner.Sign(new ProtectedExportMetadata(
                 PayloadSha256: wireSha256,
                 ContentType: contentType,
                 SubjectRef: studyNode.ToString(),
-                GeneratedAtUtc: generatedAt,
+                GeneratedAtUtc: effectiveGeneratedAt,
                 ValidAtUtc: effectiveValidAt,
                 KnownAtUtc: effectiveKnownAt,
                 Disclosure: disclosure,
                 HiddenMoreExist: effectiveHidden.MoreExist));
             ApplyExportSignatureHeaders(context.Response.Headers, signatureEnvelope);
+            KernelExportSignatureSidecarStore.Shared.Store(tenant, studyId, versionId, signatureEnvelope);
         }
 
-        context.Response.Headers[GeneratedAtHeader] = generatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[GeneratedAtHeader] = effectiveGeneratedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         context.Response.Headers[ExportValidAtHeader] = effectiveValidAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         context.Response.Headers[ExportKnownAtHeader] = effectiveKnownAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         context.Response.Headers[ExportDisclosureHeader] = disclosure;
@@ -573,6 +625,46 @@ public static class KernelExportEndpoints
         context.Response.Headers.ContentDisposition = $"attachment; filename=\"{SanitizeFileName(snapshot.StudyCode)}-{fileLabel}.{extension}\"";
         await context.Response.Body.WriteAsync(payloadBytes, cancellationToken).ConfigureAwait(false);
         return Results.Empty;
+    }
+
+    private static async Task<DateTimeOffset?> TryResolveActiveStudyLockAtAsync(
+        HttpContext context,
+        TenantId tenant,
+        StudyId studyId,
+        NodeRef studyNode,
+        DateTimeOffset asOfUtc,
+        CancellationToken cancellationToken)
+    {
+        ILockRecords? lockRecords = context.RequestServices?.GetService<ILockRecords>();
+        if (lockRecords is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            StudyLockList? list = await lockRecords
+                .ListByStudyAsync(tenant, studyId, asOfUtc, asOfUtc, activeOnly: true, cancellationToken)
+                .ConfigureAwait(false);
+            if (list is null)
+            {
+                return null;
+            }
+
+            return list.Locks
+                .Where(l => !l.Released && l.Kind == LockKind.Locked && l.Scope.Unversioned() == studyNode)
+                .OrderByDescending(static l => l.LockedAt)
+                .Select(static l => (DateTimeOffset?)l.LockedAt)
+                .FirstOrDefault();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static void ApplyExportSignatureHeaders(
@@ -1505,147 +1597,3 @@ internal sealed record ProjectedObservationRow(
             SiteTimeZone: site?.TimeZone);
     }
 }
-
-/// <summary>Streamed JSON response shape for <c>GET /api/v1/kernel/enrollments/{enrollmentRef}/casebook</c>.</summary>
-/// <param name="Producer">Component that generated the certified casebook projection.</param>
-/// <param name="GeneratedAt">Server timestamp from <see cref="IClock"/> when the casebook was projected.</param>
-/// <param name="RequestedBy">Authenticated caller identifier.</param>
-/// <param name="ValidAt">Evaluated valid-time coordinate of the bitemporal snapshot.</param>
-/// <param name="KnownAt">Evaluated recorded-time coordinate of the bitemporal snapshot.</param>
-/// <param name="CasebookDigestSha256">Canonical SHA-256 digest over the projected casebook contents.</param>
-/// <param name="StudyRef">Study NodeRef.</param>
-/// <param name="StudyCode">Study code.</param>
-/// <param name="StudyTitle">Study title.</param>
-/// <param name="SiteRef">Study site NodeRef, or <c>masked</c> when hidden.</param>
-/// <param name="SiteCode">Site code, or <c>masked</c> when hidden.</param>
-/// <param name="EnrollmentRef">Enrollment NodeRef, or <c>masked</c> when hidden.</param>
-/// <param name="SubjectCode">Pseudonymous subject code (never a direct identifier), or <c>masked</c> when hidden.</param>
-/// <param name="EnrollmentStatus">Enrollment status at the evaluated coordinate, or null when masked.</param>
-/// <param name="Masked">True when the enrollment itself is masked for the caller.</param>
-/// <param name="Mask">Why the enrollment is masked, or null when visible.</param>
-/// <param name="Forms">Form instances collected for the participant.</param>
-/// <param name="Observations">Recorded observations with current and superseded revisions.</param>
-/// <param name="Queries">Raised queries and answers on the participant's observations.</param>
-/// <param name="Verifications">Source data verifications recorded on the participant's observations.</param>
-/// <param name="Locks">Locks covering the study, site, enrollment, forms or observations.</param>
-/// <param name="Attestations">Electronic signatures recorded on forms and lock assertions.</param>
-/// <param name="AuditTrail">Kernel audit-chain entries for the participant's clinical records.</param>
-/// <param name="ProtocolVersions">Internal protocol version snapshots used when rendering structured XML casebooks (omitted from JSON wire output).</param>
-/// <param name="SiteTimeZone">Optional effective IANA timezone identifier for the participant's study site.</param>
-public sealed record KernelCasebookResponse(
-    string Producer,
-    DateTimeOffset GeneratedAt,
-    string RequestedBy,
-    DateTimeOffset ValidAt,
-    DateTimeOffset KnownAt,
-    string CasebookDigestSha256,
-    string StudyRef,
-    string StudyCode,
-    string StudyTitle,
-    string SiteRef,
-    string SiteCode,
-    string EnrollmentRef,
-    string SubjectCode,
-    string? EnrollmentStatus,
-    bool Masked,
-    string? Mask,
-    IReadOnlyList<KernelCasebookFormView> Forms,
-    IReadOnlyList<KernelCasebookObservationView> Observations,
-    IReadOnlyList<KernelCasebookQueryView> Queries,
-    IReadOnlyList<KernelCasebookVerificationView> Verifications,
-    IReadOnlyList<KernelLockResponse> Locks,
-    IReadOnlyList<KernelCasebookAttestationView> Attestations,
-    IReadOnlyList<ObservationAuditView> AuditTrail,
-    [property: JsonIgnore] IReadOnlyList<ExportProtocolSnapshot>? ProtocolVersions = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SiteTimeZone = null);
-
-/// <summary>One form instance in a participant casebook.</summary>
-public sealed record KernelCasebookFormView(
-    string Ref,
-    string CollectionSpecId,
-    string Title,
-    string? PlannedActivityId,
-    string? PlannedActivityName,
-    DateTimeOffset? CollectedAt,
-    DateTimeOffset? OpenedAt,
-    string? OpenedBy,
-    string? ContentHash,
-    bool Masked,
-    string? Mask,
-    [property: JsonIgnore] Guid? GroupingFormId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CollectedAtTimeZone = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OpenedAtTimeZone = null);
-
-/// <summary>One observation with its current and superseded revisions in a participant casebook.</summary>
-public sealed record KernelCasebookObservationView(
-    string Ref,
-    string? CollectionInstanceRef,
-    string? CollectionSpecId,
-    string? ItemId,
-    string ConceptRef,
-    string ConceptCode,
-    string ConceptLabel,
-    DateTimeOffset? ObservedAt,
-    int? CurrentRevision,
-    string ValueKind,
-    string DisplayValue,
-    decimal? NumericValue,
-    string? Unit,
-    string? EffectiveLock,
-    bool Masked,
-    string? Mask,
-    IReadOnlyList<KernelCasebookRevisionView> Revisions,
-    [property: JsonIgnore] Guid? GroupingFormId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ObservedAtTimeZone = null,
-    [property: JsonIgnore] short? ObservedAtOffsetMinutes = null);
-
-/// <summary>One revision (current or superseded) of an observation in a participant casebook.</summary>
-public sealed record KernelCasebookRevisionView(
-    int Revision,
-    string ValueKind,
-    string DisplayValue,
-    decimal? NumericValue,
-    string? Unit,
-    string? ReasonForChange,
-    string? RecordedBy,
-    DateTimeOffset RecordedAt,
-    DateTimeOffset? SupersededAt,
-    bool Superseded,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecordedAtTimeZone = null,
-    [property: JsonIgnore] short? RecordedAtOffsetMinutes = null);
-
-/// <summary>One query or query answer in a participant casebook.</summary>
-public sealed record KernelCasebookQueryView(
-    string Ref,
-    string Kind,
-    string TargetRef,
-    string? Text,
-    string? AssertedBy,
-    DateTimeOffset AssertedAt,
-    string? ReasonForChange,
-    bool Closed,
-    DateTimeOffset? ClosedAt,
-    int? Revision = null);
-
-/// <summary>One source data verification entry in a participant casebook.</summary>
-public sealed record KernelCasebookVerificationView(
-    string Ref,
-    string ObservationRef,
-    int? Revision,
-    string? VerifiedBy,
-    DateTimeOffset VerifiedAt,
-    string? ReasonForChange,
-    bool Retracted,
-    DateTimeOffset? RetractedAt);
-
-/// <summary>One 21 CFR Part 11 electronic signature (<c>Attestation</c>) in a participant casebook.</summary>
-public sealed record KernelCasebookAttestationView(
-    string Ref,
-    string TargetRef,
-    string Meaning,
-    string SignerId,
-    DateTimeOffset AuthenticatedAt,
-    string Method,
-    DateTimeOffset SignedAt,
-    string TargetContentHash,
-    string Reason);

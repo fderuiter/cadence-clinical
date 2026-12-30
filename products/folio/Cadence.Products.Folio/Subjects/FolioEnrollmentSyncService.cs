@@ -7,6 +7,7 @@ using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Folio.Contracts;
+using Cadence.Products.Folio.ESource;
 
 namespace Cadence.Products.Folio.Subjects;
 
@@ -15,12 +16,15 @@ namespace Cadence.Products.Folio.Subjects;
 /// canonical <see cref="IGxPEnrollmentService"/> so Core enrollment disposition and Assure lock readiness
 /// stay aligned (1f920117, K-TRUTH-1).
 /// </summary>
-public sealed class FolioEnrollmentSyncService(IGxPEnrollmentService enrollmentService) : IFolioEnrollmentSyncService
+public sealed class FolioEnrollmentSyncService(
+    IGxPEnrollmentService enrollmentService,
+    IGxPClinicalWriteLock? writeLock = null) : IFolioEnrollmentSyncService
 {
     private readonly IGxPEnrollmentService _enrollmentService = enrollmentService ?? throw new ArgumentNullException(nameof(enrollmentService));
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     /// <inheritdoc />
-    public Task<GxPEnrollmentRecord> ScreenSubjectAsync(
+    public async Task<GxPEnrollmentRecord> ScreenSubjectAsync(
         GxPCallerContext caller,
         FolioScreenSubjectRequest request,
         CancellationToken cancellationToken = default)
@@ -28,7 +32,19 @@ public sealed class FolioEnrollmentSyncService(IGxPEnrollmentService enrollmentS
         ArgumentNullException.ThrowIfNull(request);
         FolioGuard.ValidateCallerAndTenant(caller, request.TenantKey, request.ReasonForChange);
 
-        return _enrollmentService.ScreenAsync(
+        if (_writeLock is not null
+            && !await _writeLock.IsWritableAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                request.SubjectCode,
+                enrollmentId: null,
+                cancellationToken).ConfigureAwait(false))
+        {
+            throw new FolioClinicalScopeLockedException(
+                $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{request.StudyKey}' site '{request.SiteKey}' is locked.");
+        }
+
+        return await _enrollmentService.ScreenAsync(
             caller,
             new GxPScreenEnrollmentRequest(
                 request.TenantKey,
@@ -38,11 +54,11 @@ public sealed class FolioEnrollmentSyncService(IGxPEnrollmentService enrollmentS
                 request.SubjectCode,
                 request.ReasonForChange,
                 request.ScreenedAtUtc),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public Task<GxPEnrollmentRecord> TransitionSubjectStatusAsync(
+    public async Task<GxPEnrollmentRecord> TransitionSubjectStatusAsync(
         GxPCallerContext caller,
         FolioTransitionSubjectStatusRequest request,
         CancellationToken cancellationToken = default)
@@ -50,7 +66,25 @@ public sealed class FolioEnrollmentSyncService(IGxPEnrollmentService enrollmentS
         ArgumentNullException.ThrowIfNull(request);
         FolioGuard.ValidateCallerAndTenant(caller, request.TenantKey, request.ReasonForChange);
 
-        return _enrollmentService.ChangeStatusAsync(
+        if (_writeLock is not null)
+        {
+            GxPEnrollmentRecord? existing = await _enrollmentService
+                .GetAsync(request.TenantKey, request.EnrollmentId, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing is not null
+                && !await _writeLock.IsWritableAsync(
+                    existing.StudyId.ToString(),
+                    existing.SiteId.ToString(),
+                    existing.SubjectCode,
+                    existing.EnrollmentId,
+                    cancellationToken).ConfigureAwait(false))
+            {
+                throw new FolioClinicalScopeLockedException(
+                    $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{existing.StudyId}' enrollment '{existing.EnrollmentId:D}' is locked.");
+            }
+        }
+
+        return await _enrollmentService.ChangeStatusAsync(
             caller,
             new GxPChangeEnrollmentStatusRequest(
                 request.TenantKey,
@@ -58,7 +92,7 @@ public sealed class FolioEnrollmentSyncService(IGxPEnrollmentService enrollmentS
                 request.TargetStatus,
                 request.ReasonForChange,
                 request.EffectiveAtUtc),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

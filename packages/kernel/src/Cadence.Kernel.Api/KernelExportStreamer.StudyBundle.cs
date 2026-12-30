@@ -32,7 +32,8 @@ internal static partial class KernelExportStreamer
         IReadOnlyList<KernelCasebookResponse> archiveCasebooks,
         CancellationToken cancellationToken,
         IProtectedExportSigner? exportSigner = null,
-        string disclosure = "blinded")
+        string disclosure = "blinded",
+        bool embedManifestSignature = true)
     {
         var entryTimestamp = NormalizeZipTimestamp(export.GeneratedAt);
         var manifestFiles = new List<BundleManifestFileEntry>();
@@ -236,7 +237,7 @@ internal static partial class KernelExportStreamer
                 await manifestStream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            if (exportSigner is not null)
+            if (embedManifestSignature && exportSigner is not null)
             {
                 string manifestSha256 = Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
                 ProtectedExportSignatureEnvelope signatureEnvelope = exportSigner.Sign(new ProtectedExportMetadata(
