@@ -176,6 +176,9 @@ export function createCrossTabSessionBus(options = {}) {
     if (storage && typeof storage.setItem === "function") {
       try {
         storage.setItem(storageKey, JSON.stringify(payload));
+        if (typeof storage.removeItem === "function") {
+          storage.removeItem(storageKey);
+        }
       } catch {
         // Ignore quota/sandbox errors.
       }

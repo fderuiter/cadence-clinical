@@ -110,6 +110,9 @@ describe("packages/ui/session — Cross-tab convergence bus & privileged idle mo
       originTabId: "tab-a",
     });
     expect(receivedPortal).toHaveLength(0);
+    expect(
+      window.localStorage.getItem(WORKSPACE_SESSION_STORAGE_KEY)
+    ).toBeNull();
 
     busA.dispose();
     busB.dispose();
