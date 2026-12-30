@@ -1,815 +1,286 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mount } from "@vue/test-utils";
-import { createPinia, setActivePinia } from "pinia";
-import { router } from "../src/router";
-import { useAuthStore } from "../src/stores/auth";
-import { useNotificationsStore } from "../src/stores/notifications";
-import { notificationsService } from "../src/api/notifications";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
+import { notificationOpsQueryClient } from "../src/api/notifications";
 import NotificationsView from "../src/views/NotificationsView.vue";
-import App from "../src/App.vue";
 
-// These tests cover screens that are hidden until their .NET backend exists
-// (#4829), so they treat every screen as available.
-vi.mock("../src/router/availability", async (importOriginal) => ({
-  ...(await importOriginal()),
-  isScreenAvailable: () => true,
+vi.mock("../src/utils/demoMode", () => ({
+  isDemoBuild: () => false,
 }));
 
-// Mock the notifications service
-vi.mock("../src/api/notifications", () => {
+const mockGet = vi.fn();
+const mockPost = vi.fn();
+
+vi.mock("../src/api/client", async (importOriginal) => {
+  const actual = await importOriginal();
   return {
-    notificationsService: {
-      getNotifications: vi.fn(),
-      acknowledgeNotification: vi.fn(),
-      resolveNotification: vi.fn(),
-    },
+    ...actual,
+    createOpenApiClient: () => ({
+      GET: (...args) => mockGet(...args),
+      POST: (...args) => mockPost(...args),
+    }),
   };
 });
 
-describe("Notifications System End-to-End Visual Integration", () => {
-  let pinia;
-  let authStore;
-  let notificationsStore;
+function okResponse(data) {
+  return Promise.resolve({
+    data,
+    error: undefined,
+    response: new Response(JSON.stringify(data), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  });
+}
 
-  const mockNotifications = [
-    {
-      id: "notif-001",
-      recipient_user_id: "fderuiter",
-      recipient_role: null,
-      category: "ALERTS",
-      priority: "CRITICAL",
-      channels: "IN_APP",
-      message_content: "High temperature warning in Lab A.",
-      related_entity_id: "LAB-A",
-      related_entity_type: "LAB_FRIDGE",
-      status: "OPEN",
-      delivery_state: "DELIVERED",
-      retries: 0,
-      created_at: "2026-08-15T12:00:00Z", // deid-ignore
-      created_by: "system",
-      version_index: 1,
-      reason_for_change: "System generated",
-    },
-    {
-      id: "notif-002",
-      recipient_user_id: null,
-      recipient_role: "monitor",
-      category: "ACTION_ITEMS",
-      priority: "HIGH",
-      channels: "IN_APP",
-      message_content: "Review form submission for Subject 001.",
-      related_entity_id: "FSUB-001",
-      related_entity_type: "FORM",
-      status: "ACKNOWLEDGED",
-      delivery_state: "DELIVERED",
-      retries: 0,
-      created_at: "2026-08-16T14:30:00Z", // deid-ignore
-      created_by: "system",
-      version_index: 2,
-      reason_for_change: "User acknowledged",
-    },
-  ];
+function errorResponse(status, title, detail) {
+  const payload = { title, detail, status };
+  return Promise.resolve({
+    data: undefined,
+    error: payload,
+    response: new Response(JSON.stringify(payload), {
+      status,
+      headers: { "Content-Type": "application/problem+json" },
+    }),
+  });
+}
 
+function sampleDeliveriesPage() {
+  return {
+    correlation_id: "corr-1",
+    total_count: 2,
+    limit: 100,
+    offset: 0,
+    items: [
+      {
+        delivery_id: "0194b100-0001-7000-8000-000000000001",
+        subscription_id: "0194b000-0001-7000-8000-000000000001",
+        event_id: "0194b010-0001-7000-8000-000000000001",
+        event_type: "EconsentReconsentRequired",
+        subject_ref: "enrollment:101",
+        aggregate_version: 1,
+        channel_kind: "Webhook",
+        endpoint: "Site 101 Coordinator",
+        eligible_at: "2026-12-20T14:18:00Z",
+        deduplication_key: "k1",
+        status: "Delivered",
+        attempts: 1,
+        max_attempts: 5,
+        next_attempt_at: null,
+        delivered_at: "2026-12-20T14:18:00Z",
+        failed_at: null,
+        last_error: null,
+      },
+      {
+        delivery_id: "0194b100-0002-7000-8000-000000000002",
+        subscription_id: "0194b000-0002-7000-8000-000000000002",
+        event_id: "0194b010-0001-7000-8000-000000000001",
+        event_type: "EconsentReconsentRequired",
+        subject_ref: "enrollment:101",
+        aggregate_version: 1,
+        channel_kind: "Webhook",
+        endpoint: "Central Safety Desk",
+        eligible_at: "2026-12-20T14:18:00Z",
+        deduplication_key: "k2",
+        status: "RetryScheduled",
+        attempts: 2,
+        max_attempts: 5,
+        next_attempt_at: "2026-12-20T14:26:00Z",
+        delivered_at: null,
+        failed_at: null,
+        last_error: "HTTP 503 Upstream timeout",
+      },
+    ],
+  };
+}
+
+function sampleQuarantinePage() {
+  return {
+    correlation_id: "corr-q-1",
+    total_count: 1,
+    limit: 100,
+    offset: 0,
+    items: [
+      {
+        quarantine_id: "0194b200-0001-7000-8000-000000000001",
+        outbox_message_id: "0194b210-0001-7000-8000-000000000001",
+        event_id: "0194b220-0001-7000-8000-000000000001",
+        stream_key: "study:CADENCE-101:site:SITE-101",
+        event_type: "EconsentReconsentRequired",
+        attempts: 5,
+        reason: "MaxAttemptsExceeded",
+        last_error: "TLS handshake failed",
+        enqueued_at: "2026-12-20T13:40:00Z",
+        quarantined_at: "2026-12-20T14:12:00Z",
+        requeued_at: null,
+        requeued_by: null,
+        requeue_reason: null,
+      },
+    ],
+  };
+}
+
+function mountView() {
+  notificationOpsQueryClient.clear();
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  return mount(NotificationsView, {
+    global: {
+      plugins: [[VueQueryPlugin, { queryClient }]],
+      stubs: {
+        ClinicalDrawer: {
+          props: ["open", "title"],
+          emits: ["close"],
+          template:
+            '<div v-if="open" data-testid="requeue-drawer"><h2>{{ title }}</h2><slot /><slot name="footer" :close="() => $emit(\'close\')" /></div>',
+        },
+        ClinicalIcon: true,
+      },
+    },
+  });
+}
+
+describe("NotificationsView operational console (WORK-FEAT-776 & WORK-FEAT-777)", () => {
   beforeEach(() => {
-    pinia = createPinia();
-    setActivePinia(pinia);
-    authStore = useAuthStore();
-    notificationsStore = useNotificationsStore();
-
-    // Reset mocks
     vi.clearAllMocks();
+    mockGet.mockImplementation((path) => {
+      if (path === "/api/v1/kernel/operations/notifications/deliveries") {
+        return okResponse(sampleDeliveriesPage());
+      }
+      if (path === "/api/v1/kernel/operations/outbox/quarantine") {
+        return okResponse(sampleQuarantinePage());
+      }
+      throw new Error(`Unexpected legacy or unknown GET path: ${path}`);
+    });
+  });
 
-    // Setup standard success mock defaults with a deep copy to prevent cross-test state leakage
-    notificationsService.getNotifications.mockImplementation(() =>
-      Promise.resolve(JSON.parse(JSON.stringify(mockNotifications)))
+  it("renders recipient deliveries via Kernel operations API with zero legacy /api/v1/notifications calls", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(mockGet).toHaveBeenCalledWith(
+      "/api/v1/kernel/operations/notifications/deliveries",
+      expect.any(Object)
+    );
+    expect(mockGet).not.toHaveBeenCalledWith(
+      "/api/v1/notifications",
+      expect.anything()
+    );
+
+    const text = wrapper.text();
+    expect(text).toContain("Deferred Notifications & Outbox Operations");
+    expect(text).toContain("Site 101 Coordinator");
+    expect(text).toContain("Central Safety Desk");
+    expect(text).toContain("Delivered");
+    expect(text).toContain("Retry Scheduled");
+    expect(text).toContain("1 / 5");
+    expect(text).toContain("2 / 5");
+    expect(text).toContain("HTTP 503 Upstream timeout");
+    expect(text).toContain(
+      "1 quarantined outbox event is holding back aggregate streams."
     );
   });
 
-  describe("Navigation & Route Gating", () => {
-    it("allows authenticated user access to /notifications inside the unified AppShell when screen availability is enabled", async () => {
-      authStore.isAuthenticated = true;
-      authStore.isDemoMode = true;
-      authStore.rawRoles = ["Auditor"];
+  it("passes status and channel filters to Kernel deliveries query and resets cleanly", async () => {
+    const wrapper = mountView();
+    await flushPromises();
 
-      await router.push("/notifications");
-      expect(router.currentRoute.value.path).toBe("/notifications");
-
-      const wrapper = mount(App, {
-        global: {
-          plugins: [pinia, router],
+    await wrapper.find("#filter-status").setValue("FailedTerminal");
+    await flushPromises();
+    expect(mockGet).toHaveBeenCalledWith(
+      "/api/v1/kernel/operations/notifications/deliveries",
+      expect.objectContaining({
+        params: {
+          query: expect.objectContaining({ status: "FailedTerminal" }),
         },
-      });
+      })
+    );
 
-      expect(wrapper.find(".app-sidebar").exists()).toBe(false);
-      expect(wrapper.find("#nav-product-blueprint").exists()).toBe(true);
-    });
+    await wrapper.find("#btn-reset-filters").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("#filter-status").element.value).toBe("");
   });
 
-  describe("Dashboard List Filtering & Rendering", () => {
-    it("renders retrieved notification list items and details correctly", async () => {
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      // Wait for async fetch to resolve
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.text()).toContain("ALERTS");
-      expect(wrapper.text()).toContain("CRITICAL");
-      expect(wrapper.text()).toContain("OPEN");
-      expect(wrapper.text()).toContain("High temperature warning in Lab A.");
-      expect(wrapper.text()).toContain("fderuiter");
-      expect(wrapper.text()).toContain("LAB_FRIDGE (LAB-A)");
-
-      expect(wrapper.text()).toContain("ACTION_ITEMS");
-      expect(wrapper.text()).toContain("HIGH");
-      expect(wrapper.text()).toContain("ACKNOWLEDGED");
-      expect(wrapper.text()).toContain(
-        "Review form submission for Subject 001."
-      );
-      expect(wrapper.text()).toContain("Role: monitor");
-    });
-
-    it("triggers a service re-fetch with selected category/priority/status filters when filters change", async () => {
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Ensure initial call had no specific filters
-      expect(notificationsService.getNotifications).toHaveBeenLastCalledWith({
-        category: undefined,
-        priority: undefined,
-        status: undefined,
-      });
-
-      // Change category filter
-      await wrapper.find("#filter-category").setValue("SYSTEM");
-      expect(notificationsService.getNotifications).toHaveBeenLastCalledWith({
-        category: "SYSTEM",
-        priority: undefined,
-        status: undefined,
-      });
-
-      // Change priority filter
-      await wrapper.find("#filter-priority").setValue("MEDIUM");
-      expect(notificationsService.getNotifications).toHaveBeenLastCalledWith({
-        category: "SYSTEM",
-        priority: "MEDIUM",
-        status: undefined,
-      });
-
-      // Change status filter
-      await wrapper.find("#filter-status").setValue("RESOLVED");
-      expect(notificationsService.getNotifications).toHaveBeenLastCalledWith({
-        category: "SYSTEM",
-        priority: "MEDIUM",
-        status: "RESOLVED",
+  it("displays 403 Forbidden access denied state when operator authority is absent", async () => {
+    mockGet.mockImplementation((path) => {
+      if (path === "/api/v1/kernel/operations/notifications/deliveries") {
+        return errorResponse(
+          403,
+          "Forbidden",
+          "Missing core.operations.manage"
+        );
+      }
+      return okResponse({
+        correlation_id: "q",
+        total_count: 0,
+        limit: 100,
+        offset: 0,
+        items: [],
       });
     });
 
-    it("shows an elegant empty list message when zero items are returned", async () => {
-      notificationsService.getNotifications.mockResolvedValue([]);
+    const wrapper = mountView();
+    await flushPromises();
 
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.find("#notifications-empty").exists()).toBe(true);
-      expect(wrapper.text()).toContain(
-        "No notifications found matching the active filters."
-      );
-    });
+    expect(wrapper.find("#notifications-error-403").exists()).toBe(true);
+    expect(wrapper.text()).toContain("403 Forbidden");
   });
 
-  describe("Lifecycle State Actions & Justification Modal", () => {
-    it("gates Acknowledge control only to OPEN status and Resolve control to OPEN/ACKNOWLEDGED status", async () => {
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
+  it("opens Quarantined Outbox tab, requeues with audit reason, and handles 409 Conflict", async () => {
+    mockPost.mockResolvedValueOnce(
+      okResponse({
+        correlation_id: "req-1",
+        item: {
+          ...sampleQuarantinePage().items[0],
+          requeued_at: "2026-12-20T15:00:00Z",
+          requeued_by: "ops.admin",
+          requeue_reason: "Certificate renewed",
         },
-      });
+      })
+    );
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
+    const wrapper = mountView();
+    await flushPromises();
 
-      const cards = wrapper.findAll(".notification-card");
-      expect(cards.length).toBe(2);
+    await wrapper.find("#btn-review-quarantined").trigger("click");
+    await flushPromises();
 
-      // Card 1 (OPEN) -> has both Acknowledge and Resolve
-      const card1 = cards[0];
-      expect(card1.find(".btn-acknowledge").exists()).toBe(true);
-      expect(card1.find(".btn-resolve").exists()).toBe(true);
+    expect(wrapper.find("#quarantined-outbox-table").exists()).toBe(true);
+    expect(wrapper.text()).toContain("study / CADENCE-101 / site / SITE-101");
 
-      // Card 2 (ACKNOWLEDGED) -> has Resolve but NOT Acknowledge
-      const card2 = cards[1];
-      expect(card2.find(".btn-acknowledge").exists()).toBe(false);
-      expect(card2.find(".btn-resolve").exists()).toBe(true);
-    });
+    await wrapper.find("#quarantined-outbox-table button").trigger("click");
+    await flushPromises();
 
-    it("blocks modal confirmation action until a non-empty trimmed reason is supplied", async () => {
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
+    expect(wrapper.find('[data-testid="requeue-drawer"]').exists()).toBe(true);
+    await wrapper.find("#requeue-reason-input").setValue("Certificate renewed");
+    await wrapper.find("#btn-confirm-requeue").trigger("click");
+    await flushPromises();
+
+    expect(mockPost).toHaveBeenCalledWith(
+      "/api/v1/kernel/operations/outbox/quarantine/{quarantineId}/requeue",
+      expect.objectContaining({
+        params: {
+          path: { quarantineId: "0194b200-0001-7000-8000-000000000001" },
         },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Trigger acknowledge click on OPEN card
-      await wrapper.find(".btn-acknowledge").trigger("click");
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find("#justification-modal").exists()).toBe(true);
-
-      // Set select to 'Other' to test text area requirement
-      await wrapper.find("#modal-reason-select").setValue("Other");
-      await wrapper.find("#modal-custom-reason").setValue("  "); // spaces/empty
-
-      const confirmBtn = wrapper.find("#btn-submit-modal");
-      expect(confirmBtn.element.disabled).toBe(true);
-
-      // Supply a non-empty trimmed reason
-      await wrapper.find("#modal-custom-reason").setValue("My valid reason");
-      expect(confirmBtn.element.disabled).toBe(false);
-    });
-
-    it("submits the correct change reason to the service layer and updates the item in place on success", async () => {
-      const updatedNotif = {
-        ...mockNotifications[0],
-        status: "ACKNOWLEDGED",
-        version_index: 2,
-        reason_for_change: "Acknowledged via test",
-      };
-      notificationsService.acknowledgeNotification.mockResolvedValue(
-        updatedNotif
-      );
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Click acknowledge
-      await wrapper.find(".btn-acknowledge").trigger("click");
-      await wrapper
-        .find("#modal-reason-select")
-        .setValue("Clinical event acknowledged");
-
-      // Confirm trigger
-      await wrapper.find("#btn-submit-modal").trigger("click");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Verify endpoint and changeReason payload was correctly forwarded
-      expect(notificationsService.acknowledgeNotification).toHaveBeenCalledWith(
-        "notif-001",
-        { changeReason: "Clinical event acknowledged" }
-      );
-
-      // Ensure modal is closed
-      expect(wrapper.find("#justification-modal").exists()).toBe(false);
-
-      // Assert state was updated in place
-      expect(notificationsStore.notifications[0].status).toBe("ACKNOWLEDGED");
-      expect(notificationsStore.notifications[0].version_index).toBe(2);
-    });
-
-    it("displays transition validation or server errors inline when actions fail, keeping modal open", async () => {
-      notificationsService.acknowledgeNotification.mockRejectedValue(
-        new Error(
-          "Validation Failure: Transition not permitted under CFR guidelines"
-        )
-      );
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Click acknowledge
-      await wrapper.find(".btn-acknowledge").trigger("click");
-      await wrapper.find("#btn-submit-modal").trigger("click");
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Assert modal stays open and error is shown
-      expect(wrapper.find("#justification-modal").exists()).toBe(true);
-      expect(wrapper.find("#modal-error").exists()).toBe(true);
-      expect(wrapper.find("#modal-error").text()).toContain(
-        "Transition not permitted"
-      );
-    });
-  });
-
-  describe("API Error States Visualization", () => {
-    it("renders a distinct 403 Access Denied banner when response status is 403", async () => {
-      const error403 = new Error("Forbidden context boundary.");
-      error403.status = 403;
-      notificationsService.getNotifications.mockRejectedValue(error403);
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.find("#notifications-error-403").exists()).toBe(true);
-      expect(wrapper.find("#notifications-error-generic").exists()).toBe(false);
-      expect(wrapper.text()).toContain("Access Denied");
-    });
-
-    it("renders a generic error banner when response fails with other error codes", async () => {
-      const error500 = new Error(
-        "Severe internal database connection failure."
-      );
-      error500.status = 500;
-      notificationsService.getNotifications.mockRejectedValue(error500);
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.find("#notifications-error-generic").exists()).toBe(true);
-      expect(wrapper.find("#notifications-error-403").exists()).toBe(false);
-      expect(wrapper.text()).toContain(
-        "Severe internal database connection failure."
-      );
-    });
-  });
-
-  describe("Differentiated Rendering & Filter/Action Gaps", () => {
-    it("renders global broadcast message when recipient fields are null", async () => {
-      notificationsService.getNotifications.mockResolvedValue([
-        {
-          id: "notif-global",
-          recipient_user_id: null,
-          recipient_role: null,
-          category: "SYSTEM",
-          priority: "LOW",
-          channels: "IN_APP",
-          message_content: "Global Maintenance Tonight",
-          status: "OPEN",
-          delivery_state: "DELIVERED",
-          created_at: "2026-08-17T09:00:00Z",
-          created_by: "system",
-          version_index: 1,
-        },
-      ]);
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.find(".global-indicator").exists()).toBe(true);
-      expect(wrapper.find(".global-indicator").text()).toContain(
-        "Global / Broadcast"
-      );
-    });
-
-    it("resets all filters when clicking Reset Filters", async () => {
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Modify filters
-      notificationsStore.filters.category = "ALERTS";
-      notificationsStore.filters.priority = "HIGH";
-      notificationsStore.filters.status = "OPEN";
-
-      await wrapper.find("#btn-reset-filters").trigger("click");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(notificationsStore.filters.category).toBe("");
-      expect(notificationsStore.filters.priority).toBe("");
-      expect(notificationsStore.filters.status).toBe("");
-      expect(notificationsService.getNotifications).toHaveBeenLastCalledWith({
-        category: undefined,
-        priority: undefined,
-        status: undefined,
-      });
-    });
-
-    it("hides action controls completely when a notification is RESOLVED", async () => {
-      notificationsService.getNotifications.mockResolvedValue([
-        {
-          id: "notif-resolved",
-          recipient_user_id: "fderuiter",
-          category: "ALERTS",
-          priority: "LOW",
-          message_content: "Resolved system message",
-          status: "RESOLVED",
-          delivery_state: "DELIVERED",
-          created_at: "2026-08-17T09:00:00Z",
-          created_by: "system",
-          version_index: 2,
-        },
-      ]);
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.find(".btn-acknowledge").exists()).toBe(false);
-      expect(wrapper.find(".btn-resolve").exists()).toBe(false);
-    });
-
-    it("completes the Resolve transition successfully and updates in-place", async () => {
-      const updated = {
-        ...mockNotifications[0],
-        status: "RESOLVED",
-        version_index: 2,
-        reason_for_change: "Issue resolved",
-      };
-      notificationsService.resolveNotification.mockResolvedValue(updated);
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Trigger resolve modal on card 1
-      await wrapper.find(".btn-resolve").trigger("click");
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find("#justification-modal").exists()).toBe(true);
-
-      await wrapper
-        .find("#modal-reason-select")
-        .setValue("Corrective action documented");
-      await wrapper.find("#btn-submit-modal").trigger("click");
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      expect(notificationsService.resolveNotification).toHaveBeenCalledWith(
-        "notif-001",
-        { changeReason: "Corrective action documented" }
-      );
-      expect(notificationsStore.notifications[0].status).toBe("RESOLVED");
-    });
-
-    it("resets modal fields on reopening", async () => {
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      // Open, change fields
-      await wrapper.find(".btn-acknowledge").trigger("click");
-      await wrapper.vm.$nextTick();
-      await wrapper.find("#modal-reason-select").setValue("Other");
-      await wrapper.find("#modal-custom-reason").setValue("Modified reason");
-
-      // Close
-      await wrapper.find("#btn-cancel-modal").trigger("click");
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find("#justification-modal").exists()).toBe(false);
-
-      // Reopen
-      await wrapper.find(".btn-acknowledge").trigger("click");
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find("#modal-reason-select").element.value).toBe(
-        "Action completed successfully"
-      );
-      expect(wrapper.find("#modal-custom-reason").element.value).toBe("");
-    });
-
-    it("closes modal on cancel without calling api endpoints", async () => {
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-
-      await wrapper.find(".btn-acknowledge").trigger("click");
-      await wrapper.vm.$nextTick();
-      await wrapper.find("#btn-cancel-modal").trigger("click");
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.find("#justification-modal").exists()).toBe(false);
-      expect(
-        notificationsService.acknowledgeNotification
-      ).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("State Surfacing & Loading Visualization", () => {
-    it("surfaces loading element when store is loading", async () => {
-      notificationsStore.loading = true;
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-
-      expect(wrapper.find("#notifications-loading").exists()).toBe(true);
-    });
-
-    it("surfaces distinct error banners based on status codes (403, 404, 422)", async () => {
-      // 403 check
-      const error403 = new Error("Forbidden Access");
-      error403.status = 403;
-      notificationsService.getNotifications.mockRejectedValueOnce(error403);
-
-      let wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find("#notifications-error-403").exists()).toBe(true);
-
-      // 422 check (generic error banner)
-      const error422 = new Error("Unprocessable Entity State Violation");
-      error422.status = 422;
-      notificationsService.getNotifications.mockRejectedValueOnce(error422);
-
-      wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find("#notifications-error-generic").exists()).toBe(true);
-      expect(wrapper.text()).toContain("Unprocessable Entity State Violation");
-    });
-
-    it("renders generic error banner when network error occurs without a status code", async () => {
-      notificationsStore.errorStatus = null;
-      notificationsStore.error = "TypeError: Failed to fetch";
-      notificationsStore.loading = false;
-
-      const wrapper = mount(NotificationsView, {
-        global: {
-          plugins: [pinia],
-        },
-      });
-      expect(wrapper.find("#notifications-error-generic").exists()).toBe(true);
-      expect(wrapper.text()).toContain("TypeError: Failed to fetch");
-    });
-  });
-
-  describe("Pinia Store Unit Tests", () => {
-    it("handles loading and error state transitions during fetchNotifications", async () => {
-      notificationsService.getNotifications.mockRejectedValue(
-        new Error("Database offline")
-      );
-
-      await notificationsStore.fetchNotifications();
-      expect(notificationsStore.loading).toBe(false);
-      expect(notificationsStore.error).toBe("Database offline");
-      expect(notificationsStore.notifications).toEqual([]);
-    });
-
-    it("re-throws server-side errors on failed acknowledge and resolve actions", async () => {
-      notificationsService.acknowledgeNotification.mockRejectedValue(
-        new Error("Acknowledge forbidden")
-      );
-      notificationsService.resolveNotification.mockRejectedValue(
-        new Error("Resolve unprocessable")
-      );
-
-      await expect(
-        notificationsStore.acknowledge("notif-123", "Reason")
-      ).rejects.toThrow("Acknowledge forbidden");
-      await expect(
-        notificationsStore.resolve("notif-123", "Reason")
-      ).rejects.toThrow("Resolve unprocessable");
-    });
-  });
-
-  describe("API Client Contract Tests", () => {
-    beforeEach(() => {
-      vi.stubGlobal("fetch", vi.fn());
-    });
-
-    it("constructs correct query strings and attaches JWT/Reason headers correctly", async () => {
-      // Mock Pinia Auth token
-      const authStore = useAuthStore();
-      authStore.isAuthenticated = true;
-      authStore.accessToken = "dummy-jwt-signature-token";
-
-      globalThis.fetch.mockResolvedValue({
-        ok: true,
-        status: 200,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => [{ id: "notif-01" }],
-      });
-
-      // Import actual notificationsService
-      const { notificationsService: realService } = await vi.importActual(
-        "../src/api/notifications"
-      );
-
-      await realService.getNotifications({
-        category: "ALERTS",
-        priority: "CRITICAL",
-        status: "OPEN",
-      });
-
-      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
-      const [req, options] = globalThis.fetch.mock.calls[0];
-      const url = typeof req === "string" ? req : req.url;
-      const authHeader =
-        typeof req === "string"
-          ? options?.headers?.["Authorization"]
-          : req.headers.get("Authorization");
-
-      expect(url).toContain(
-        "/api/v1/notifications?category=ALERTS&priority=CRITICAL&status=OPEN"
-      );
-      expect(authHeader).toBe("Bearer dummy-jwt-signature-token");
-    });
-
-    it("attaches X-Change-Reason to mutations correctly", async () => {
-      const authStore = useAuthStore();
-      authStore.isAuthenticated = true;
-      authStore.accessToken = "dummy-jwt-signature-token";
-
-      globalThis.fetch.mockResolvedValue({
-        ok: true,
-        status: 200,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({ id: "notif-01", status: "ACKNOWLEDGED" }),
-      });
-
-      const { notificationsService: realService } = await vi.importActual(
-        "../src/api/notifications"
-      );
-
-      await realService.acknowledgeNotification("notif-01", {
-        changeReason: "Attestation reason",
-      });
-
-      const [req, options] = globalThis.fetch.mock.calls[0];
-      const reasonHeader =
-        typeof req === "string"
-          ? options?.headers?.["X-Change-Reason"]
-          : req.headers.get("x-change-reason") ||
-            req.headers.get("X-Change-Reason");
-      expect(reasonHeader).toBe("Attestation reason");
-    });
-  });
-
-  describe("Persona-Scoped Notification Local Storage Isolation", () => {
-    let originalGet;
-    let originalAck;
-    let originalRes;
-
-    beforeEach(() => {
-      // The offline localStorage simulation exists only in a demo build (#4523).
-      vi.stubEnv("VITE_DEMO_MODE", "true");
-      window.localStorage.clear();
-      authStore.startDemoSession();
-      // Disable service mock so store executes offline demo localStorage logic
-      originalGet = notificationsService.getNotifications;
-      originalAck = notificationsService.acknowledgeNotification;
-      originalRes = notificationsService.resolveNotification;
-      notificationsService.getNotifications = undefined;
-      notificationsService.acknowledgeNotification = undefined;
-      notificationsService.resolveNotification = undefined;
-    });
-
-    afterEach(() => {
-      notificationsService.getNotifications = originalGet;
-      notificationsService.acknowledgeNotification = originalAck;
-      notificationsService.resolveNotification = originalRes;
-    });
-
-    it("scopes storage key to active persona (demo_notifications_<persona>)", async () => {
-      authStore.currentPersona = "site_crc";
-      await notificationsStore.fetchNotifications();
-
-      expect(
-        window.localStorage.getItem("demo_notifications_site_crc")
-      ).not.toBeNull();
-      expect(
-        window.localStorage.getItem("demo_notifications_super_admin")
-      ).toBeNull();
-    });
-
-    it("isolates notification state updates across different active personas", async () => {
-      // 1. Act as site_crc and acknowledge notif-001
-      authStore.currentPersona = "site_crc";
-      await notificationsStore.fetchNotifications();
-      await notificationsStore.acknowledge("notif-001", "CRC verified reading");
-
-      const siteCrcStorage = JSON.parse(
-        window.localStorage.getItem("demo_notifications_site_crc")
-      );
-      const siteCrcNotif = siteCrcStorage.find((n) => n.id === "notif-001");
-      expect(siteCrcNotif.status).toBe("ACKNOWLEDGED");
-
-      // 2. Switch to cra_monitor persona
-      authStore.switchPersona("cra_monitor");
-      expect(authStore.currentPersona).toBe("cra_monitor");
-      await notificationsStore.fetchNotifications();
-
-      // cra_monitor should have its own isolated state where notif-001 is still OPEN
-      const craNotif = notificationsStore.notifications.find(
-        (n) => n.id === "notif-001"
-      );
-      expect(craNotif.status).toBe("OPEN");
-
-      const craStorage = JSON.parse(
-        window.localStorage.getItem("demo_notifications_cra_monitor")
-      );
-      const craStoredNotif = craStorage.find((n) => n.id === "notif-001");
-      expect(craStoredNotif.status).toBe("OPEN");
-
-      // 3. Switch back to site_crc
-      authStore.switchPersona("site_crc");
-      await notificationsStore.fetchNotifications();
-
-      const restoredCrcNotif = notificationsStore.notifications.find(
-        (n) => n.id === "notif-001"
-      );
-      expect(restoredCrcNotif.status).toBe("ACKNOWLEDGED");
-    });
-
-    it("safely falls back to default templates when switching to persona with no saved storage", async () => {
-      expect(
-        window.localStorage.getItem("demo_notifications_data_manager")
-      ).toBeNull();
-
-      authStore.switchPersona("data_manager");
-      await notificationsStore.fetchNotifications();
-
-      expect(notificationsStore.notifications.length).toBeGreaterThan(0);
-      expect(
-        window.localStorage.getItem("demo_notifications_data_manager")
-      ).not.toBeNull();
-    });
-
-    it("resets demo storage specifically for active persona", async () => {
-      authStore.currentPersona = "site_crc";
-      await notificationsStore.fetchNotifications();
-      expect(
-        window.localStorage.getItem("demo_notifications_site_crc")
-      ).not.toBeNull();
-
-      notificationsStore.resetDemoStorage();
-      expect(
-        window.localStorage.getItem("demo_notifications_site_crc")
-      ).toBeNull();
-    });
+        body: { reason: "Certificate renewed" },
+      })
+    );
+    expect(wrapper.text()).toContain("Requeued eConsent Re-consent Required");
+
+    // Verify 409 Conflict feedback on competing claim
+    mockPost.mockResolvedValueOnce(
+      errorResponse(409, "Conflict", "Already requeued concurrently")
+    );
+    await wrapper.find("#quarantined-outbox-table button").trigger("click");
+    await flushPromises();
+    await wrapper.find("#requeue-reason-input").setValue("Retry again");
+    await wrapper.find("#btn-confirm-requeue").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("409 Conflict");
   });
 });

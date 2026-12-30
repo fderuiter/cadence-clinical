@@ -113,13 +113,15 @@ internal sealed class OutboxQuarantineMessageConfiguration : IEntityTypeConfigur
     {
         builder.ToTable("outbox_quarantine_messages");
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.TenantId, x.OutboxMessageId }).IsUnique();
+        builder.HasIndex(x => new { x.TenantId, x.OutboxMessageId }).IsUnique().HasFilter("requeued_at IS NULL");
         builder.HasIndex(x => new { x.TenantId, x.StreamKey, x.QuarantinedAt });
         builder.Property(x => x.StreamKey).HasMaxLength(256).IsRequired();
         builder.Property(x => x.Type).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Envelope).HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(128).IsRequired();
         builder.Property(x => x.LastError).HasMaxLength(2000);
+        builder.Property(x => x.RequeuedBy).HasMaxLength(256);
+        builder.Property(x => x.RequeueReason).HasMaxLength(1000);
         builder.Property(x => x.TraceParent).HasMaxLength(128);
         builder.Property(x => x.TraceState).HasMaxLength(512);
     }

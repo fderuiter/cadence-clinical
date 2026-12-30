@@ -18,7 +18,7 @@ using Npgsql;
 
 namespace Cadence.Kernel.Persistence.Notifications;
 
-/// <summary>Persisted eligible notification delivery row (handoff seam for downstream dispatch / resend).</summary>
+/// <summary>Persisted eligible notification delivery row tracking per-recipient deferred delivery state (<c>WORK-FEAT-776</c>).</summary>
 internal sealed class EligibleNotificationDeliveryRecord
 {
     public Guid DeliveryId { get; init; }
@@ -32,6 +32,15 @@ internal sealed class EligibleNotificationDeliveryRecord
     public string Endpoint { get; init; } = string.Empty;
     public DateTimeOffset EligibleAt { get; init; }
     public string DeduplicationKey { get; init; } = string.Empty;
+    public NotificationDeliveryStatus Status { get; set; } = NotificationDeliveryStatus.Pending;
+    public int Attempts { get; set; }
+    public int MaxAttempts { get; set; } = 5;
+    public DateTimeOffset? NextAttemptAt { get; set; }
+    public string? ClaimedBy { get; set; }
+    public DateTimeOffset? ClaimedUntil { get; set; }
+    public DateTimeOffset? DeliveredAt { get; set; }
+    public DateTimeOffset? FailedAt { get; set; }
+    public string? LastError { get; set; }
 }
 
 internal sealed class ClinicalNotificationSubscriptionConfiguration : IEntityTypeConfiguration<ClinicalNotificationSubscription>
@@ -69,8 +78,13 @@ internal sealed class EligibleNotificationDeliveryConfiguration : IEntityTypeCon
         builder.Property(x => x.ChannelKind).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.Endpoint).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.DeduplicationKey).HasMaxLength(320).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired().HasDefaultValue(NotificationDeliveryStatus.Pending);
+        builder.Property(x => x.MaxAttempts).HasDefaultValue(5);
+        builder.Property(x => x.ClaimedBy).HasMaxLength(256);
+        builder.Property(x => x.LastError).HasMaxLength(2000);
         builder.HasIndex(x => new { x.TenantId, x.DeduplicationKey }).IsUnique();
         builder.HasIndex(x => new { x.TenantId, x.SubscriptionId, x.EligibleAt });
+        builder.HasIndex(x => new { x.TenantId, x.Status, x.NextAttemptAt });
     }
 }
 
@@ -169,6 +183,15 @@ internal sealed class KernelEligibleNotificationStore(
             Endpoint = delivery.Endpoint,
             EligibleAt = delivery.EligibleAt,
             DeduplicationKey = delivery.DeduplicationKey,
+            Status = delivery.Status,
+            Attempts = delivery.Attempts,
+            MaxAttempts = delivery.MaxAttempts > 0 ? delivery.MaxAttempts : 5,
+            NextAttemptAt = delivery.NextAttemptAt,
+            ClaimedBy = delivery.ClaimedBy,
+            ClaimedUntil = delivery.ClaimedUntil,
+            DeliveredAt = delivery.DeliveredAt,
+            FailedAt = delivery.FailedAt,
+            LastError = delivery.LastError,
         });
 
         try
@@ -195,7 +218,57 @@ internal sealed class KernelEligibleNotificationStore(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return [.. rows.Select(d => new EligibleNotificationDelivery(
+        return [.. rows.Select(ToModel)];
+    }
+
+    public async Task<NotificationDeliveryPage> ListOperationalAsync(
+        TenantId tenant,
+        NotificationDeliveryQuery query,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var limit = Math.Clamp(query.Limit <= 0 ? 50 : query.Limit, 1, 200);
+        var offset = Math.Max(query.Offset, 0);
+
+        await using var db = contexts.Create(tenant);
+        IQueryable<EligibleNotificationDeliveryRecord> filtered = db.EligibleNotificationDeliveries
+            .AsNoTracking()
+            .Where(d => d.TenantId == tenant);
+
+        if (query.Status is { } status)
+        {
+            filtered = filtered.Where(d => d.Status == status);
+        }
+
+        if (query.ChannelKind is { } channelKind)
+        {
+            filtered = filtered.Where(d => d.ChannelKind == channelKind);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.EventType))
+        {
+            var eventType = query.EventType.Trim();
+            filtered = filtered.Where(d => d.EventType == eventType);
+        }
+
+        var totalCount = await filtered.CountAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await filtered
+            .OrderByDescending(d => d.EligibleAt)
+            .ThenByDescending(d => d.DeliveryId)
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return new NotificationDeliveryPage(
+            [.. rows.Select(ToModel)],
+            totalCount,
+            limit,
+            offset);
+    }
+
+    internal static EligibleNotificationDelivery ToModel(EligibleNotificationDeliveryRecord d) =>
+        new(
             d.DeliveryId,
             d.TenantId,
             d.SubscriptionId,
@@ -206,6 +279,14 @@ internal sealed class KernelEligibleNotificationStore(
             d.ChannelKind,
             d.Endpoint,
             d.EligibleAt,
-            d.DeduplicationKey))];
-    }
+            d.DeduplicationKey,
+            d.Status,
+            d.Attempts,
+            d.MaxAttempts,
+            d.NextAttemptAt,
+            d.ClaimedBy,
+            d.ClaimedUntil,
+            d.DeliveredAt,
+            d.FailedAt,
+            d.LastError);
 }

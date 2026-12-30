@@ -1,641 +1,564 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { ClinicalTimestamp } from "ui/clinical";
+import {
+  ClinicalDrawer,
+  ClinicalIcon,
+  ClinicalTabs,
+  type ClinicalTabItem,
+} from "ui/components";
+import {
+  useOperationalNotificationDeliveriesQuery,
+  useQuarantinedOutboxQuery,
+  useRequeueQuarantinedOutboxMutation,
+  type NotificationChannelFilter,
+  type NotificationDeliveryStatusFilter,
+  type OutboxQuarantineItem,
+} from "../api/notifications";
+
+const activeTab = ref<"deliveries" | "quarantine">("deliveries");
+const statusFilter = ref<NotificationDeliveryStatusFilter>("");
+const channelFilter = ref<NotificationChannelFilter>("");
+const searchFilter = ref("");
+const quarantineSearch = ref("");
+
+const selectedQuarantine = ref<OutboxQuarantineItem | null>(null);
+const requeueReason = ref("");
+const requeueError = ref<string | null>(null);
+const requeueErrorStatus = ref<number | null>(null);
+const requeueSuccessMessage = ref<string | null>(null);
+
+const deliveryQueryParams = computed(() => ({
+  status: statusFilter.value,
+  channelKind: channelFilter.value,
+  limit: 100,
+  offset: 0,
+}));
+
+const deliveriesQuery =
+  useOperationalNotificationDeliveriesQuery(deliveryQueryParams);
+const quarantineQuery = useQuarantinedOutboxQuery(() => ({
+  includeRequeued: false,
+  limit: 100,
+  offset: 0,
+}));
+const requeueMutation = useRequeueQuarantinedOutboxMutation();
+
+const quarantinedItems = computed(
+  () => quarantineQuery.data.value?.items ?? []
+);
+const quarantinedCount = computed(() =>
+  Number(quarantineQuery.data.value?.total_count ?? 0)
+);
+
+const tabs = computed<ClinicalTabItem[]>(() => [
+  { id: "deliveries", label: "Recipient Deliveries" },
+  {
+    id: "quarantine",
+    label:
+      quarantinedCount.value > 0
+        ? `Quarantined Outbox (${quarantinedCount.value})`
+        : "Quarantined Outbox",
+  },
+]);
+
+const filteredDeliveries = computed(() => {
+  const items = deliveriesQuery.data.value?.items ?? [];
+  const term = searchFilter.value.trim().toLowerCase();
+  if (!term) return items;
+  return items.filter(
+    (item) =>
+      formatEventLabel(item.event_type).toLowerCase().includes(term) ||
+      item.event_type.toLowerCase().includes(term) ||
+      formatRecipientLabel(item.endpoint).toLowerCase().includes(term)
+  );
+});
+
+const filteredQuarantine = computed(() => {
+  const term = quarantineSearch.value.trim().toLowerCase();
+  if (!term) return quarantinedItems.value;
+  return quarantinedItems.value.filter(
+    (item) =>
+      formatEventLabel(item.event_type).toLowerCase().includes(term) ||
+      formatStreamLabel(item.stream_key).toLowerCase().includes(term) ||
+      item.reason.toLowerCase().includes(term)
+  );
+});
+
+function extractStatus(err: unknown): number | null {
+  if (!err || typeof err !== "object") return null;
+  const candidate = err as { status?: unknown; statusCode?: unknown };
+  if (typeof candidate.status === "number") return candidate.status;
+  if (typeof candidate.statusCode === "number") return candidate.statusCode;
+  return null;
+}
+
+const deliveriesErrorStatus = computed(() =>
+  extractStatus(deliveriesQuery.error.value)
+);
+const quarantineErrorStatus = computed(() =>
+  extractStatus(quarantineQuery.error.value)
+);
+
+function formatEventLabel(eventType: string): string {
+  const known: Record<string, string> = {
+    EconsentReconsentRequired: "eConsent Re-consent Required",
+    ProtocolAmendmentPublished: "Protocol Amendment Published",
+    QueryOpened: "Query Opened (Folio eCRF)",
+  };
+  if (known[eventType]) return known[eventType];
+  return eventType.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+function formatChannelLabel(channelKind: string): string {
+  if (channelKind === "InProcess") return "In-Process";
+  return channelKind;
+}
+
+function formatOutcomeLabel(status: string): string {
+  const labels: Record<string, string> = {
+    Delivered: "Delivered",
+    RetryScheduled: "Retry Scheduled",
+    FailedTerminal: "Failed",
+    Pending: "Pending",
+    Claimed: "In Progress",
+  };
+  return labels[status] ?? status;
+}
+
+function outcomeClass(status: string): string {
+  if (status === "Delivered") return "outcome-delivered";
+  if (status === "RetryScheduled") return "outcome-retry";
+  if (status === "FailedTerminal") return "outcome-failed";
+  return "outcome-pending";
+}
+
+function formatRecipientLabel(endpoint: string): string {
+  if (!endpoint.startsWith("http")) return endpoint;
+  try {
+    const parsed = new URL(endpoint);
+    return parsed.hostname;
+  } catch {
+    return endpoint;
+  }
+}
+
+function formatStreamLabel(streamKey: string): string {
+  return streamKey.replace(/:/g, " / ");
+}
+
+function formatQuarantineReason(reason: string): string {
+  const labels: Record<string, string> = {
+    MaxAttemptsExceeded: "Max Attempts Exceeded",
+    PoisonConsumerError: "Consumer Rejection",
+    MalformedEnvelope: "Malformed Event Envelope",
+  };
+  return labels[reason] ?? reason;
+}
+
+function resetDeliveryFilters(): void {
+  statusFilter.value = "";
+  channelFilter.value = "";
+  searchFilter.value = "";
+}
+
+function openRequeueDrawer(item: OutboxQuarantineItem): void {
+  selectedQuarantine.value = item;
+  requeueReason.value = "";
+  requeueError.value = null;
+  requeueErrorStatus.value = null;
+  requeueSuccessMessage.value = null;
+}
+
+function closeRequeueDrawer(): void {
+  selectedQuarantine.value = null;
+  requeueReason.value = "";
+  requeueError.value = null;
+  requeueErrorStatus.value = null;
+}
+
+async function submitRequeue(): Promise<void> {
+  if (!selectedQuarantine.value) return;
+  const trimmed = requeueReason.value.trim();
+  if (!trimmed) {
+    requeueError.value = "An audit reason for change is required.";
+    return;
+  }
+  requeueError.value = null;
+  requeueErrorStatus.value = null;
+  try {
+    await requeueMutation.mutateAsync({
+      quarantineId: selectedQuarantine.value.quarantine_id,
+      reason: trimmed,
+    });
+    requeueSuccessMessage.value = `Requeued ${formatEventLabel(selectedQuarantine.value.event_type)} for relay processing.`;
+    closeRequeueDrawer();
+  } catch (err: unknown) {
+    const status = extractStatus(err);
+    requeueErrorStatus.value = status;
+    if (status === 403) {
+      requeueError.value =
+        "Access denied (403 Forbidden): platform operator authority is required to requeue quarantined events.";
+    } else if (status === 409) {
+      requeueError.value =
+        "Requeue conflict (409 Conflict): this event was already requeued or claimed concurrently.";
+    } else {
+      requeueError.value =
+        err instanceof Error ? err.message : "Failed to requeue event.";
+    }
+  }
+}
+</script>
+
 <template>
-  <div id="section-notifications" class="dashboard-section active">
-    <div class="section-header">
-      <h1>Notifications & Action-Items</h1>
+  <div id="section-notifications" class="ops-page">
+    <header class="ops-header">
+      <h1>Deferred Notifications &amp; Outbox Operations</h1>
       <p>
-        Authorized notification and task management queue with 21 CFR Part 11
-        compliant state transitions.
+        Per-recipient clinical delivery outcomes and authorized outbox
+        quarantine recovery.
       </p>
+    </header>
+
+    <ClinicalTabs
+      v-model="activeTab"
+      :tabs="tabs"
+      variant="underline"
+      aria-label="Outbox Views"
+    />
+
+    <div
+      v-if="activeTab === 'deliveries' && quarantinedCount > 0"
+      class="quarantine-alert-strip"
+      role="status"
+    >
+      <p>
+        {{ quarantinedCount }} quarantined outbox
+        {{ quarantinedCount === 1 ? "event is" : "events are" }} holding back
+        aggregate streams.
+      </p>
+      <button
+        id="btn-review-quarantined"
+        type="button"
+        class="ops-btn"
+        @click="activeTab = 'quarantine'"
+      >
+        Review Quarantined Outbox
+      </button>
     </div>
 
-    <!-- Filters Row -->
-    <div class="card" style="margin-bottom: 24px">
-      <div
-        style="display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap"
-      >
-        <div class="form-group" style="flex: 1; min-width: 150px">
-          <label
-            for="filter-category"
-            style="margin-bottom: 6px; font-weight: 600; font-size: 0.85rem"
-            >Category</label
-          >
-          <select
-            id="filter-category"
-            v-model="store.filters.category"
-            style="
-              width: 100%;
-              padding: 8px;
-              border: 1px solid var(--border);
-              border-radius: 6px;
-            "
-            @change="onFilterChange"
-          >
-            <option value="">All Categories</option>
-            <option value="ALERTS">ALERTS</option>
-            <option value="SYSTEM">SYSTEM</option>
-            <option value="ACTION_ITEMS">ACTION_ITEMS</option>
-          </select>
-        </div>
-        <div class="form-group" style="flex: 1; min-width: 150px">
-          <label
-            for="filter-priority"
-            style="margin-bottom: 6px; font-weight: 600; font-size: 0.85rem"
-            >Priority</label
-          >
-          <select
-            id="filter-priority"
-            v-model="store.filters.priority"
-            style="
-              width: 100%;
-              padding: 8px;
-              border: 1px solid var(--border);
-              border-radius: 6px;
-            "
-            @change="onFilterChange"
-          >
-            <option value="">All Priorities</option>
-            <option value="LOW">LOW</option>
-            <option value="MEDIUM">MEDIUM</option>
-            <option value="HIGH">HIGH</option>
-            <option value="CRITICAL">CRITICAL</option>
-          </select>
-        </div>
-        <div class="form-group" style="flex: 1; min-width: 150px">
-          <label
-            for="filter-status"
-            style="margin-bottom: 6px; font-weight: 600; font-size: 0.85rem"
-            >Status</label
-          >
-          <select
-            id="filter-status"
-            v-model="store.filters.status"
-            style="
-              width: 100%;
-              padding: 8px;
-              border: 1px solid var(--border);
-              border-radius: 6px;
-            "
-            @change="onFilterChange"
-          >
-            <option value="">All Statuses</option>
-            <option value="OPEN">OPEN</option>
-            <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
-            <option value="RESOLVED">RESOLVED</option>
-          </select>
-        </div>
+    <div
+      v-if="requeueSuccessMessage"
+      class="ops-banner ops-banner-success"
+      role="status"
+    >
+      {{ requeueSuccessMessage }}
+    </div>
+
+    <!-- Recipient Deliveries Tab -->
+    <section
+      v-if="activeTab === 'deliveries'"
+      class="ops-panel"
+      aria-label="Recipient Deliveries"
+    >
+      <div class="ops-toolbar">
+        <label class="sr-only" for="filter-status">Status</label>
+        <select id="filter-status" v-model="statusFilter" class="ops-select">
+          <option value="">All Statuses</option>
+          <option value="Delivered">Delivered</option>
+          <option value="RetryScheduled">Retry Scheduled</option>
+          <option value="FailedTerminal">Failed</option>
+          <option value="Pending">Pending</option>
+        </select>
+
+        <label class="sr-only" for="filter-channel">Channel</label>
+        <select id="filter-channel" v-model="channelFilter" class="ops-select">
+          <option value="">All Channels</option>
+          <option value="Webhook">Webhook</option>
+          <option value="InProcess">In-Process</option>
+          <option value="WebSocket">WebSocket</option>
+        </select>
+
+        <label class="sr-only" for="filter-search"
+          >Filter by event or recipient</label
+        >
+        <input
+          id="filter-search"
+          v-model="searchFilter"
+          type="text"
+          class="ops-input"
+          placeholder="Filter by event or recipient..."
+        />
+
         <button
           id="btn-reset-filters"
-          class="btn"
-          style="padding: 8px 16px"
-          @click="resetFilters"
+          type="button"
+          class="ops-btn"
+          @click="resetDeliveryFilters"
         >
           Reset Filters
         </button>
       </div>
-    </div>
 
-    <!-- Status Banners -->
-    <!-- Loading State -->
-    <div
-      v-if="store.loading"
-      id="notifications-loading"
-      style="text-align: center; padding: 48px"
-    >
-      <span
-        style="font-size: 1.2rem; color: var(--semantic-color-text-secondary)"
-        >Loading notifications...</span
-      >
-    </div>
-
-    <!-- 403 Forbidden State -->
-    <div
-      v-else-if="store.errorStatus === 403"
-      id="notifications-error-403"
-      class="card"
-      style="
-        border-left: 4px solid var(--error);
-        background-color: var(--error-bg);
-        padding: 24px;
-      "
-    >
-      <div style="display: flex; gap: 16px; align-items: flex-start">
-        <span style="font-size: 2rem"
-          ><ClinicalIcon name="x-circle" :size="16"
-        /></span>
-        <div>
-          <h2
-            style="
-              color: var(--error);
-              font-weight: bold;
-              font-size: 1.15rem;
-              margin: 0 0 8px;
-            "
-          >
-            Access Denied (403 Forbidden)
-          </h2>
-          <p style="color: var(--neutral-dark); font-size: 0.95rem">
-            You do not have the required permissions or context to access these
-            notification resources.
-          </p>
-        </div>
+      <div v-if="deliveriesQuery.isPending.value" class="ops-state">
+        Loading delivery outcomes...
       </div>
-    </div>
-
-    <!-- Generic Error State -->
-    <div
-      v-else-if="store.error"
-      id="notifications-error-generic"
-      class="card"
-      style="
-        border-left: 4px solid var(--warning);
-        background-color: var(--warning-bg);
-        padding: 24px;
-      "
-    >
-      <div style="display: flex; gap: 16px; align-items: flex-start">
-        <span style="font-size: 2rem"
-          ><ClinicalIcon name="alert-triangle" :size="16"
-        /></span>
-        <div>
-          <h2
-            style="
-              color: var(--warning);
-              font-weight: bold;
-              font-size: 1.15rem;
-              margin: 0 0 8px;
-            "
-          >
-            Failed to Load Notifications
-          </h2>
-          <p style="color: var(--neutral-dark); font-size: 0.95rem">
-            {{ store.error }}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Empty State -->
-    <div
-      v-else-if="store.notifications.length === 0"
-      id="notifications-empty"
-      class="card"
-      style="
-        text-align: center;
-        padding: 48px;
-        color: var(--semantic-color-text-secondary);
-        font-style: italic;
-      "
-    >
-      No notifications found matching the active filters.
-    </div>
-
-    <!-- Notifications List -->
-    <div
-      v-else
-      id="notifications-list"
-      style="display: flex; flex-direction: column; gap: 16px"
-    >
       <div
-        v-for="notif in store.notifications"
-        :key="notif.id"
-        class="card notification-card"
-        style="
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-          border-left: 5px solid var(--accent);
-        "
+        v-else-if="deliveriesErrorStatus === 403"
+        id="notifications-error-403"
+        class="ops-state ops-state-error"
+        role="alert"
       >
-        <div
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            flex-wrap: wrap;
-            gap: 12px;
-          "
-        >
-          <div style="display: flex; gap: 8px; flex-wrap: wrap">
-            <span
-              class="badge category-badge"
-              style="
-                background-color: var(--semantic-badge-draft-bg);
-                color: var(--semantic-badge-draft-text);
-                border: 1px solid var(--semantic-badge-draft-border);
-              "
-              >{{ notif.category }}</span
-            >
-            <span
-              class="badge priority-badge"
-              :style="getPriorityStyle(notif.priority)"
-              >{{ notif.priority }}</span
-            >
-            <span
-              class="badge status-badge"
-              :style="getStatusStyle(notif.status)"
-              >{{ notif.status }}</span
-            >
-            <span
-              class="badge delivery-badge"
-              style="
-                background-color: var(--semantic-color-surface-header);
-                color: var(--semantic-color-text-secondary);
-                border-color: var(--semantic-color-border-control);
-              "
-              >{{ notif.delivery_state }}</span
-            >
-          </div>
-          <span
-            class="timestamp"
-            style="
-              font-size: 0.8rem;
-              color: var(--semantic-color-text-secondary);
-            "
-            >{{ formatTimestamp(notif.created_at) }}</span
-          >
-        </div>
-
-        <div
-          class="message-content"
-          style="
-            font-size: 1.05rem;
-            font-weight: 500;
-            color: var(--text-main);
-            word-break: break-word;
-          "
-        >
-          {{ notif.message_content }}
-        </div>
-
-        <div
-          style="
-            font-size: 0.85rem;
-            color: var(--semantic-color-text-secondary);
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-          "
-        >
-          <div class="target-context">
-            <strong>Recipient Context:</strong>
-            <span v-if="notif.recipient_user_id || notif.recipient_role">
-              <span v-if="notif.recipient_user_id" style="margin-right: 12px"
-                >User: <code>{{ notif.recipient_user_id }}</code></span
-              >
-              <span v-if="notif.recipient_role"
-                >Role: <code>{{ notif.recipient_role }}</code></span
-              >
-            </span>
-            <span
-              v-else
-              class="global-indicator"
-              style="
-                font-style: italic;
-                color: var(--semantic-color-text-secondary);
-              "
-              >Global / Broadcast</span
-            >
-          </div>
-          <div v-if="notif.related_entity_id" class="linkage">
-            <strong>Related:</strong>
-            <code
-              >{{ notif.related_entity_type }} ({{
-                notif.related_entity_id
-              }})</code
-            >
-          </div>
-        </div>
-
-        <!-- Action Controls -->
-        <div
-          style="
-            display: flex;
-            justify-content: flex-end;
-            gap: 12px;
-            margin-top: 8px;
-            border-top: 1px dashed var(--border);
-            padding-top: 12px;
-          "
-        >
-          <button
-            class="btn btn-goto"
-            style="
-              padding: 6px 12px;
-              font-size: 0.8rem;
-              background-color: var(--semantic-color-surface-header);
-              border: 1px solid var(--semantic-color-text-secondary);
-              color: var(--primary);
-            "
-            @click="goToTarget(notif)"
-          >
-            Go to Target
-          </button>
-          <button
-            v-if="notif.status === 'OPEN'"
-            class="btn btn-acknowledge"
-            style="padding: 6px 12px; font-size: 0.8rem"
-            @click="openActionModal(notif, 'acknowledge')"
-          >
-            Acknowledge
-          </button>
-          <button
-            v-if="notif.status === 'OPEN' || notif.status === 'ACKNOWLEDGED'"
-            class="btn btn-primary btn-resolve"
-            style="padding: 6px 12px; font-size: 0.8rem"
-            @click="openActionModal(notif, 'resolve')"
-          >
-            Resolve
-          </button>
-        </div>
+        <ClinicalIcon name="x-circle" :size="16" />
+        <span>
+          Access Denied (403 Forbidden): platform operator authority is required
+          to view operational notification deliveries.
+        </span>
       </div>
-    </div>
-
-    <!-- Justification Modal -->
-    <ClinicalModal
-      v-model="showModal"
-      :teleport="false"
-      overlay-id="justification-modal"
-      dialog-class="modal"
-      title="21 CFR Part 11 Justification Reason Required"
-      @close="closeModal"
-    >
-      <p
-        style="
-          font-size: 0.9rem;
-          color: var(--semantic-color-text-secondary);
-          margin-bottom: 12px;
-        "
-      >
-        To complete this transition, you must provide a justification change
-        reason:
-      </p>
-
-      <!-- Inline Modal Error Banner -->
       <div
-        v-if="modalError"
-        id="modal-error"
-        style="
-          background-color: var(--error-bg);
-          border: 1px solid var(--error);
-          color: var(--error);
-          padding: 8px;
-          border-radius: 4px;
-          margin-bottom: 12px;
-          font-size: 0.85rem;
-        "
+        v-else-if="deliveriesQuery.isError.value"
+        class="ops-state ops-state-error"
+        role="alert"
       >
-        {{ modalError }}
+        <ClinicalIcon name="alert-triangle" :size="16" />
+        <span>{{
+          deliveriesQuery.error.value?.message || "Failed to load deliveries."
+        }}</span>
       </div>
-
-      <div class="form-group" style="margin-bottom: 12px">
-        <label
-          for="modal-reason-select"
-          style="display: block; margin-bottom: 4px; font-weight: 600"
-          >Standard Reason</label
-        >
-        <select
-          id="modal-reason-select"
-          v-model="selectedReason"
-          style="
-            width: 100%;
-            padding: 8px;
-            border: 1px solid var(--border);
-            border-radius: 6px;
-          "
-        >
-          <option value="Action completed successfully">
-            Action completed successfully
-          </option>
-          <option value="Notification reviewed and logged">
-            Notification reviewed and logged
-          </option>
-          <option value="Clinical event acknowledged">
-            Clinical event acknowledged
-          </option>
-          <option value="Corrective action documented">
-            Corrective action documented
-          </option>
-          <option value="Other">Other (specify custom explanation)</option>
-        </select>
+      <div v-else-if="filteredDeliveries.length === 0" class="ops-state">
+        No recipient deliveries match the active filters.
       </div>
+      <div v-else class="ops-table-wrap">
+        <table id="recipient-deliveries-table" class="ops-table">
+          <thead>
+            <tr>
+              <th scope="col">Event</th>
+              <th scope="col">Recipient</th>
+              <th scope="col">Channel</th>
+              <th scope="col">Outcome</th>
+              <th scope="col" class="num-col">Attempts</th>
+              <th scope="col">Next Retry / Last Attempt</th>
+              <th scope="col">Last Error</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in filteredDeliveries" :key="row.delivery_id">
+              <td class="primary-cell">
+                {{ formatEventLabel(row.event_type) }}
+              </td>
+              <td>{{ formatRecipientLabel(row.endpoint) }}</td>
+              <td>{{ formatChannelLabel(row.channel_kind) }}</td>
+              <td>
+                <span :class="['outcome-text', outcomeClass(row.status)]">
+                  {{ formatOutcomeLabel(row.status) }}
+                </span>
+              </td>
+              <td class="num-col tabular-nums">
+                {{ row.attempts }} / {{ row.max_attempts }}
+              </td>
+              <td class="tabular-nums">
+                <ClinicalTimestamp
+                  :value="
+                    row.next_attempt_at ||
+                    row.delivered_at ||
+                    row.failed_at ||
+                    row.eligible_at
+                  "
+                  :label="row.status === 'RetryScheduled' ? 'Retry' : undefined"
+                />
+              </td>
+              <td class="error-cell">{{ row.last_error || "—" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-      <div class="form-group">
-        <label
-          for="modal-custom-reason"
-          style="display: block; margin-bottom: 4px; font-weight: 600"
-          >Custom Explanation</label
+    <!-- Quarantined Outbox Tab -->
+    <section v-else class="ops-panel" aria-label="Quarantined Outbox">
+      <div class="ops-toolbar">
+        <label class="sr-only" for="filter-quarantine"
+          >Filter quarantined streams</label
         >
-        <textarea
-          id="modal-custom-reason"
-          v-model="customReason"
-          placeholder="Provide details if required or if 'Other' is selected..."
-          style="
-            width: 100%;
-            height: 80px;
-            padding: 8px;
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            resize: none;
-          "
+        <input
+          id="filter-quarantine"
+          v-model="quarantineSearch"
+          type="text"
+          class="ops-input"
+          placeholder="Filter by stream, event, or reason..."
         />
       </div>
 
-      <template #footer>
-        <button
-          id="btn-cancel-modal"
-          type="button"
-          class="btn"
-          @click="closeModal"
+      <div v-if="quarantineQuery.isPending.value" class="ops-state">
+        Loading quarantined outbox streams...
+      </div>
+      <div
+        v-else-if="quarantineErrorStatus === 403"
+        id="quarantine-error-403"
+        class="ops-state ops-state-error"
+        role="alert"
+      >
+        <ClinicalIcon name="x-circle" :size="16" />
+        <span>
+          Access Denied (403 Forbidden): platform operator authority is required
+          to inspect quarantined outbox streams.
+        </span>
+      </div>
+      <div
+        v-else-if="quarantineQuery.isError.value"
+        class="ops-state ops-state-error"
+        role="alert"
+      >
+        <ClinicalIcon name="alert-triangle" :size="16" />
+        <span>{{
+          quarantineQuery.error.value?.message ||
+          "Failed to load quarantined outbox."
+        }}</span>
+      </div>
+      <div v-else-if="filteredQuarantine.length === 0" class="ops-state">
+        No quarantined outbox events are currently holding back aggregate
+        streams.
+      </div>
+      <div v-else class="ops-table-wrap">
+        <table id="quarantined-outbox-table" class="ops-table">
+          <thead>
+            <tr>
+              <th scope="col">Aggregate Stream</th>
+              <th scope="col">Event</th>
+              <th scope="col" class="num-col">Attempts</th>
+              <th scope="col">Quarantine Reason</th>
+              <th scope="col">Quarantined At</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in filteredQuarantine" :key="item.quarantine_id">
+              <td class="primary-cell">
+                {{ formatStreamLabel(item.stream_key) }}
+              </td>
+              <td>{{ formatEventLabel(item.event_type) }}</td>
+              <td class="num-col tabular-nums">{{ item.attempts }}</td>
+              <td>{{ formatQuarantineReason(item.reason) }}</td>
+              <td class="tabular-nums">
+                <ClinicalTimestamp :value="item.quarantined_at" />
+              </td>
+              <td>
+                <button
+                  type="button"
+                  class="ops-btn ops-btn-primary"
+                  @click="openRequeueDrawer(item)"
+                >
+                  Requeue
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <ClinicalDrawer
+      :open="selectedQuarantine !== null"
+      title="Requeue Quarantined Event"
+      subtitle="Atomically returns this event to pending and unblocks its aggregate stream."
+      size="md"
+      :restore-focus="true"
+      @close="closeRequeueDrawer"
+    >
+      <div v-if="selectedQuarantine" class="drawer-body">
+        <dl class="drawer-summary">
+          <div>
+            <dt>Event</dt>
+            <dd>{{ formatEventLabel(selectedQuarantine.event_type) }}</dd>
+          </div>
+          <div>
+            <dt>Aggregate Stream</dt>
+            <dd>{{ formatStreamLabel(selectedQuarantine.stream_key) }}</dd>
+          </div>
+          <div>
+            <dt>Last Error</dt>
+            <dd>{{ selectedQuarantine.last_error || "—" }}</dd>
+          </div>
+        </dl>
+
+        <div
+          v-if="requeueError"
+          class="ops-banner ops-banner-error"
+          role="alert"
         >
-          Cancel
-        </button>
-        <button
-          id="btn-submit-modal"
-          type="button"
-          class="btn btn-primary"
-          :disabled="!isReasonValid"
-          @click="submitAction"
-        >
-          Confirm
-        </button>
+          {{ requeueError }}
+        </div>
+
+        <label class="drawer-label" for="requeue-reason-input">
+          Reason for change (required for audit trail)
+        </label>
+        <textarea
+          id="requeue-reason-input"
+          v-model="requeueReason"
+          rows="3"
+          class="ops-textarea"
+          placeholder="Describe why the downstream issue is resolved and safe to replay..."
+        />
+      </div>
+
+      <template #footer="{ close }">
+        <div class="drawer-footer">
+          <button type="button" class="ops-btn" @click="close">Cancel</button>
+          <button
+            id="btn-confirm-requeue"
+            type="button"
+            class="ops-btn ops-btn-primary"
+            :disabled="requeueMutation.isPending.value || !requeueReason.trim()"
+            @click="submitRequeue"
+          >
+            {{
+              requeueMutation.isPending.value
+                ? "Requeuing..."
+                : "Confirm Requeue"
+            }}
+          </button>
+        </div>
       </template>
-    </ClinicalModal>
+    </ClinicalDrawer>
   </div>
 </template>
 
-<script setup>
-import { onMounted, ref, computed } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui/components";
-import { useRouter } from "vue-router";
-import { useNotificationsStore } from "../stores/notifications";
-
-const store = useNotificationsStore();
-const router = useRouter();
-
-const getDeepLink = (notif) => {
-  const category = (notif.category || "").toUpperCase();
-  const entityType = (notif.related_entity_type || "").toUpperCase();
-
-  // Try to find if there is an associated study/site/subject/visit context
-  const studyId = notif.study_id || notif.studyId || "STUDY-USDM-001";
-  const siteId = notif.site_id || notif.siteId || "SITE-001";
-  const subjectId =
-    notif.subject_id ||
-    notif.subjectId ||
-    notif.related_entity_id ||
-    "SUBJ-001";
-  const visitId = notif.visit_id || notif.visitId || "Screening";
-
-  const query = { studyId, siteId, subjectId, visitId };
-
-  if (
-    category === "ECRF_QUERY" ||
-    category === "DISCREPANCY" ||
-    entityType === "FORM" ||
-    entityType === "QUERY" ||
-    category === "ALERTS"
-  ) {
-    return { name: "ecrf", query };
-  } else if (
-    category === "ETMF_EXPIRATION" ||
-    category === "DOCUMENT" ||
-    entityType === "DOCUMENT"
-  ) {
-    return { name: "etmf", query };
-  } else if (
-    category === "SITE_TICKET" ||
-    category === "ACTION_ITEM" ||
-    category === "ACTION_ITEMS" ||
-    entityType === "TICKET"
-  ) {
-    return { name: "ctms", query };
-  }
-
-  return { name: "ctms", query };
-};
-
-const goToTarget = (notif) => {
-  const target = getDeepLink(notif);
-  router.push(target);
-};
-
-// Modal properties
-const showModal = ref(false);
-const selectedReason = ref("Action completed successfully");
-const customReason = ref("");
-const modalError = ref(null);
-const currentNotif = ref(null);
-const actionType = ref(null); // "acknowledge" or "resolve"
-
-const onFilterChange = async () => {
-  await store.fetchNotifications();
-};
-
-const resetFilters = async () => {
-  store.filters.category = "";
-  store.filters.priority = "";
-  store.filters.status = "";
-  await store.fetchNotifications();
-};
-
-// Style mapping helpers
-const getPriorityStyle = (priority) => {
-  switch (priority) {
-    case "CRITICAL":
-      return "background-color: var(--semantic-badge-error-bg); border-color: var(--semantic-badge-error-border); color: var(--semantic-badge-error-text);";
-    case "HIGH":
-      return "background-color: var(--semantic-color-orange-bg); border-color: var(--semantic-color-orange-border); color: var(--semantic-color-orange-text);";
-    case "MEDIUM":
-      return "background-color: var(--semantic-badge-warning-bg); border-color: var(--semantic-badge-warning-border); color: var(--semantic-badge-warning-text);";
-    case "LOW":
-    default:
-      return "background-color: var(--semantic-badge-draft-bg); border-color: var(--semantic-badge-draft-border); color: var(--semantic-badge-draft-text);";
-  }
-};
-
-const getStatusStyle = (status) => {
-  switch (status) {
-    case "RESOLVED":
-      return "background-color: var(--semantic-badge-locked-bg); border-color: var(--semantic-badge-locked-border); color: var(--semantic-badge-locked-text);";
-    case "ACKNOWLEDGED":
-      return "background-color: var(--semantic-badge-verified-bg); border-color: var(--semantic-badge-verified-border); color: var(--semantic-badge-verified-text);";
-    case "OPEN":
-    default:
-      return "background-color: var(--semantic-badge-frozen-bg); border-color: var(--semantic-badge-frozen-border); color: var(--semantic-badge-frozen-text);";
-  }
-};
-
-const formatTimestamp = (created_at) => {
-  if (!created_at) return "";
-  try {
-    const d = new Date(created_at);
-    return d.toLocaleString();
-  } catch {
-    return created_at;
-  }
-};
-
-// Modal action triggers
-const openActionModal = (notif, action) => {
-  currentNotif.value = notif;
-  actionType.value = action;
-  selectedReason.value = "Action completed successfully";
-  customReason.value = "";
-  modalError.value = null;
-  showModal.value = true;
-};
-
-const closeModal = () => {
-  showModal.value = false;
-  currentNotif.value = null;
-  actionType.value = null;
-  modalError.value = null;
-};
-
-// Computed validation of change reason
-const isReasonValid = computed(() => {
-  if (selectedReason.value === "Other") {
-    return customReason.value.trim().length > 0;
-  }
-  return selectedReason.value.trim().length > 0;
-});
-
-const submitAction = async () => {
-  if (!isReasonValid.value) return;
-
-  const reason =
-    selectedReason.value === "Other"
-      ? customReason.value.trim()
-      : selectedReason.value.trim();
-  modalError.value = null;
-
-  try {
-    if (actionType.value === "acknowledge") {
-      await store.acknowledge(currentNotif.value.id, reason);
-    } else if (actionType.value === "resolve") {
-      await store.resolve(currentNotif.value.id, reason);
-    }
-    closeModal();
-  } catch (err) {
-    modalError.value =
-      err.message ||
-      "Action failed due to server transition validation constraints.";
-  }
-};
-
-onMounted(async () => {
-  await store.fetchNotifications();
-});
-</script>
-
 <style scoped>
-.notification-card {
-  transition:
-    border-color 0.2s,
-    background-color 0.2s;
-}
-.notification-card:hover {
-  box-shadow: var(--shadow-sm);
-  border-color: var(--accent-light) !important;
-}
+.ops-page { max-width: 1280px; margin: 0 auto; padding: 24px; }
+.ops-header { margin-bottom: 16px; }
+.ops-header h1 { font-size: 1.25rem; font-weight: 700; color: var(--semantic-color-text-primary, #0f172a); margin: 0 0 4px; }
+.ops-header p, .ops-state { font-size: 0.8125rem; color: var(--semantic-color-text-secondary, #475569); margin: 0; }
+.quarantine-alert-strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0; padding: 10px 16px; background: var(--semantic-color-surface-card, #fff); border: 1px solid var(--semantic-color-border-subtle, #e2e8f0); border-left: 4px solid #d97706; border-radius: 6px; font-size: 0.8125rem; }
+.quarantine-alert-strip p { margin: 0; font-weight: 500; color: var(--semantic-color-text-primary, #0f172a); }
+.ops-panel { margin-top: 16px; background: var(--semantic-color-surface-card, #fff); border: 1px solid var(--semantic-color-border-subtle, #e2e8f0); border-radius: 8px; overflow: hidden; }
+.ops-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--semantic-color-border-subtle, #e2e8f0); }
+.ops-select, .ops-input, .ops-textarea, .ops-btn { font-size: 0.8125rem; color: var(--semantic-color-text-primary, #0f172a); background: var(--semantic-color-surface-card, #fff); border: 1px solid var(--semantic-color-border-control, #cbd5e1); border-radius: 6px; padding: 6px 10px; }
+.ops-select { min-width: 150px; }
+.ops-input { flex: 1; min-width: 220px; }
+.ops-textarea { width: 100%; box-sizing: border-box; }
+.ops-btn { padding: 6px 12px; font-weight: 500; cursor: pointer; }
+.ops-btn-primary { background: #1e293b; border-color: #1e293b; color: #fff; }
+.ops-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.ops-table-wrap { overflow-x: auto; }
+.ops-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.8125rem; }
+.ops-table th { padding: 10px 16px; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--semantic-color-text-secondary, #475569); background: var(--semantic-color-surface-header, #f8fafc); border-bottom: 1px solid var(--semantic-color-border-subtle, #e2e8f0); }
+.ops-table td { padding: 12px 16px; border-bottom: 1px solid var(--semantic-color-border-subtle, #e2e8f0); color: var(--semantic-color-text-secondary, #334155); }
+.primary-cell, .drawer-summary dd, .drawer-label { font-weight: 500; color: var(--semantic-color-text-primary, #0f172a); }
+.num-col { text-align: right; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.outcome-text, .drawer-summary dt, .drawer-label { font-weight: 600; }
+.outcome-delivered { color: #047857; }
+.outcome-retry { color: #b45309; }
+.outcome-failed { color: #be123c; }
+.outcome-pending, .drawer-summary dt { color: #475569; }
+.error-cell { max-width: 320px; }
+.ops-state { display: flex; align-items: center; gap: 8px; padding: 32px 16px; font-size: 0.875rem; }
+.ops-state-error { color: #b91c1c; }
+.ops-banner { margin: 12px 0; padding: 10px 14px; border-radius: 6px; font-size: 0.8125rem; }
+.ops-banner-success { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+.ops-banner-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.drawer-body, .drawer-summary { margin: 0; display: flex; flex-direction: column; gap: 12px; font-size: 0.8125rem; }
+.drawer-summary dd { margin: 2px 0 0; }
+.drawer-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 </style>

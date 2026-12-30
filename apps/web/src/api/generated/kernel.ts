@@ -140,6 +140,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/operations/notifications/deliveries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists tenant-scoped per-recipient deferred notification delivery outcomes for authorized operators. */
+    get: operations["KernelListOperationalNotificationDeliveries"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/operations/outbox/quarantine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists tenant-scoped quarantined outbox messages holding back aggregate streams. */
+    get: operations["KernelListQuarantinedOutboxMessages"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/operations/outbox/quarantine/{quarantineId}/requeue": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Atomically returns a quarantined outbox message to pending with audit attribution. */
+    post: operations["KernelRequeueQuarantinedOutboxMessage"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/nodes": {
     parameters: {
       query?: never;
@@ -1728,6 +1779,18 @@ export interface components {
       /** Format: date-time */
       eligible_at: string;
       deduplication_key: string;
+      status: string;
+      /** Format: int32 */
+      attempts: number | string;
+      /** Format: int32 */
+      max_attempts: number | string;
+      /** Format: date-time */
+      next_attempt_at: null | string;
+      /** Format: date-time */
+      delivered_at: null | string;
+      /** Format: date-time */
+      failed_at: null | string;
+      last_error: null | string;
     };
     Kernel_KernelEngineVersionResponse: {
       name: string;
@@ -1997,11 +2060,60 @@ export interface components {
       participant_impacts: components["schemas"]["Kernel_KernelParticipantSimulationImpactResponse"][];
       hidden: components["schemas"]["Kernel_KernelHiddenObjectsResponse"];
     };
+    Kernel_KernelOperationalNotificationDeliveriesResponse: {
+      correlation_id: string;
+      items: components["schemas"]["Kernel_KernelEligibleNotificationDeliveryResponse"][];
+      /** Format: int32 */
+      total_count: number | string;
+      /** Format: int32 */
+      limit: number | string;
+      /** Format: int32 */
+      offset: number | string;
+    };
     Kernel_KernelOrganizationSummaryResponse: {
       ref: string;
       code: string;
       name: string;
       kind: string;
+    };
+    Kernel_KernelOutboxQuarantineItemResponse: {
+      /** Format: uuid */
+      quarantine_id: string;
+      /** Format: uuid */
+      outbox_message_id: string;
+      /** Format: uuid */
+      event_id: string;
+      stream_key: string;
+      event_type: string;
+      /** Format: int32 */
+      attempts: number | string;
+      reason: string;
+      last_error: null | string;
+      /** Format: date-time */
+      enqueued_at: string;
+      /** Format: date-time */
+      quarantined_at: string;
+      /** Format: date-time */
+      requeued_at: null | string;
+      requeued_by: null | string;
+      requeue_reason: null | string;
+    };
+    Kernel_KernelOutboxQuarantineResponse: {
+      correlation_id: string;
+      items: components["schemas"]["Kernel_KernelOutboxQuarantineItemResponse"][];
+      /** Format: int32 */
+      total_count: number | string;
+      /** Format: int32 */
+      limit: number | string;
+      /** Format: int32 */
+      offset: number | string;
+    };
+    Kernel_KernelOutboxRequeueRequest: {
+      reason: string;
+    };
+    Kernel_KernelOutboxRequeueResponse: {
+      correlation_id: string;
+      item: components["schemas"]["Kernel_KernelOutboxQuarantineItemResponse"];
     };
     Kernel_KernelParticipantPlannedVisitResponse: {
       visit_id: string;
@@ -2946,6 +3058,175 @@ export interface operations {
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Command.Invalid`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListOperationalNotificationDeliveries: {
+    parameters: {
+      query?: {
+        status?: string;
+        channelKind?: string;
+        eventType?: string;
+        limit?: number | string;
+        offset?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelOperationalNotificationDeliveriesResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListQuarantinedOutboxMessages: {
+    parameters: {
+      query?: {
+        includeRequeued?: boolean;
+        streamKey?: string;
+        eventType?: string;
+        limit?: number | string;
+        offset?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelOutboxQuarantineResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelRequeueQuarantinedOutboxMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quarantineId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelOutboxRequeueRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelOutboxRequeueResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

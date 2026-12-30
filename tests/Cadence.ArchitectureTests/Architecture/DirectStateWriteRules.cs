@@ -29,8 +29,10 @@ public static class DirectStateWriteRules
     /// <summary>
     /// Exact kernel persistence types permitted to invoke <c>DbContext.SaveChanges*</c> under
     /// <c>KernelDbContext.PermitPipelineWrites()</c> (K-TX-2: the command transaction, outbox relay, derived
-    /// activity projection, and notification delivery projection sanctioned by
-    /// ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching), plus the single audited GxP
+    /// activity projection, notification delivery projection sanctioned by
+    /// ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching, and deferred notification
+    /// dispatch / outbox quarantine requeue sanctioned by
+    /// ADR-KERNEL-20261230-deferred-notification-delivery-and-outbox-requeue-semantics), plus the single audited GxP
     /// product write transaction sanctioned by ADR-PLATFORM-20261202-gxp-product-audited-write-transaction.
     /// Adding a type here requires an accepted ADR.
     /// </summary>
@@ -38,9 +40,11 @@ public static class DirectStateWriteRules
     {
         "Cadence.Kernel.Persistence.Commands.KernelCommandTransaction",
         "Cadence.Kernel.Persistence.Outbox.KernelOutboxRelay",
+        "Cadence.Kernel.Persistence.Outbox.KernelOutboxQuarantineService",
         "Cadence.Kernel.Persistence.Activity.KernelActivityProjector",
         "Cadence.Kernel.Persistence.Notifications.KernelClinicalNotificationSubscriptionStore",
         "Cadence.Kernel.Persistence.Notifications.KernelEligibleNotificationStore",
+        "Cadence.Kernel.Persistence.Notifications.KernelNotificationDispatcher",
         "Cadence.Database.GxPProductWriteTransaction",
     };
 

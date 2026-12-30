@@ -83,6 +83,7 @@ public static class KernelPersistenceServiceCollectionExtensions
         configure?.Invoke(options);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.RelayBatchSize);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.ActivityBatchSize);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.NotificationDispatchBatchSize);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ActivityLookBack, TimeSpan.Zero);
 
         services.RemoveAll<KernelBackgroundOptions>();
@@ -91,6 +92,7 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddSingleton<IKernelLeaderLock>(sp => sp.GetRequiredService<KernelLeaderLock>());
         services.TryAddSingleton<KernelOutboxRelay>();
         services.AddHostedService<KernelOutboxRelayService>();
+        services.AddHostedService<KernelNotificationDispatchService>();
         services.AddHostedService<KernelAuditSealingService>();
         services.AddHostedService<KernelLineageCheckService>();
         return services;

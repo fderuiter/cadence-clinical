@@ -238,7 +238,7 @@ public sealed record KernelClinicalNotificationSubscriptionResponse(
             sub.LastStatusReason);
 }
 
-/// <summary>Response representation of an eligible committed-change notification delivery.</summary>
+/// <summary>Response representation of an eligible committed-change notification delivery and its per-recipient outcome.</summary>
 public sealed record KernelEligibleNotificationDeliveryResponse(
     Guid DeliveryId,
     Guid SubscriptionId,
@@ -249,7 +249,14 @@ public sealed record KernelEligibleNotificationDeliveryResponse(
     string ChannelKind,
     string Endpoint,
     DateTimeOffset EligibleAt,
-    string DeduplicationKey)
+    string DeduplicationKey,
+    string Status,
+    int Attempts,
+    int MaxAttempts,
+    DateTimeOffset? NextAttemptAt,
+    DateTimeOffset? DeliveredAt,
+    DateTimeOffset? FailedAt,
+    string? LastError)
 {
     internal static KernelEligibleNotificationDeliveryResponse From(EligibleNotificationDelivery d) =>
         new(
@@ -262,5 +269,12 @@ public sealed record KernelEligibleNotificationDeliveryResponse(
             d.ChannelKind.ToString(),
             d.Endpoint,
             d.EligibleAt,
-            d.DeduplicationKey);
+            d.DeduplicationKey,
+            d.Status.ToString(),
+            d.Attempts,
+            d.MaxAttempts,
+            d.NextAttemptAt,
+            d.DeliveredAt,
+            d.FailedAt,
+            d.LastError);
 }

@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221010338_AddMultiSchemaAuditChainSealKey";
+    public override string LastMigrationId => "20261230110517_AddDeferredNotificationDispatchAndOutboxRequeue";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4717,6 +4717,20 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(128)")
                     .HasColumnName("reason");
 
+                b.Property<string>("RequeueReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("requeue_reason");
+
+                b.Property<DateTimeOffset?>("RequeuedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("requeued_at");
+
+                b.Property<string>("RequeuedBy")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("requeued_by");
+
                 b.Property<string>("StreamKey")
                     .IsRequired()
                     .HasMaxLength(256)
@@ -4746,7 +4760,8 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("TenantId", "OutboxMessageId")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("requeued_at IS NULL");
 
                 b.HasIndex("TenantId", "StreamKey", "QuarantinedAt");
 
@@ -5210,17 +5225,34 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("aggregate_version");
 
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("attempts");
+
                 b.Property<string>("ChannelKind")
                     .IsRequired()
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
                     .HasColumnName("channel_kind");
 
+                b.Property<string>("ClaimedBy")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("claimed_by");
+
+                b.Property<DateTimeOffset?>("ClaimedUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("claimed_until");
+
                 b.Property<string>("DeduplicationKey")
                     .IsRequired()
                     .HasMaxLength(320)
                     .HasColumnType("character varying(320)")
                     .HasColumnName("deduplication_key");
+
+                b.Property<DateTimeOffset?>("DeliveredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("delivered_at");
 
                 b.Property<DateTimeOffset>("EligibleAt")
                     .HasColumnType("timestamp with time zone")
@@ -5242,6 +5274,33 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(200)")
                     .HasColumnName("event_type");
 
+                b.Property<DateTimeOffset?>("FailedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("failed_at");
+
+                b.Property<string>("LastError")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("last_error");
+
+                b.Property<int>("MaxAttempts")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(5)
+                    .HasColumnName("max_attempts");
+
+                b.Property<DateTimeOffset?>("NextAttemptAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_attempt_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasDefaultValue("Pending")
+                    .HasColumnName("status");
+
                 b.Property<string>("SubjectRef")
                     .IsRequired()
                     .HasMaxLength(256)
@@ -5260,6 +5319,8 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "DeduplicationKey")
                     .IsUnique();
+
+                b.HasIndex("TenantId", "Status", "NextAttemptAt");
 
                 b.HasIndex("TenantId", "SubscriptionId", "EligibleAt");
 

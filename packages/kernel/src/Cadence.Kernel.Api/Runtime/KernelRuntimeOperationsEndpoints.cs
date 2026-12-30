@@ -82,6 +82,8 @@ public static class KernelRuntimeOperationsEndpoints
                 KernelErrors.AuthorizationDenied,
                 KernelErrors.CommandInvalid);
 
+        group.MapNotificationAndOutboxOperations();
+
         return endpoints;
     }
 
@@ -339,7 +341,7 @@ public static class KernelRuntimeOperationsEndpoints
             : Results.Json(decision, statusCode: StatusCodes.Status403Forbidden);
     }
 
-    private static async Task<(IResult? Denied, TenantId TenantId)> AuthorizeOperatorAsync(
+    internal static async Task<(IResult? Denied, TenantId TenantId)> AuthorizeOperatorAsync(
         HttpContext httpContext,
         ICurrentActor currentActor,
         IAuthorityStore authorityStore,
