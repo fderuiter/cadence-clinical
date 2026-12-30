@@ -476,27 +476,6 @@ export interface paths {
      */
     post: operations["transition_article_api_v1_knowledge_articles__article_id__transition_post"];
   };
-  "/api/v1/notifications": {
-    /**
-     * List Notifications
-     * @description Retrieve notification records targeted to the current user's user ID or roles.
-     */
-    get: operations["list_notifications_api_v1_notifications_get"];
-  };
-  "/api/v1/notifications/{id}/acknowledge": {
-    /**
-     * Acknowledge Notification
-     * @description Transition notification state from OPEN to ACKNOWLEDGED.
-     */
-    post: operations["acknowledge_notification_api_v1_notifications__id__acknowledge_post"];
-  };
-  "/api/v1/notifications/{id}/resolve": {
-    /**
-     * Resolve Notification
-     * @description Transition notification state from OPEN or ACKNOWLEDGED to RESOLVED.
-     */
-    post: operations["resolve_notification_api_v1_notifications__id__resolve_post"];
-  };
 }
 
 export type webhooks = Record<string, never>;
@@ -3551,71 +3530,6 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
-    /** HTTPValidationError */
-    Notifications_HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["Notifications_ValidationError"][];
-    };
-    /**
-     * NotificationCategory
-     * @enum {string}
-     */
-    Notifications_NotificationCategory: "ALERTS" | "SYSTEM" | "ACTION_ITEMS";
-    /**
-     * NotificationPriority
-     * @enum {string}
-     */
-    Notifications_NotificationPriority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-    /** NotificationResponse */
-    Notifications_NotificationResponse: {
-      /** Id */
-      id: string;
-      /** Recipient User Id */
-      recipient_user_id?: string | null;
-      /** Recipient Role */
-      recipient_role?: string | null;
-      category: components["schemas"]["Notifications_NotificationCategory"];
-      priority: components["schemas"]["Notifications_NotificationPriority"];
-      /** Channels */
-      channels: string;
-      /** Message Content */
-      message_content: string;
-      /** Related Entity Id */
-      related_entity_id?: string | null;
-      /** Related Entity Type */
-      related_entity_type?: string | null;
-      status: components["schemas"]["Notifications_NotificationStatus"];
-      /** Delivery State */
-      delivery_state: string;
-      /** Retries */
-      retries: number;
-      /** Created At */
-      created_at: string;
-      /** Created By */
-      created_by: string;
-      /** Version Index */
-      version_index: number;
-      /** Reason For Change */
-      reason_for_change: string;
-    };
-    /**
-     * NotificationStatus
-     * @enum {string}
-     */
-    Notifications_NotificationStatus: "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
-    /** ValidationError */
-    Notifications_ValidationError: {
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
-      /** Input */
-      input?: unknown;
-      /** Context */
-      ctx?: Record<string, never>;
-    };
   };
   responses: never;
   parameters: never;
@@ -5418,89 +5332,6 @@ export interface operations {
       422: {
         content: {
           "application/json": components["schemas"]["Knowledge_HTTPValidationError"];
-        };
-      };
-    };
-  };
-  /**
-   * List Notifications
-   * @description Retrieve notification records targeted to the current user's user ID or roles.
-   */
-  list_notifications_api_v1_notifications_get: {
-    parameters: {
-      query?: {
-        /** @description Filter by category */
-        category?:
-          components["schemas"]["Notifications_NotificationCategory"] | null;
-        /** @description Filter by priority */
-        priority?:
-          components["schemas"]["Notifications_NotificationPriority"] | null;
-        /** @description Filter by status */
-        status?:
-          components["schemas"]["Notifications_NotificationStatus"] | null;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        content: {
-          "application/json": components["schemas"]["Notifications_NotificationResponse"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        content: {
-          "application/json": components["schemas"]["Notifications_HTTPValidationError"];
-        };
-      };
-    };
-  };
-  /**
-   * Acknowledge Notification
-   * @description Transition notification state from OPEN to ACKNOWLEDGED.
-   */
-  acknowledge_notification_api_v1_notifications__id__acknowledge_post: {
-    parameters: {
-      path: {
-        id: string;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        content: {
-          "application/json": components["schemas"]["Notifications_NotificationResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        content: {
-          "application/json": components["schemas"]["Notifications_HTTPValidationError"];
-        };
-      };
-    };
-  };
-  /**
-   * Resolve Notification
-   * @description Transition notification state from OPEN or ACKNOWLEDGED to RESOLVED.
-   */
-  resolve_notification_api_v1_notifications__id__resolve_post: {
-    parameters: {
-      path: {
-        id: string;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        content: {
-          "application/json": components["schemas"]["Notifications_NotificationResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        content: {
-          "application/json": components["schemas"]["Notifications_HTTPValidationError"];
         };
       };
     };

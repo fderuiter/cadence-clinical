@@ -155,6 +155,9 @@ internal sealed class OutboxQuarantineMessageRecord
     public string? LastError { get; init; }
     public DateTimeOffset EnqueuedAt { get; init; }
     public DateTimeOffset QuarantinedAt { get; init; }
+    public DateTimeOffset? RequeuedAt { get; set; }
+    public string? RequeuedBy { get; set; }
+    public string? RequeueReason { get; set; }
     public string? TraceParent { get; init; }
     public string? TraceState { get; init; }
 }

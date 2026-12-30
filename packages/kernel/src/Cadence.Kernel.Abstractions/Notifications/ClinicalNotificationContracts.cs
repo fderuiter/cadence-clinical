@@ -173,9 +173,28 @@ public interface INotificationChannelProfileProvider
     NotificationChannelProfile GetProfile(NotificationChannelKind kind);
 }
 
+/// <summary>Delivery lifecycle status for a per-recipient deferred notification (<c>WORK-FEAT-776</c>).</summary>
+public enum NotificationDeliveryStatus
+{
+    /// <summary>Staged and awaiting its first dispatch claim.</summary>
+    Pending,
+
+    /// <summary>Claimed by a background dispatch worker with a bounded lease.</summary>
+    Claimed,
+
+    /// <summary>Successfully dispatched to the recipient channel.</summary>
+    Delivered,
+
+    /// <summary>Transient failure recorded; scheduled for exponential backoff retry.</summary>
+    RetryScheduled,
+
+    /// <summary>Exhausted configured retry allowance or hit a terminal error.</summary>
+    FailedTerminal,
+}
+
 /// <summary>
 /// A committed aggregate version that matched an active, currently authorized clinical notification subscription.
-/// Serves as the clean handoff seam for downstream dispatch (<c>CORE-FEAT-747</c>) and resend (<c>CORE-FEAT-748</c>).
+/// Tracks per-recipient deferred delivery state (<c>WORK-FEAT-776</c>, <c>CORE-FEAT-747</c>).
 /// </summary>
 public sealed record EligibleNotificationDelivery(
     Guid DeliveryId,
@@ -188,7 +207,16 @@ public sealed record EligibleNotificationDelivery(
     NotificationChannelKind ChannelKind,
     string Endpoint,
     DateTimeOffset EligibleAt,
-    string DeduplicationKey);
+    string DeduplicationKey,
+    NotificationDeliveryStatus Status = NotificationDeliveryStatus.Pending,
+    int Attempts = 0,
+    int MaxAttempts = 5,
+    DateTimeOffset? NextAttemptAt = null,
+    string? ClaimedBy = null,
+    DateTimeOffset? ClaimedUntil = null,
+    DateTimeOffset? DeliveredAt = null,
+    DateTimeOffset? FailedAt = null,
+    string? LastError = null);
 
 /// <summary>Result of attempting to activate a clinical notification subscription against the effective profile.</summary>
 public sealed record SubscriptionActivationResult(
@@ -210,6 +238,14 @@ public interface IEligibleNotificationStore
     Task<IReadOnlyList<EligibleNotificationDelivery>> ListBySubscriptionAsync(
         TenantId tenant,
         ClinicalNotificationSubscriptionId subscriptionId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Lists tenant-scoped per-recipient delivery outcomes for authorized operational administration (<c>WORK-FEAT-776</c>).
+    /// </summary>
+    Task<NotificationDeliveryPage> ListOperationalAsync(
+        TenantId tenant,
+        NotificationDeliveryQuery query,
         CancellationToken cancellationToken);
 }
 

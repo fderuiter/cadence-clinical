@@ -36,6 +36,9 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/operations/config/activate` | KernelActivateConfigurationRevision | Validates and atomically activates a controlled configuration revision. |
 | `POST` | `/api/v1/kernel/operations/disposition/evaluate` | KernelEvaluateDestructiveDisposition | Evaluates an independent, dual-authorized, Part 11 e-signed destructive disposition request. |
 | `GET` | `/api/v1/kernel/operations/incidents` | KernelListCoreOperationalIncidents | Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs. |
+| `GET` | `/api/v1/kernel/operations/notifications/deliveries` | KernelListOperationalNotificationDeliveries | Lists tenant-scoped per-recipient deferred notification delivery outcomes for authorized operators. |
+| `GET` | `/api/v1/kernel/operations/outbox/quarantine` | KernelListQuarantinedOutboxMessages | Lists tenant-scoped quarantined outbox messages holding back aggregate streams. |
+| `POST` | `/api/v1/kernel/operations/outbox/quarantine/{quarantineId}/requeue` | KernelRequeueQuarantinedOutboxMessage | Atomically returns a quarantined outbox message to pending with audit attribution. |
 | `GET` | `/api/v1/kernel/operations/readiness` | KernelGetCoreOperationalReadiness | Returns authorized per-operation-family readiness and active deployment identity. |
 | `POST` | `/api/v1/kernel/operations/releases/promote` | KernelPromoteRelease | Promotes a digest-pinned release bound to retained qualification evidence. |
 | `POST` | `/api/v1/kernel/operations/requalify` | KernelRequalifyCoreOperationFamily | Triggers fresh readiness requalification for a degraded operation family on the Kernel API host. |

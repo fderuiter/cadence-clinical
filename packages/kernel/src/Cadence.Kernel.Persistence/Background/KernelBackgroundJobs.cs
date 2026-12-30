@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Cadence.Kernel.Diagnostics;
 using Cadence.Kernel.Persistence.Audit;
 using Cadence.Kernel.Persistence.Lineage;
+using Cadence.Kernel.Persistence.Notifications;
 using Cadence.Kernel.Persistence.Outbox;
 
 using Microsoft.Extensions.Hosting;
@@ -39,6 +40,12 @@ public sealed class KernelBackgroundOptions
     /// out of order are still picked up; already-projected events are skipped.
     /// </summary>
     public TimeSpan ActivityLookBack { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long the deferred notification dispatcher waits after a pass with no remaining backlog.</summary>
+    public TimeSpan NotificationDispatchInterval { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Eligible notification deliveries claimed per tenant in one dispatch pass.</summary>
+    public int NotificationDispatchBatchSize { get; set; } = 100;
 }
 
 /// <summary>
@@ -192,5 +199,60 @@ internal sealed partial class KernelLineageCheckService(
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Kernel lineage check pass failed; retrying after the check interval. Error: {ErrorSummary}")]
+    private static partial void LogPassFailed(ILogger logger, string errorSummary);
+}
+
+/// <summary>
+/// Runs <see cref="KernelNotificationDispatcher"/> continuously on the replica that holds its leader lock:
+/// back to back while there is a due backlog, then on <see cref="KernelBackgroundOptions.NotificationDispatchInterval"/>
+/// (<c>WORK-FEAT-776</c>).
+/// </summary>
+internal sealed partial class KernelNotificationDispatchService(
+    KernelNotificationDispatcher dispatcher,
+    KernelLeaderLock leader,
+    KernelBackgroundOptions options,
+    ILogger<KernelNotificationDispatchService> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            var backlog = false;
+            using System.Diagnostics.Activity? activity = KernelTelemetryDiagnostics.ActivitySource.StartActivity(
+                "kernel.background.notification-dispatch",
+                ActivityKind.Internal);
+            activity?.SetTag("cadence.background.job", "notification-dispatch");
+            try
+            {
+                await leader.TryRunAsync(
+                    "notification-dispatch",
+                    async ct => backlog = (await dispatcher.DispatchBatchAsync(options.NotificationDispatchBatchSize, ct).ConfigureAwait(false)).MoreDue,
+                    stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Host shutdown.
+                break;
+            }
+            catch (Exception ex)
+            {
+                string errorSummary = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 512);
+                activity?.SetTag("error.type", ex.GetType().Name);
+                activity?.SetStatus(ActivityStatusCode.Error, errorSummary);
+                LogPassFailed(logger, errorSummary);
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+            }
+
+            if (!backlog)
+            {
+                await KernelOutboxRelayService.Delay(options.NotificationDispatchInterval, stoppingToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Kernel notification dispatch pass failed; retrying after the dispatch interval. Error: {ErrorSummary}")]
     private static partial void LogPassFailed(ILogger logger, string errorSummary);
 }

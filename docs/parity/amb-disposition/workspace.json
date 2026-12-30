@@ -225,12 +225,13 @@
     "product": "workspace",
     "kind": "AMB",
     "summary": "Shared interoperability and notification delta. Queue receipt and recipient state leave external acknowledgement, version support, transaction coupling, replay, ordering and partial delivery recovery open. · Platform interoperability and notifications · Producers must distinguish acceptance, completion and recipient outcome. Exercise invalid and duplicate input, restart during processing and retry after a recipient already acted.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2334",
-      "ADR-2449"
+      "ADR-2449",
+      "ADR-KERNEL-20261230-deferred-notification-delivery-and-outbox-requeue-semantics"
     ],
-    "rationale": "Notification and outbox policy do not settle external acknowledgement, partial delivery and replay."
+    "rationale": "Resolved by ADR-KERNEL-20261230-deferred-notification-delivery-and-outbox-requeue-semantics: defines per-recipient delivery state machine (Pending/Claimed/Delivered/RetryScheduled/FailedTerminal), isolated partial failure recovery, and authorized single-transaction outbox quarantine requeue with at-least-once replay semantics and deduplication_key idempotency."
   },
   {
     "id": "WORK-AMB-720",

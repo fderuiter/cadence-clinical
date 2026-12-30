@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import {
+  listQuarantinedOutboxMessages,
+  requeueQuarantinedOutboxMessage,
+} from "../src/api/notifications";
+import { getDemoQuarantineItems } from "../src/api/notificationsDemo";
 import { useAuthStore } from "../src/stores/auth";
 import { useEtmfStore } from "../src/stores/etmf";
 import { useNotificationsStore } from "../src/stores/notifications";
@@ -63,17 +68,23 @@ describe("demo simulations are gated on a demo build (#4523)", () => {
     expect(store.errorStatus).toBe(500);
   });
 
-  it("notifications acknowledge/resolve throw instead of changing local state outside a demo build", async () => {
+  it("notifications quarantine/requeue throw instead of mutating demo state outside a demo build", async () => {
     failEveryRequest(502);
-    const store = useNotificationsStore();
-    store.notifications = [{ id: "n-1", status: "OPEN", version_index: 1 }];
-    await expect(store.acknowledge("n-1", "Seen")).rejects.toMatchObject({
+    const [demoItem] = getDemoQuarantineItems();
+    const initialRequeuedAt = demoItem.requeued_at;
+
+    await expect(listQuarantinedOutboxMessages()).rejects.toMatchObject({
       status: 502,
     });
-    await expect(store.resolve("n-1", "Done")).rejects.toMatchObject({
+    await expect(
+      requeueQuarantinedOutboxMessage({
+        quarantineId: demoItem.quarantine_id,
+        reason: "Verified webhook recovery",
+      })
+    ).rejects.toMatchObject({
       status: 502,
     });
-    expect(store.notifications[0].status).toBe("OPEN");
+    expect(demoItem.requeued_at).toBe(initialRequeuedAt);
   });
 
   it("the simulations still run in a demo build", async () => {

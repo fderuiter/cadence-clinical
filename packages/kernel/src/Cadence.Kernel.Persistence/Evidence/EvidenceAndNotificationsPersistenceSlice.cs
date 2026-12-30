@@ -3,6 +3,7 @@ using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Notifications;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Notifications;
+using Cadence.Kernel.Persistence.Outbox;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,6 +24,9 @@ internal sealed class EvidenceAndNotificationsPersistenceSlice : IKernelPersiste
         services.TryAddSingleton<INotificationChannelProfileProvider, DefaultNotificationChannelProfileProvider>();
         services.TryAddSingleton<IClinicalNotificationSubscriptionStore, KernelClinicalNotificationSubscriptionStore>();
         services.TryAddSingleton<IEligibleNotificationStore, KernelEligibleNotificationStore>();
+        services.TryAddSingleton<INotificationChannelDispatcher, DefaultNotificationChannelDispatcher>();
+        services.TryAddSingleton<KernelNotificationDispatcher>();
+        services.TryAddSingleton<IOutboxQuarantineService, KernelOutboxQuarantineService>();
         services.TryAddScoped<IClinicalNotificationMatcher, ClinicalNotificationMatcher>();
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IKernelTransactionCommitParticipant, BiostatExportAuditParticipant>());

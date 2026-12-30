@@ -54,7 +54,7 @@ public sealed class KernelBackgroundJobsTests
 
         var hosted = services.GetServices<IHostedService>().Select(s => s.GetType().Name).ToList();
 
-        hosted.Should().BeEquivalentTo("KernelOutboxRelayService", "KernelAuditSealingService", "KernelLineageCheckService");
+        hosted.Should().BeEquivalentTo("KernelOutboxRelayService", "KernelNotificationDispatchService", "KernelAuditSealingService", "KernelLineageCheckService");
         services.GetRequiredService<KernelBackgroundOptions>().SealInterval.Should().Be(TimeSpan.FromMinutes(15));
         services.GetRequiredService<KernelBackgroundOptions>().LineageCheckInterval.Should().Be(TimeSpan.FromMinutes(30));
     }

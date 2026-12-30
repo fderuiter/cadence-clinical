@@ -228,6 +228,37 @@ public sealed class Bc06ClinicalNotificationSubscriptionTests
                 _deliveries
                     .Where(d => d.TenantId == tenant && d.SubscriptionId == subscriptionId)
                     .ToArray());
+
+        public Task<NotificationDeliveryPage> ListOperationalAsync(
+            TenantId tenant,
+            NotificationDeliveryQuery query,
+            CancellationToken cancellationToken)
+        {
+            var filtered = _deliveries.Where(d => d.TenantId == tenant);
+            if (query.Status is { } status)
+            {
+                filtered = filtered.Where(d => d.Status == status);
+            }
+
+            if (query.ChannelKind is { } channelKind)
+            {
+                filtered = filtered.Where(d => d.ChannelKind == channelKind);
+            }
+
+            if (!string.IsNullOrWhiteSpace(query.EventType))
+            {
+                filtered = filtered.Where(d => string.Equals(d.EventType, query.EventType.Trim(), StringComparison.Ordinal));
+            }
+
+            var list = filtered.ToArray();
+            var limit = Math.Clamp(query.Limit <= 0 ? 50 : query.Limit, 1, 200);
+            var offset = Math.Max(query.Offset, 0);
+            return Task.FromResult(new NotificationDeliveryPage(
+                list.Skip(offset).Take(limit).ToArray(),
+                list.Length,
+                limit,
+                offset));
+        }
     }
 
     private sealed class StubNodeVisibility(IEnumerable<string> blindedActors) : INodeVisibility
