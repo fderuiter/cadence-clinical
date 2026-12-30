@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 672,
-    "active": 450,
+    "total": 673,
+    "active": 451,
     "byStatus": {
-      "Accepted": 192,
+      "Accepted": 193,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 320,
+    "activeWithConcreteEnforcement": 321,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.11
+    "enforcementCoveragePercent": 71.18
   },
   "adrs": [
     {
@@ -15501,6 +15501,34 @@
       "enforcedBy": [
         "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/FormQueryKernelAtomicityPostgresTests.cs",
         "tests/Cadence.UnitTests/Kernel/Evidence/ModuleQueryAssertionTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261230-deferred-notification-delivery-and-outbox-requeue-semantics",
+      "title": "Deferred Notification Per-Recipient Delivery Semantics and Authorized Outbox Requeue",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-30-deferred-notification-delivery-and-outbox-requeue-semantics.md",
+      "date": "2026-12-30",
+      "lastRevised": "2026-12-30",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2334",
+        "ADR-2449",
+        "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.IntegrationTests/Kernel/KernelDeferredNotificationsAndOutboxRequeuePostgresTests.cs"
       ]
     },
     {
