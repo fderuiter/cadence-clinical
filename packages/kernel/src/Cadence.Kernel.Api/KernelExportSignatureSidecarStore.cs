@@ -15,15 +15,16 @@ using Cadence.Kernel.References;
 using Cadence.Kernel.Trust;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Kernel.Api;
 
 /// <summary>
-/// Bounded thread-safe store retaining detached <see cref="ProtectedExportSignatureEnvelope"/> sidecar documents
-/// keyed by <c>(TenantId, StudyId, ArtifactVersionId)</c> so callers can retrieve <c>.sig.json</c> independently
-/// of byte-reproducible study ZIP archives (<c>CORE-NFR-710</c>).
+/// Process-local fallback <see cref="IExportSignatureSidecarStore"/> used only in DB-free unit tests when no
+/// durable PostgreSQL sidecar store is registered in DI, plus the HTTP handler for
+/// <c>GET /api/v1/kernel/studies/{studyRef}/exports/{versionId}/signature</c> (<c>CORE-NFR-710</c>).
 /// </summary>
-internal sealed class KernelExportSignatureSidecarStore
+internal sealed class KernelExportSignatureSidecarStore : IExportSignatureSidecarStore
 {
     private const int MaxEntries = 2048;
 
@@ -39,6 +40,15 @@ internal sealed class KernelExportSignatureSidecarStore
     private readonly ConcurrentQueue<(TenantId Tenant, StudyId Study, ArtifactVersionId Version)> _order = new();
 
     public static KernelExportSignatureSidecarStore Shared { get; } = new();
+
+    internal static IExportSignatureSidecarStore ResolveStore(HttpContext context) =>
+        context.RequestServices?.GetService<IExportSignatureSidecarStore>() ?? Shared;
+
+    internal void ClearForTests()
+    {
+        _entries.Clear();
+        _order.Clear();
+    }
 
     public void Store(
         TenantId tenant,
@@ -62,12 +72,36 @@ internal sealed class KernelExportSignatureSidecarStore
         }
     }
 
+    public Task StoreAsync(
+        TenantId tenant,
+        StudyId studyId,
+        ArtifactVersionId versionId,
+        ProtectedExportSignatureEnvelope envelope,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Store(tenant, studyId, versionId, envelope);
+        return Task.CompletedTask;
+    }
+
     public bool TryGet(
         TenantId tenant,
         StudyId studyId,
         ArtifactVersionId versionId,
         out ProtectedExportSignatureEnvelope? envelope) =>
         _entries.TryGetValue((tenant, studyId, versionId), out envelope);
+
+    public Task<ProtectedExportSignatureEnvelope?> TryGetAsync(
+        TenantId tenant,
+        StudyId studyId,
+        ArtifactVersionId versionId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_entries.TryGetValue((tenant, studyId, versionId), out ProtectedExportSignatureEnvelope? envelope)
+            ? envelope
+            : null);
+    }
 
     internal static async Task<IResult> GetStudyExportSignatureAsync(
         string studyRef,
@@ -117,8 +151,11 @@ internal sealed class KernelExportSignatureSidecarStore
 
         var studyId = StudyId.FromGuid(studyNode.Id);
         var artifactVersionId = ArtifactVersionId.FromGuid(versionGuid);
-        if (!Shared.TryGet(tenant, studyId, artifactVersionId, out ProtectedExportSignatureEnvelope? envelope)
-            || envelope is null)
+        IExportSignatureSidecarStore store = ResolveStore(context);
+        ProtectedExportSignatureEnvelope? envelope = await store
+            .TryGetAsync(tenant, studyId, artifactVersionId, cancellationToken)
+            .ConfigureAwait(false);
+        if (envelope is null)
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,

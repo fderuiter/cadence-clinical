@@ -38,7 +38,7 @@ public static class KernelExportVerificationEndpoints
         reads.MapPost("/exports/verify", VerifyAsync)
             .WithName("KernelVerifyProtectedExport")
             .WithSummary("Verifies a protected clinical export ZIP archive or detached payload against an ECDSA-P256-SHA256 signature envelope.")
-            .WithDescription("Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (manifest.json + manifest.signature.json + every file SHA-256) or a detached payload + signature envelope using the host's configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).")
+            .WithDescription("Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (with embedded manifest.signature.json or a companion detached signature envelope, validating manifest.json and every file SHA-256) or a detached payload + signature envelope using the host's configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).")
             .WithMetadata(new ExportVerifyRequestSizeLimitMetadata(MaxVerifyRequestBodyBytes))
             .ProducesKernelErrors(
                 ProtectedExportErrors.VerificationRequestInvalid,
@@ -62,15 +62,16 @@ public static class KernelExportVerificationEndpoints
         }
 
         bool hasZip = !string.IsNullOrWhiteSpace(request.ZipArchiveBase64);
-        bool hasAnyDetached = !string.IsNullOrWhiteSpace(request.PayloadBase64) || request.Envelope is not null;
-        bool hasDetached = !string.IsNullOrWhiteSpace(request.PayloadBase64) && request.Envelope is not null;
-        if (hasZip && hasAnyDetached)
+        bool hasPayload = !string.IsNullOrWhiteSpace(request.PayloadBase64);
+        bool hasEnvelope = request.Envelope is not null;
+        bool hasDetachedPayload = hasPayload && hasEnvelope;
+        if (hasZip && hasPayload)
         {
             return KernelErrorEndpoints.Problem(ProtectedExportErrors.VerificationRequestInvalid.WithMessage(
-                "Verification request must supply either zip_archive_base64 or detached payload_base64 and envelope, not both."));
+                "Verification request must supply either zip_archive_base64 (with optional detached envelope) or detached payload_base64 and envelope, not both."));
         }
 
-        if (!hasZip && !hasDetached)
+        if (!hasZip && !hasDetachedPayload)
         {
             return KernelErrorEndpoints.Problem(ProtectedExportErrors.VerificationRequestInvalid);
         }
@@ -119,9 +120,21 @@ public static class KernelExportVerificationEndpoints
             }
 
             using var stream = new MemoryStream(zipBytes!, writable: false);
-            ExportIntegrityVerificationResult zipResult = callerSuppliedKey
-                ? verifier.VerifyZipArchive(stream, effectivePublicKeyPem!)
-                : verifier.VerifyZipArchive(stream, hostSigner!.VerificationPublicKeys);
+            ExportIntegrityVerificationResult zipResult;
+            if (hasEnvelope)
+            {
+                ProtectedExportSignatureEnvelope detachedEnvelope = request.Envelope!.ToEnvelope();
+                zipResult = callerSuppliedKey
+                    ? verifier.VerifyZipArchive(stream, detachedEnvelope, effectivePublicKeyPem!)
+                    : verifier.VerifyZipArchive(stream, detachedEnvelope, hostSigner!.VerificationPublicKeys);
+            }
+            else
+            {
+                zipResult = callerSuppliedKey
+                    ? verifier.VerifyZipArchive(stream, effectivePublicKeyPem!)
+                    : verifier.VerifyZipArchive(stream, hostSigner!.VerificationPublicKeys);
+            }
+
             return TypedResults.Ok(KernelProtectedExportVerificationResponse.From(
                 zipResult,
                 verifiedAgainstHostKey && zipResult.IsValid,

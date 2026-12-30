@@ -79,8 +79,31 @@ public static class CliExportVerifier
             envelope = envelope with { SignatureBase64 = signatureBase64.Trim() };
         }
 
+        if (IsZipArchiveFile(filePath))
+        {
+            using FileStream zipStream = File.OpenRead(filePath);
+            return AsymmetricProtectedExportVerifier.Instance.VerifyZipArchive(zipStream, envelope, publicKeyPem);
+        }
+
         byte[] payloadBytes = File.ReadAllBytes(filePath);
         return AsymmetricProtectedExportVerifier.Instance.VerifyDetached(payloadBytes, envelope, publicKeyPem);
+    }
+
+    private static bool IsZipArchiveFile(string filePath)
+    {
+        if (string.Equals(Path.GetExtension(filePath), ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        Span<byte> header = stackalloc byte[4];
+        using FileStream probe = File.OpenRead(filePath);
+        int read = probe.Read(header);
+        return read == 4
+            && header[0] == 0x50
+            && header[1] == 0x4B
+            && header[2] == 0x03
+            && header[3] == 0x04;
     }
 
     /// <summary>Executes offline export verification and writes human-readable or JSON output.</summary>

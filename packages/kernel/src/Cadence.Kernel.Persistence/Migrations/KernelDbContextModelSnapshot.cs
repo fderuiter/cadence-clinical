@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230110517_AddDeferredNotificationDispatchAndOutboxRequeue"; // pragma: allowlist secret
+    public override string LastMigrationId => "20261230204947_AddExportSignatureSidecars";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4978,6 +4978,103 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("recovery_epochs", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Evidence.ExportSignatureSidecarRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Algorithm")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("algorithm");
+
+                b.Property<Guid>("ArtifactVersionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("artifact_version_id");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("content_type");
+
+                b.Property<DateTimeOffset>("CreatedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at_utc");
+
+                b.Property<string>("Disclosure")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("disclosure");
+
+                b.Property<string>("EnvelopeVersion")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("envelope_version");
+
+                b.Property<DateTimeOffset>("GeneratedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("generated_at_utc");
+
+                b.Property<bool>("HiddenMoreExist")
+                    .HasColumnType("boolean")
+                    .HasColumnName("hidden_more_exist");
+
+                b.Property<string>("KeyId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("key_id");
+
+                b.Property<DateTimeOffset>("KnownAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("known_at_utc");
+
+                b.Property<string>("PayloadSha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("payload_sha256");
+
+                b.Property<string>("SignatureBase64")
+                    .IsRequired()
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("signature_base64");
+
+                b.Property<Guid>("StudyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_id");
+
+                b.Property<string>("SubjectRef")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("subject_ref");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("ValidAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("valid_at_utc");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "CreatedAtUtc");
+
+                b.HasIndex("TenantId", "StudyId", "ArtifactVersionId")
+                    .IsUnique()
+                    .HasDatabaseName("UX_export_signature_sidecars_tenant_study_version");
+
+                b.ToTable("export_signature_sidecars", "kernel");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Governance.DispositionDecisionEntityRecord", b =>

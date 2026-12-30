@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Kernel.Commands;
 
@@ -144,4 +146,45 @@ public interface IProtectedExportVerifier
     ExportIntegrityVerificationResult VerifyZipArchive(
         Stream zipStream,
         IReadOnlyDictionary<string, string> publicKeysByKeyId);
+
+    /// <summary>
+    /// Verifies a protected ZIP export archive paired with a detached <see cref="ProtectedExportSignatureEnvelope"/>
+    /// (verifying both the outer archive signature/digest and every file listed in <c>manifest.json</c>).
+    /// </summary>
+    ExportIntegrityVerificationResult VerifyZipArchive(
+        Stream zipStream,
+        ProtectedExportSignatureEnvelope detachedEnvelope,
+        string publicKeyPem);
+
+    /// <summary>
+    /// Verifies a protected ZIP export archive paired with a detached <see cref="ProtectedExportSignatureEnvelope"/>
+    /// by resolving the public key for <see cref="ProtectedExportSignatureEnvelope.KeyId"/> from
+    /// <paramref name="publicKeysByKeyId"/> (supporting key rotation).
+    /// </summary>
+    ExportIntegrityVerificationResult VerifyZipArchive(
+        Stream zipStream,
+        ProtectedExportSignatureEnvelope detachedEnvelope,
+        IReadOnlyDictionary<string, string> publicKeysByKeyId);
+}
+
+/// <summary>
+/// Durable persistence port for detached <see cref="ProtectedExportSignatureEnvelope"/> sidecars
+/// keyed by <c>(TenantId, StudyId, ArtifactVersionId)</c> (<c>CORE-NFR-710</c>, <c>K-XS-2</c>).
+/// </summary>
+public interface IExportSignatureSidecarStore
+{
+    /// <summary>Persists a detached export signature envelope idempotently for the given study export version.</summary>
+    Task StoreAsync(
+        TenantId tenant,
+        StudyId studyId,
+        ArtifactVersionId versionId,
+        ProtectedExportSignatureEnvelope envelope,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Retrieves a previously persisted detached export signature envelope, or <c>null</c> if not found.</summary>
+    Task<ProtectedExportSignatureEnvelope?> TryGetAsync(
+        TenantId tenant,
+        StudyId studyId,
+        ArtifactVersionId versionId,
+        CancellationToken cancellationToken = default);
 }

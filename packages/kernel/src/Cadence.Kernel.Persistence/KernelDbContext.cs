@@ -9,6 +9,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Persistence.Bitemporal;
 using Cadence.Kernel.Persistence.Commands;
+using Cadence.Kernel.Persistence.Evidence;
 using Cadence.Kernel.Persistence.Governance;
 using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Notifications;
@@ -131,6 +132,8 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     public DbSet<BiostatExportAuditLog> BiostatExportAuditLogs => Set<BiostatExportAuditLog>();
+
+    internal DbSet<ExportSignatureSidecarRecord> ExportSignatureSidecars => Set<ExportSignatureSidecarRecord>();
 
     public DbSet<RecoveryEpochRecord> RecoveryEpochs => Set<RecoveryEpochRecord>();
 

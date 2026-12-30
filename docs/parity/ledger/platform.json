@@ -521,13 +521,18 @@
       "platform/host/Cadence.Platform.Host/LocalKernelLockClient.cs",
       "platform/host/Cadence.Platform.Host/LocalKernelExportManifestPort.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportSignatureSidecarStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/ExportSignatureSidecarRecord.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/PostgresExportSignatureSidecarStore.cs",
+      "packages/security/src/Exports/AsymmetricProtectedExportVerifier.Detached.cs",
       "products/assure/Cadence.Products.Assure/Quality/AssureBinderGrounding.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/ExportSignatureSidecarPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs",
+      "tests/Cadence.UnitTests/Kernel/ExportSignatureSidecarAndDualModeZipTests.cs",
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs",
       "tests/Cadence.UnitTests/Platform/UnifiedLockAndDeterministicExportTests.cs",
       "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureUnifiedLockAndGroundedBinderTests.cs"

@@ -159,48 +159,12 @@
         </button>
       </div>
 
-      <p
-        v-if="outcome"
-        id="study-exports-outcome"
-        :class="[
-          'status-line',
-          outcome.kind === 'ok' ? 'ok-banner' : 'error-banner',
-        ]"
-        :role="outcome.kind === 'ok' ? 'status' : 'alert'"
-        aria-live="polite"
-      >
-        {{ outcome.message }}
-        <code
-          v-if="outcome.sha256"
-          class="digest-code"
-          data-testid="study-exports-sha256"
-        >
-          SHA-256: {{ outcome.sha256 }}
-        </code>
-        <span
-          v-if="outcome.generatedAt"
-          class="generated-at-meta"
-          data-testid="study-exports-generated-at"
-        >
-          Generated at {{ outcome.generatedAt }}
-        </span>
-      </p>
-      <p
-        v-if="outcome?.hidden?.moreExist"
-        data-testid="study-exports-hidden-notice"
-        class="status-line hidden-scope-notice"
-        role="status"
-      >
-        Additional records exist outside your visible scope{{
-          outcome.hidden.reasons.length > 0
-            ? ` (${outcome.hidden.reasons.join(", ")})`
-            : ""
-        }}.
-        <span data-testid="study-exports-hidden-scopes">
-          Additional clinical scopes outside your access were excluded without
-          count disclosure.
-        </span>
-      </p>
+      <ExportOutcomeBanner
+        :outcome="outcome"
+        :downloading-signature="downloadingSignature"
+        :signature-feedback="signatureFeedback"
+        @download-signature="downloadSignature"
+      />
     </form>
   </section>
 </template>
@@ -210,7 +174,6 @@ import { computed, ref } from "vue";
 import {
   kernelApi,
   triggerBrowserDownload,
-  type KernelHiddenContent,
   type KernelLock,
   type KernelStudyExportQuery,
   type StudyExportFormat,
@@ -218,6 +181,10 @@ import {
 } from "../../api/kernelApi";
 import { fetchStudyLocks } from "../../canvas/kernelLocks";
 import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
+import ExportOutcomeBanner, {
+  type ExportOutcomeState,
+  type SignatureDownloadFeedback,
+} from "./ExportOutcomeBanner.vue";
 import SupportDetails from "./SupportDetails.vue";
 
 const props = defineProps<{
@@ -233,13 +200,9 @@ const asOf = ref("");
 const validAt = ref("");
 const knownAt = ref("");
 const streaming = ref(false);
-const outcome = ref<{
-  kind: "ok" | "error";
-  message: string;
-  sha256?: string | null;
-  generatedAt?: string | null;
-  hidden?: KernelHiddenContent;
-} | null>(null);
+const downloadingSignature = ref(false);
+const signatureFeedback = ref<SignatureDownloadFeedback | null>(null);
+const outcome = ref<ExportOutcomeState | null>(null);
 
 const {
   studyRef,
@@ -250,6 +213,7 @@ const {
   onReset: () => {
     knownLocks.value = [];
     outcome.value = null;
+    signatureFeedback.value = null;
   },
   onResolved: async (resolved, { isCurrent }) => {
     const locks = await fetchStudyLocks(resolved).catch(() => []);
@@ -281,6 +245,7 @@ async function downloadSnapshot() {
   if (!studyRef.value || streaming.value) return;
   streaming.value = true;
   outcome.value = null;
+  signatureFeedback.value = null;
   try {
     const query: KernelStudyExportQuery = {
       studyRef: studyRef.value,
@@ -301,6 +266,7 @@ async function downloadSnapshot() {
       message: `Streamed ${result.filename} (${result.blob.size} bytes).`,
       sha256: result.contentSha256,
       generatedAt: result.generatedAt ?? null,
+      exportVersionId: result.exportVersionId ?? null,
       hidden:
         result.hidden ??
         (result.hiddenScopes
@@ -317,6 +283,32 @@ async function downloadSnapshot() {
     };
   } finally {
     streaming.value = false;
+  }
+}
+
+async function downloadSignature() {
+  const versionId = outcome.value?.exportVersionId?.trim();
+  if (!studyRef.value || !versionId || downloadingSignature.value) return;
+  downloadingSignature.value = true;
+  signatureFeedback.value = null;
+  try {
+    const sidecar = await kernelApi.downloadStudyExportSignature(
+      studyRef.value,
+      versionId
+    );
+    const filename = sidecar.filename || `export-${versionId}.sig.json`;
+    triggerBrowserDownload(sidecar.blob, filename);
+    signatureFeedback.value = {
+      kind: "ok",
+      message: `Downloaded ${filename}.`,
+    };
+  } catch (err) {
+    signatureFeedback.value = {
+      kind: "error",
+      message: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    downloadingSignature.value = false;
   }
 }
 </script>

@@ -37,6 +37,7 @@ const mockGetStudyLockReadiness = vi.fn();
 const mockApplyLock = vi.fn();
 const mockReleaseLock = vi.fn();
 const mockStreamStudyExport = vi.fn();
+const mockDownloadStudyExportSignature = vi.fn();
 const mockStreamEnrollmentCasebook = vi.fn();
 const mockTriggerDownload = vi.fn();
 const mockSearch = vi.fn();
@@ -63,6 +64,8 @@ vi.mock("../../src/api/kernelApi", async () => {
       applyLock: (...args: unknown[]) => mockApplyLock(...args),
       releaseLock: (...args: unknown[]) => mockReleaseLock(...args),
       streamStudyExport: (...args: unknown[]) => mockStreamStudyExport(...args),
+      downloadStudyExportSignature: (...args: unknown[]) =>
+        mockDownloadStudyExportSignature(...args),
       streamEnrollmentCasebook: (...args: unknown[]) =>
         mockStreamEnrollmentCasebook(...args),
       search: (...args: unknown[]) => mockSearch(...args),
@@ -698,6 +701,77 @@ describe("Clinical Canvas locks, streaming exports, and inline controls (#5466, 
     expect(
       wrapper.find("[data-testid='study-exports-sha256']").text()
     ).toContain(zipSha);
+    wrapper.unmount();
+  });
+
+  it("displays Export Version ID and downloads detached .sig.json sidecar from ExportsSection with WCAG 2.2 AA compliance", async () => {
+    const zipSha = "c".repeat(64);
+    const versionId = "01960000-0000-7000-8000-0000000000ab";
+    const generatedAt = "2026-12-30T12:00:00Z";
+    const sigBlob = new Blob([JSON.stringify({ payload_sha256: zipSha })], {
+      type: "application/json",
+    });
+
+    mockStreamStudyExport.mockResolvedValue({
+      blob: new Blob(["PK\x03\x04"], { type: "application/zip" }),
+      filename: "CAD-101-locked_only.study_archive.zip",
+      contentType: "application/zip",
+      contentSha256: zipSha,
+      generatedAt,
+      exportVersionId: versionId,
+      exportKeyId: "export-key-01",
+      exportSignatureAlg: "ECDSA-P256-SHA256",
+      exportCutSource: "study_lock",
+    });
+    mockDownloadStudyExportSignature.mockResolvedValue({
+      blob: sigBlob,
+      filename: `export-${versionId}.sig.json`,
+      contentType: "application/json; charset=utf-8",
+      contentSha256: null,
+    });
+
+    const wrapper = mount(ExportsSection, {
+      props: { studyCode: "CAD-101" },
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    await wrapper.find("#study-export-format").setValue("study_archive");
+    await wrapper.find("#study-exports-form").trigger("submit");
+    await flushPromises();
+
+    expect(
+      wrapper.find("[data-testid='study-exports-sha256']").text()
+    ).toContain(zipSha);
+    expect(
+      wrapper.find("[data-testid='study-exports-generated-at']").text()
+    ).toContain(generatedAt);
+    expect(
+      wrapper.find("[data-testid='study-exports-version-id']").text()
+    ).toContain(versionId);
+
+    const downloadSigBtn = wrapper.find(
+      "[data-testid='btn-download-export-signature']"
+    );
+    expect(downloadSigBtn.exists()).toBe(true);
+    expect(downloadSigBtn.text()).toContain("Download signature (.sig.json)");
+    await expectNoAxeViolations(wrapper.element);
+
+    await downloadSigBtn.trigger("click");
+    await flushPromises();
+
+    expect(mockDownloadStudyExportSignature).toHaveBeenCalledWith(
+      STUDY_REF,
+      versionId
+    );
+    expect(mockTriggerDownload).toHaveBeenLastCalledWith(
+      sigBlob,
+      `export-${versionId}.sig.json`
+    );
+    expect(
+      wrapper.find("[data-testid='study-exports-signature-feedback']").text()
+    ).toContain(`export-${versionId}.sig.json`);
+    await expectNoAxeViolations(wrapper.element);
     wrapper.unmount();
   });
 
