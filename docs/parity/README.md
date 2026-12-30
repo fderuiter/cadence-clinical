@@ -10,8 +10,8 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 
 | Scope | Total | Audited | Implemented | Exceeds-Benchmark | Partial | Missing | Divergent | Cadence-Unique | Unassessed | Benchmark coverage | Protected |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Platform | 16 | 16 | 9 | 0 | 5 | 1 | 1 | 0 | 0 | 56.3% | 6 |
-| Core | 102 | 102 | 35 | 0 | 34 | 33 | 0 | 0 | 0 | 34.3% | 0 |
+| Platform | 16 | 16 | 10 | 0 | 4 | 1 | 1 | 0 | 0 | 62.5% | 6 |
+| Core | 102 | 102 | 36 | 0 | 33 | 33 | 0 | 0 | 0 | 35.3% | 0 |
 | Workspace | 94 | 94 | 41 | 0 | 39 | 13 | 1 | 0 | 0 | 43.6% | 0 |
 | Blueprint | 111 | 19 | 19 | 0 | 0 | 0 | 0 | 0 | 92 | 17.1% | 0 |
 | Folio | 88 | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 76 | 13.6% | 0 |
@@ -21,14 +21,12 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 294 | 164 | 0 | 81 | 47 | 2 | 0 | 520 | 20.1% | 6 |
+| Total | 814 | 294 | 166 | 0 | 79 | 47 | 2 | 0 | 520 | 20.4% | 6 |
 
 ## Top P0 and P1 candidates
 
 | ID | Priority | Score | Status | Gap | Decision |
 | --- | --- | --- | --- | --- | --- |
-| CORE-NFR-702 | P0 | 27 | Partial | Scope guards exist. Qualify ASVS controls across transport, secrets, attachments and consumers. | Unassessed |
-| PLAT-NFR-701 | P0 | 27 | Partial | Qualify ASVS control mapping, revocation timing, service identity denials, public crossing allowlist, indirect treatment protection and production participant credential provisioning. Verified: AllocateSchema_EnforcesDedicatedBlindingRole_RestrictiveRls_AndImmutabilityTriggers_InPostgres verifies the four required ordinary product identity read denials. | Unassessed |
 | WORK-FEAT-735 | P0 | 27 | Partial | Governed forks exist. Prove exact form revision and atomic visibility after conflict or interruption. | Unassessed |
 | WORK-FEAT-736 | P0 | 27 | Partial | Signed approval publishes a governed snapshot. Prove form selection uses only the current revision and stale approvals preserve it. | Unassessed |
 | WORK-FEAT-753 | P0 | 27 | Partial | Direct, corrected and form capture reject a value of another type than the governing protocol declares for the concept. A concept the protocol does not collect has no declared datatype, because the Concept Registry holds none. | Unassessed |
@@ -37,6 +35,8 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | WORK-FEAT-758 | P0 | 27 | Partial | Authorized reads include revisions. Exact intermediate predecessor-only projection and retained historical payloads need evidence. | Unassessed |
 | WORK-FEAT-767 | P0 | 27 | Partial | Route and capability guards exist. Prove operation-specific denial for every admitted adapter. | Unassessed |
 | WORK-FEAT-772 | P0 | 27 | Partial | Audit attributes writes. Verify projected create and modify actor and time and denied integrity across all types. | Unassessed |
+| WORK-NFR-701 | P0 | 27 | Partial | Verify records, lists, counts, attributes, actions, attachments, exports and deferred operations under denied scopes and blinding. | Unassessed |
+| WORK-NFR-706 | P0 | 27 | Partial | Capture saves commit atomically. Restore a design-basis failure and reconcile all acknowledged operation IDs, revisions and audit transitions. | Unassessed |
 
 ## Next-Up Build Queue by Stitch Track
 
@@ -86,8 +86,6 @@ No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a
 
 | ID | Product | Priority | Score | Spec | Gap |
 | --- | --- | --- | --- | --- | --- |
-| CORE-NFR-702 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/05-nfr-and-compliance.md` | Scope guards exist. Qualify ASVS controls across transport, secrets, attachments and consumers. |
-| PLAT-NFR-701 | platform | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/00-platform-contracts/05-nfr-and-compliance.md` | Qualify ASVS control mapping, revocation timing, service identity denials, public crossing allowlist, indirect treatment protection and pro… |
 | CORE-FEAT-724 | core | P1 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-03-clinical-records-and-discovery.md` | Scoped protocol and bitemporal history exist. Prove per-version clinical visibility in all retained sequence modes. |
 | CORE-FEAT-735 | core | P1 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-05-clinical-exchange-and-content.md` | Scope-checked historical exports exist. Qualify FHIR Bulk Data group and tenant filters and deletion results. |
 | CORE-FEAT-744 | core | P1 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | The graph identifies native versions. Qualify FHIR Provenance binding and incomplete targets. |
@@ -101,5 +99,7 @@ No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a
 | CORE-FEAT-741 | core | P1 | 24 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-05-clinical-exchange-and-content.md` | No scan result, pending state and exact-version association for governed Core attachments were located. Essential file custody follows the … |
 | CORE-FEAT-702 | core | P1 | 23 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-01-study-definition-and-review.md` | Qualify governed current selection, historical scope and unknown revisions beyond the exact revision and scoped list reads. |
 | CORE-FEAT-707 | core | P1 | 23 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-01-study-definition-and-review.md` | Scoped search sorts results. Qualify continuation binding to current authorization and filters across concurrent changes. |
+| CORE-FEAT-708 | core | P1 | 23 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-01-study-definition-and-review.md` | Amendment impact identifies changed elements. Arbitrary revision pairs and cross-model diagnostics remain unverified. |
+| CORE-FEAT-709 | core | P1 | 23 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-01-study-definition-and-review.md` | Revision and SoA reads exist. Prove every projection and access rechecks when following references. |
 
 [Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 & 2 parity](02-tier1-tier2-parity-rtm.md) · [Tier 3 backend parity](03-tier3-backend-parity-rtm.md) · [Protection ledger](protection-ledger.md)
