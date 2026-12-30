@@ -177,7 +177,7 @@
         "maxBytes": 153600
       },
       "src/views/NotificationsView.vue": {
-        "maxBytes": 35840
+        "maxBytes": 122880
       },
       "src/views/ObservationView.vue": {
         "maxBytes": 281600

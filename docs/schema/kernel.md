@@ -693,12 +693,21 @@ Entity: `EligibleNotificationDeliveryRecord`
 | --- | --- | --- | --- | --- |
 | `delivery_id` | `uuid` | no |  | PK |
 | `aggregate_version` | `bigint` | no |  |  |
+| `attempts` | `integer` | no |  |  |
 | `channel_kind` | `character varying(32)` | no |  |  |
+| `claimed_by` | `character varying(256)` | yes |  |  |
+| `claimed_until` | `timestamp with time zone` | yes |  |  |
 | `deduplication_key` | `character varying(320)` | no |  |  |
+| `delivered_at` | `timestamp with time zone` | yes |  |  |
 | `eligible_at` | `timestamp with time zone` | no |  |  |
 | `endpoint` | `character varying(1000)` | no |  |  |
 | `event_id` | `uuid` | no |  |  |
 | `event_type` | `character varying(200)` | no |  |  |
+| `failed_at` | `timestamp with time zone` | yes |  |  |
+| `last_error` | `character varying(2000)` | yes |  |  |
+| `max_attempts` | `integer` | no | `5` |  |
+| `next_attempt_at` | `timestamp with time zone` | yes |  |  |
+| `status` | `character varying(32)` | no | `Pending` |  |
 | `subject_ref` | `character varying(256)` | no |  |  |
 | `subscription_id` | `uuid` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -706,6 +715,7 @@ Entity: `EligibleNotificationDeliveryRecord`
 Indexes:
 
 - `IX_eligible_notification_deliveries_tenant_id_deduplication_key`: unique (`tenant_id`, `deduplication_key`)
+- `IX_eligible_notification_deliveries_tenant_id_status_next_atte~`: (`tenant_id`, `status`, `next_attempt_at`)
 - `IX_eligible_notification_deliveries_tenant_id_subscription_id_~`: (`tenant_id`, `subscription_id`, `eligible_at`)
 
 ## kernel.enrollment_status_periods
@@ -1243,6 +1253,9 @@ Entity: `OutboxQuarantineMessageRecord`
 | `outbox_message_id` | `uuid` | no |  |  |
 | `quarantined_at` | `timestamp with time zone` | no |  |  |
 | `reason` | `character varying(128)` | no |  |  |
+| `requeue_reason` | `character varying(1000)` | yes |  |  |
+| `requeued_at` | `timestamp with time zone` | yes |  |  |
+| `requeued_by` | `character varying(256)` | yes |  |  |
 | `stream_key` | `character varying(256)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 | `trace_parent` | `character varying(128)` | yes |  |  |
@@ -1251,7 +1264,7 @@ Entity: `OutboxQuarantineMessageRecord`
 
 Indexes:
 
-- `IX_outbox_quarantine_messages_tenant_id_outbox_message_id`: unique (`tenant_id`, `outbox_message_id`)
+- `IX_outbox_quarantine_messages_tenant_id_outbox_message_id`: unique (`tenant_id`, `outbox_message_id`) where `requeued_at IS NULL`
 - `IX_outbox_quarantine_messages_tenant_id_stream_key_quarantined~`: (`tenant_id`, `stream_key`, `quarantined_at`)
 
 ## kernel.participants
