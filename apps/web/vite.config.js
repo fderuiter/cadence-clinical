@@ -292,7 +292,8 @@ export default defineConfig({
               if (
                 /\/packages\/ui\/(?:session|callerScope)\.js(?:$|\?)/.test(
                   normalizedId
-                )
+                ) ||
+                /\/src\/auth\/sessionCoordinator\.js(?:$|\?)/.test(normalizedId)
               ) {
                 return "ui-shell";
               }

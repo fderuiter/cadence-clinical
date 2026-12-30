@@ -209,6 +209,12 @@ export function resolveOidcRedirectUri(targetPathOrUrl, options = {}) {
  * @returns {boolean}
  */
 export function isStepUpAuthFailure(url, status, errorBody = null) {
+  const code = String(
+    errorBody?.code || errorBody?.error_code || errorBody?.error || ""
+  ).toUpperCase();
+  if (status === 403) {
+    return code === "SIGNATURE_MFA_REQUIRED";
+  }
   if (status !== 401) {
     return false;
   }
@@ -216,14 +222,13 @@ export function isStepUpAuthFailure(url, status, errorBody = null) {
   if (urlText.includes("/api/v1/auth/signature-verification")) {
     return true;
   }
-  const code = String(
-    errorBody?.code || errorBody?.error_code || errorBody?.error || ""
-  ).toUpperCase();
   if (
     code === "INVALID_CREDENTIALS" ||
     code === "REAUTHENTICATION_REQUIRED" ||
     code === "SIGNATURE_TOKEN_INVALID" ||
-    code === "SIGNATURE_TOKEN_EXPIRED"
+    code === "SIGNATURE_TOKEN_EXPIRED" ||
+    code === "SIGNATURE_MFA_REQUIRED" ||
+    code === "SIGNATURE_STEPUP_STALE"
   ) {
     return true;
   }

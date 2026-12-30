@@ -6,72 +6,54 @@ import { isStepUpAuthFailure } from "ui/session";
 import { useAuthStore } from "../stores/auth";
 import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
 
-/**
- * Bearer-token attachment for calls to the Cadence API gateway.
- *
- * This is the one place the web app adds `Authorization: Bearer <token>`.
- * `client.ts` (typed OpenAPI slices plus stream/multipart helpers) calls
- * `getBearerToken()`; `installAuthorizedFetch()` wraps `globalThis.fetch` as a
- * defense-in-depth gateway guard. The browser never signs requests and never
- * holds a gateway secret: the gateway validates the token and signs the
- * forwarded identity itself (ADR-2250).
- */
-
 /** Seconds of remaining validity below which the token is refreshed first. */
 export const TOKEN_MIN_VALIDITY_SECONDS = 30;
-
 /** Canonical RFC 9457 error code returned when a tenant's trial has expired. */
 export const KERNEL_SUBSCRIPTION_EXPIRED_CODE = "K.Subscription.Expired";
+
+const loadGatewayAuth = () => import("../auth/gatewayAuthClient.js");
+
+/** Notifies the auth store on PR #6580 RFC 9457 session/authority problem codes. */
+export async function notifyGatewaySessionProblemIfNeeded(
+  status,
+  errorBody,
+  url = null
+) {
+  if (isDemoBuild()) return null;
+  return (await loadGatewayAuth()).notifyGatewaySessionProblem(
+    status,
+    errorBody,
+    url,
+    useAuthStore
+  );
+}
 
 /** Actionable user-facing upgrade guidance when a write is blocked by trial expiry. */
 export const SUBSCRIPTION_EXPIRED_GUIDANCE =
   "Workspace trial has expired (Read & Export mode). Clinical reads, regulated exports, and electronic signatures remain available; complete study scoping on Plans to activate full write access.";
 
-/**
- * True when an HTTP error payload represents an expired tenant subscription (`K.Subscription.Expired`).
- *
- * @param {number|null|undefined} status
- * @param {unknown} errorBody
- * @returns {boolean}
- */
+/** True when an HTTP error payload represents `K.Subscription.Expired`. */
 export function isSubscriptionExpiredProblem(status, errorBody) {
-  if (!errorBody || typeof errorBody !== "object") {
-    return false;
-  }
+  if (!errorBody || typeof errorBody !== "object") return false;
   const code = /** @type {{ code?: unknown }} */ (errorBody).code;
-  if (code !== KERNEL_SUBSCRIPTION_EXPIRED_CODE) {
-    return false;
-  }
-  return status === 403 || status == null || status === 0;
+  return (
+    code === KERNEL_SUBSCRIPTION_EXPIRED_CODE &&
+    (status === 403 || status == null || status === 0)
+  );
 }
 
-/**
- * Synchronises the auth store's expired-subscription state when a mutation fails
- * with `403 K.Subscription.Expired` and returns actionable upgrade guidance.
- *
- * @param {number|null|undefined} status
- * @param {unknown} errorBody
- * @returns {string|null}
- */
+/** Synchronises expired-subscription state on `403 K.Subscription.Expired`. */
 export function notifySubscriptionExpiredIfNeeded(status, errorBody) {
-  if (!isSubscriptionExpiredProblem(status, errorBody)) {
-    return null;
-  }
+  if (!isSubscriptionExpiredProblem(status, errorBody)) return null;
+  const rawDetail = /** @type {{ detail?: unknown }} */ (errorBody).detail;
   const detail =
-    typeof (/** @type {{ detail?: unknown }} */ (errorBody).detail) ===
-      "string" &&
-    /** @type {{ detail: string }} */ (errorBody).detail.trim().length > 0
-      ? /** @type {{ detail: string }} */ (errorBody).detail.trim()
-      : null;
+    typeof rawDetail === "string" && rawDetail.trim() ? rawDetail.trim() : null;
   try {
-    const authStore = useAuthStore();
-    if (typeof authStore.markSubscriptionExpired === "function") {
-      authStore.markSubscriptionExpired(
-        detail || SUBSCRIPTION_EXPIRED_GUIDANCE
-      );
-    }
+    useAuthStore().markSubscriptionExpired?.(
+      detail || SUBSCRIPTION_EXPIRED_GUIDANCE
+    );
   } catch {
-    // Pinia store not active (e.g. unit test outside app context)
+    /* Pinia store not active */
   }
   return SUBSCRIPTION_EXPIRED_GUIDANCE;
 }
@@ -208,6 +190,14 @@ export async function refreshBearerTokenOnUnauthorized(url, errorBody = null) {
   if (isStepUpAuthFailure(url, 401, errorBody)) {
     return null;
   }
+  let problemCode = null;
+  if (!isDemoBuild() && errorBody && typeof errorBody === "object") {
+    const check = await (
+      await loadGatewayAuth()
+    ).inspectUnauthorizedGatewayProblem(url, errorBody, useAuthStore);
+    problemCode = check.code;
+    if (check.terminal) return null;
+  }
   let authStore;
   try {
     authStore = useAuthStore();
@@ -215,7 +205,11 @@ export async function refreshBearerTokenOnUnauthorized(url, errorBody = null) {
     return null;
   }
   if (typeof authStore.refreshAfterUnauthorized === "function") {
-    return authStore.refreshAfterUnauthorized();
+    const token = await authStore.refreshAfterUnauthorized();
+    if (!token && problemCode) {
+      await notifyGatewaySessionProblemIfNeeded(401, errorBody, url);
+    }
+    return token;
   }
   return null;
 }
@@ -245,14 +239,7 @@ export function isGatewayRequest(url, location = globalThis.location) {
   }
 }
 
-/**
- * Rebuilds a `Request` with updated URL and/or headers while preserving any non-GET/HEAD body bytes.
- *
- * @param {Request} source
- * @param {string} [url=source.url]
- * @param {HeadersInit} [headers=source.headers]
- * @returns {Promise<Request>}
- */
+/** Rebuilds a `Request` with updated URL/headers while preserving body bytes. */
 export async function rebuildRequest(
   source,
   url = source.url,
@@ -277,14 +264,7 @@ export async function rebuildRequest(
   });
 }
 
-/**
- * Returns a copy of `headers` with `Authorization: Bearer <token>` applied,
- * preserving plain header objects vs `Headers` instances.
- *
- * @param {HeadersInit | undefined} headers
- * @param {string} token
- * @returns {HeadersInit}
- */
+/** Returns a copy of `headers` with `Authorization: Bearer <token>` applied. */
 function withRefreshedBearerHeader(headers, token) {
   const bearer = `Bearer ${token}`;
   if (typeof Headers !== "undefined" && headers instanceof Headers) {
@@ -417,6 +397,31 @@ export function buildNormalizedGatewayHeaders(rawHeaders, changeReasonOption) {
   return headers;
 }
 
+async function handleGatewayResponsePolicy(response, url) {
+  const status = response.status;
+  if (isDemoBuild()) {
+    if (status === 403) {
+      notifySubscriptionExpiredIfNeeded(
+        403,
+        await response
+          .clone()
+          .json()
+          .catch(() => null)
+      );
+    }
+    return;
+  }
+  if (status === 401 || status === 403 || status === 503) {
+    await (
+      await loadGatewayAuth()
+    ).inspectGatewayPolicyResponse(response, url, {
+      isStepUpFailure: isStepUpAuthFailure,
+      onSubscriptionExpired: notifySubscriptionExpiredIfNeeded,
+      onSessionProblem: notifyGatewaySessionProblemIfNeeded,
+    });
+  }
+}
+
 /**
  * Wraps `target.fetch` so gateway-bound requests carry the bearer token and
  * RFC 8187-encoded `X-Change-Reason` header. Idempotent.
@@ -452,13 +457,7 @@ export function installAuthorizedFetch(target = globalThis) {
       { ...init, headers },
       { fetchImpl: boundOriginal, canRetry: !hadExplicitAuth }
     );
-    if (response.status === 403) {
-      const errBody = await response
-        .clone()
-        .json()
-        .catch(() => null);
-      notifySubscriptionExpiredIfNeeded(403, errBody);
-    }
+    await handleGatewayResponsePolicy(response, url);
     return response;
   };
   authorizedFetch.__cadenceAuthorized = true;

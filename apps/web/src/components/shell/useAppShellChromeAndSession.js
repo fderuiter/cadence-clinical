@@ -14,6 +14,7 @@ import {
 } from "../../utils/stickyChromeOffset";
 import { hasUserScopedDrafts } from "../../utils/userScopedStorage.js";
 import { hasShellBlockingModalOverlay } from "./appShellScope.js";
+import { usePrivilegedIdleSession } from "./usePrivilegedIdleSession.js";
 
 export function useAppShellChromeAndSession({
   authStore,
@@ -37,6 +38,7 @@ export function useAppShellChromeAndSession({
   const effectiveHeaderHeight = ref(52);
   let headerResizeObserver = null;
   let handlingPersonaSwitch = false;
+  usePrivilegedIdleSession(authStore);
 
   function focusSkipTarget(targetId) {
     void handoffFocus(() => document.getElementById(targetId), {
@@ -66,19 +68,11 @@ export function useAppShellChromeAndSession({
   function handleGlobalFocusIn(event) {
     const target = event?.target;
     ensureFocusedElementClearsStickyChrome(target);
-    if (
-      typeof window !== "undefined" &&
-      typeof window.requestAnimationFrame === "function"
-    ) {
-      window.requestAnimationFrame(() => {
-        if (
-          typeof document !== "undefined" &&
-          document.activeElement === target
-        ) {
-          ensureFocusedElementClearsStickyChrome(target);
-        }
-      });
-    }
+    globalThis.window?.requestAnimationFrame?.(() => {
+      if (globalThis.document?.activeElement === target) {
+        ensureFocusedElementClearsStickyChrome(target);
+      }
+    });
   }
 
   const isShellRouteAllowed = () =>

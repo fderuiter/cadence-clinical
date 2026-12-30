@@ -53,6 +53,9 @@ async function ensureAuthenticatedSession(
   authStore: ReturnType<typeof useAuthStore>,
   to: RouteLocationNormalized
 ): Promise<RouteLocationRaw | null> {
+  if (authStore.identityReadiness && authStore.identityReadiness !== "ready") {
+    return { path: "/login", query: { redirect: to.fullPath } };
+  }
   if (authStore.isAuthenticated) {
     try {
       await authStore.refresh(TOKEN_MIN_VALIDITY_SECONDS);

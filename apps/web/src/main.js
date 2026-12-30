@@ -5,9 +5,7 @@ import { initHoverDetection } from "ui";
 import { sanitizeReturnUrl } from "ui/session";
 import App from "./App.vue";
 import { installAuthorizedFetch } from "./api/authorization.js";
-import { initKeycloakAuth } from "./auth/bootstrap.js";
 import {
-  consumeWebReturnUrl,
   peekWebReturnUrl,
   setSessionEndedHandler,
 } from "./auth/sessionCoordinator.js";
@@ -69,70 +67,37 @@ async function bootstrapApp() {
     }
   }
 
-  // Sign-in is Keycloak only (authorization code + PKCE). The router is added
-  // after the SSO check so the first navigation guard sees the real session.
+  let mountedEarly = false;
+
+  const mountRouterAndApp = async () => {
+    if (mountedEarly) return;
+    mountedEarly = true;
+    app.use(router);
+    await router.isReady();
+    app.mount("#app");
+  };
+
+  // Sign-in is Keycloak only (authorization code + PKCE). In OIDC mode, the
+  // SPA mounts immediately in the "initializing" readiness state so an
+  // unreachable or slow IdP never hangs on a blank white screen (WORK-FEAT-711).
+  // Protected routes remain locked by router guards until readiness is "ready".
   // A demo build has no identity provider: it signs in the offline demo identity
   // instead (ADR-2329, #4523).
   try {
     if (isDemoBuild()) {
       authStore.startDemoSession();
       setSessionEndedHandler(handleSessionEnded);
-    } else if (import.meta.env.VITE_E2E_PROXY_AUTH === "true") {
-      try {
-        const resp = await fetch("/__e2e__/session", {
-          credentials: "same-origin",
-        });
-        if (resp.ok) {
-          const session = await resp.json();
-          authStore.setAuth({
-            authenticated: Boolean(session.authenticated),
-            token: "e2e-signing-proxy-session",
-            tokenParsed: {
-              sub: session.user_id || "",
-              preferred_username: session.username || session.user_id || "",
-              tenant_id: session.tenant_id || "",
-              site_id: session.site_ids || [],
-              study_ids: session.study_ids || ["*"],
-              realm_access: { roles: session.roles || [] },
-              exp: Math.floor(Date.now() / 1000) + 3600,
-            },
-          });
-        }
-      } catch (err) {
-        console.error("E2E signing proxy session bootstrap failed:", err);
-      }
-      setSessionEndedHandler(handleSessionEnded);
     } else {
-      const { default: Keycloak } = await import("keycloak-js");
-      await initKeycloakAuth({
+      const { bootstrapNonDemoAuth } = await import("./auth/bootstrap.js");
+      await bootstrapNonDemoAuth({
         authStore,
-        Keycloak,
-        onSessionEnded: handleSessionEnded,
+        router,
+        handleSessionEnded,
+        mountRouterAndApp,
       });
     }
-
-    if (!isDemoBuild()) {
-      // keycloak-js strips the OIDC callback parameters from the URL during
-      // init. Start the router on the cleaned URL, not the snapshot it took at
-      // import, so the one-time authorization code never returns to history.
-      const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
-      const { pathname, search, hash } = window.location;
-      const path = pathname.startsWith(base)
-        ? pathname.slice(base.length)
-        : pathname;
-      const currentTarget = `${path || "/"}${search}${hash}`;
-      const savedReturnUrl =
-        authStore.isAuthenticated &&
-        (!path || path === "/" || path === "/login") &&
-        !search
-          ? consumeWebReturnUrl()
-          : null;
-      await router.replace(savedReturnUrl || currentTarget);
-    }
   } finally {
-    app.use(router);
-    await router.isReady();
-    app.mount("#app");
+    await mountRouterAndApp();
   }
 }
 

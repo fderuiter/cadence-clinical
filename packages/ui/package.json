@@ -26,6 +26,10 @@
       "types": "./session.d.ts",
       "default": "./session.js"
     },
+    "./session-controls": {
+      "types": "./sessionControls.d.ts",
+      "default": "./src/utils/sessionControls.js"
+    },
     "./scope": {
       "types": "./callerScope.d.ts",
       "default": "./callerScope.js"

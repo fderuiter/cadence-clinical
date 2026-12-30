@@ -7,6 +7,7 @@
     :busy="busy"
     :error="error"
     :fallback-focus="fallbackFocus"
+    :require-totp="effectiveRequireTotp"
     backdrop-class="signature-capture-backdrop"
     :allow-legacy-identity-edit="!hasExplicitAttestation"
     :show-legacy-username="!hasExplicitAttestation"
@@ -67,6 +68,10 @@ export const SHARED_SIGNATURE_MODAL_PROPS = {
     > | null>,
     default: null,
   },
+  requireTotp: {
+    type: Boolean as PropType<boolean | null>,
+    default: null,
+  },
 };
 </script>
 
@@ -83,6 +88,10 @@ import {
   type CanonicalSignerRole,
 } from "ui/signing";
 import { useAuthStore } from "../../../stores/auth.js";
+import {
+  formatStepUpSignatureError,
+  isProductionStepUpMfaRequired,
+} from "../signatureAssurance.js";
 
 interface SignatureServiceLike {
   verifySignature: (payload: {
@@ -150,6 +159,7 @@ interface SignatureCaptureModalProps {
   semanticAction?: string;
   onSign?: SignatureOnSignCallback | null;
   reasons?: ReadonlyArray<string | Part11SigningMeaning> | null;
+  requireTotp?: boolean | null;
 }
 
 const props = withDefaults(defineProps<SignatureCaptureModalProps>(), {
@@ -163,6 +173,7 @@ const props = withDefaults(defineProps<SignatureCaptureModalProps>(), {
   semanticAction: "",
   onSign: null,
   reasons: null,
+  requireTotp: null,
 });
 
 const emit = defineEmits<{
@@ -188,6 +199,12 @@ const hasExplicitAttestation = computed(() =>
     props.attestation.recordTitle &&
     props.attestation.recordVersion
   )
+);
+
+const effectiveRequireTotp = computed(() =>
+  typeof props.requireTotp === "boolean"
+    ? props.requireTotp
+    : isProductionStepUpMfaRequired()
 );
 
 function resolveDefaultSignerRole(): CanonicalSignerRole {
@@ -297,6 +314,8 @@ function formatSignatureError(err: unknown): string {
   const errDetail =
     typeof errResponse.data?.detail === "string" ? errResponse.data.detail : "";
 
+  const stepUpMessage = formatStepUpSignatureError(errResponse);
+  if (stepUpMessage) return stepUpMessage;
   if (
     errMessage.includes("ROLE_INSUFFICIENT") ||
     errDetail === "ROLE_INSUFFICIENT"
@@ -397,41 +416,20 @@ async function handleSubmit(payload: ClinicalSignatureSubmitPayload) {
   }
 }
 
-const password = computed({
-  get: () => modalRef.value?.password ?? "",
-  set: (val: string) => {
-    if (modalRef.value) modalRef.value.password = val;
-  },
-});
+const bindModalField = (field: keyof ExposedSignatureModalInstance) =>
+  computed({
+    get: () => String(modalRef.value?.[field] ?? ""),
+    set: (val: string) => {
+      if (modalRef.value)
+        (modalRef.value as Record<string, unknown>)[field] = val;
+    },
+  });
 
-const totp = computed({
-  get: () => modalRef.value?.totp ?? "",
-  set: (val: string) => {
-    if (modalRef.value) modalRef.value.totp = val;
-  },
-});
-
-const signerNameVal = computed({
-  get: () => modalRef.value?.legacySignerName ?? "",
-  set: (val: string) => {
-    if (modalRef.value) modalRef.value.legacySignerName = val;
-  },
-});
-
-const signerRoleVal = computed({
-  get: () => modalRef.value?.selectedRole ?? "",
-  set: (val: string) => {
-    if (modalRef.value) modalRef.value.selectedRole = val;
-  },
-});
-
-const signingReason = computed({
-  get: () => modalRef.value?.selectedMeaningCode ?? "",
-  set: (val: string) => {
-    if (modalRef.value) modalRef.value.selectedMeaningCode = val;
-  },
-});
-
+const password = bindModalField("password");
+const totp = bindModalField("totp");
+const signerNameVal = bindModalField("legacySignerName");
+const signerRoleVal = bindModalField("selectedRole");
+const signingReason = bindModalField("selectedMeaningCode");
 const needsPasswordReentry = computed(() =>
   Boolean(modalRef.value?.needsPasswordReentry)
 );

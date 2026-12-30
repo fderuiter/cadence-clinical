@@ -102,6 +102,10 @@ builder.Services.AddOptions<SignatureCredentialOptions>()
         "OIDC_SIGNATURE_CLIENT_ID must not be empty or whitespace.")
     .ValidateOnStart();
 builder.Services.AddHttpClient<ICredentialVerifier, KeycloakCredentialVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddOptions<GatewaySignatureAssuranceOptions>()
+    .Configure(options => options.RequireStepUpMfaForAllSigningRoles = builder.Configuration.GetValue(
+        "GATEWAY_SIGNATURE_MFA_ENFORCEMENT",
+        !builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 // A tighter per-signer limit on password re-checks, on top of the gateway-wide limit (AddGatewayRateLimiting).
 builder.Services.Configure<RateLimiterOptions>(options =>

@@ -9,7 +9,6 @@ import {
 import { flushRegisteredDraftSourcesSync } from "ui/composables";
 import { getKeycloakClient } from "../auth/keycloak.js";
 import {
-  clearWebReturnUrl,
   getCurrentInAppReturnUrl,
   notifySessionCacheCleared,
   notifySessionEnded,
@@ -17,17 +16,23 @@ import {
   registerAuthSessionBridge,
   rehydrateClinicalPersona,
   rehydrateOnboardingPersona,
-  resetClinicalSession,
   resolveWebRedirectUri,
-  runLogoutCleanups,
   saveWebReturnUrl,
   webSessionCoordinator,
 } from "../auth/sessionCoordinator.js";
+import {
+  applyIdentityReadiness,
+  applyRemoteSessionConvergence,
+  createEmptyAuthState,
+  preserveReadiness,
+  runDemoLogout,
+  runProductionLogout,
+} from "./authState.js";
+import { clearActiveStudyScope } from "./studyScopeBridge";
 import { kernelEntitlementsApi } from "../api/kernel/entitlements";
 import { PRE_RELEASE_ENVIRONMENT_NOTICE } from "../catalog/environmentNotice.js";
 import { demoNowMs, isDemoBuild } from "../utils/demoMode.js";
 import { useNotificationsStore } from "./notifications.js";
-import { clearActiveStudyScope } from "./studyScopeBridge";
 import {
   purgeUserScopedStorage,
   storageScopeOf,
@@ -92,70 +97,29 @@ export const DEMO_ROLES = isDemoBuild()
   : /* @__PURE__ */ Object.freeze([]);
 
 function resolveDemoPersonaScope(personaKey) {
-  if (!isDemoBuild()) {
-    return null;
-  }
+  if (!isDemoBuild()) return null;
+  const s = (rawRoles, siteIds = [], hasAllStudiesScope = true) => ({
+    rawRoles,
+    siteIds,
+    hasAllStudiesScope,
+  });
   const scopes = {
-    super_admin: {
-      rawRoles: buildAllDemoRoles(),
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
-    sponsor_designer: {
-      rawRoles: ["Sponsor Designer"],
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
-    data_manager: {
-      rawRoles: ["Data Manager"],
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
-    site_crc: {
-      rawRoles: ["Site Investigator", "CRC"],
-      siteIds: ["SITE-101"],
-      hasAllStudiesScope: false,
-    },
-    trial_coordinator: {
-      rawRoles: ["trial_coordinator"],
-      siteIds: ["SITE-101"],
-      hasAllStudiesScope: false,
-    },
-    unblinded_statistician: {
-      rawRoles: ["unblinded_statistician"],
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
-    pharmacist: {
-      rawRoles: ["pharmacist"],
-      siteIds: ["SITE-101"],
-      hasAllStudiesScope: false,
-    },
-    site_investigator: {
-      rawRoles: ["Principal Investigator", "Site Investigator"],
-      siteIds: ["SITE-101"],
-      hasAllStudiesScope: false,
-    },
-    cra_monitor: {
-      rawRoles: ["CRA", "Monitor"],
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
-    safety_officer: {
-      rawRoles: ["Safety Reviewer", "Sponsor Medical Monitor"],
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
-    sponsor_mm: {
-      rawRoles: ["Sponsor Medical Monitor", "Safety Reviewer"],
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
-    auditor: {
-      rawRoles: ["Auditor"],
-      siteIds: [],
-      hasAllStudiesScope: true,
-    },
+    super_admin: s(buildAllDemoRoles()),
+    sponsor_designer: s(["Sponsor Designer"]),
+    data_manager: s(["Data Manager"]),
+    site_crc: s(["Site Investigator", "CRC"], ["SITE-101"], false),
+    trial_coordinator: s(["trial_coordinator"], ["SITE-101"], false),
+    unblinded_statistician: s(["unblinded_statistician"]),
+    pharmacist: s(["pharmacist"], ["SITE-101"], false),
+    site_investigator: s(
+      ["Principal Investigator", "Site Investigator"],
+      ["SITE-101"],
+      false
+    ),
+    cra_monitor: s(["CRA", "Monitor"]),
+    safety_officer: s(["Safety Reviewer", "Sponsor Medical Monitor"]),
+    sponsor_mm: s(["Sponsor Medical Monitor", "Safety Reviewer"]),
+    auditor: s(["Auditor"]),
   };
   return scopes[personaKey] || scopes.super_admin;
 }
@@ -494,43 +458,10 @@ export function formatTrialEndDate(trialEndsAtIso) {
   }).format(parsed);
 }
 
+const loadIdentityActions = () => import("./authIdentityActions.js");
+
 function emptyAuthState() {
-  return {
-    isAuthenticated: false,
-    sessionExpired: false,
-    isLoggingOut: false,
-    /** @type {string | null} */
-    accessToken: null,
-    /** @type {string | null} */
-    idToken: null,
-    /** @type {number | null} epoch milliseconds */
-    tokenExpiresAt: null,
-    /** @type {AuthUser | null} */
-    user: null,
-    /** @type {string[]} Keycloak realm roles from `realm_access.roles` */
-    rawRoles: [],
-    /** @type {string[]} Explicit site codes from `site_id` token claims */
-    siteIds: [],
-    /** @type {string[]} Explicit study codes from `study_ids` token claims */
-    studyIds: [],
-    /** @type {string[]} Concrete study codes from `study_ids` claim */
-    assignedStudies: [],
-    /** @type {string[]} Assigned site codes from `site_id` / `site_ids` claims */
-    assignedSites: [],
-    /** @type {boolean} True when `study_ids` carries wildcard `*` */
-    hasAllStudiesScope: false,
-    /** @type {string | null} */
-    currentPersona: null,
-    /** @type {string | null} */
-    authError: null,
-    /** @type {import("../api/kernel/entitlements").KernelEntitlements | null} */
-    entitlements: null,
-    entitlementsLoaded: false,
-    /** @type {string | null} */
-    subscriptionExpiredNotice: null,
-    /** True only in a demo build; nothing at run time can turn it on (#4523). */
-    isDemoMode: isDemoBuild(),
-  };
+  return createEmptyAuthState(isDemoBuild());
 }
 
 function authSessionCacheScope(state) {
@@ -563,6 +494,12 @@ export const useAuthStore = defineStore("auth", {
     identity: (state) => state.user,
     token: (state) => state.accessToken,
     userId: (state) => state.user?.id || null,
+    isIdentityReady: (state) => state.identityReadiness === "ready",
+    isIdentityInitializing: (state) =>
+      state.identityReadiness === "initializing",
+    isIdentityChallenge: (state) => state.identityReadiness === "challenge",
+    isIdentityUnavailable: (state) => state.identityReadiness === "unavailable",
+    isIdentityRechecking: (state) => state.identityReadiness === "rechecking",
     normalizedRoles: (state) => (state.rawRoles || []).map(normalizeRole),
     hasRole: (state) => (role) => {
       if (!role) return false;
@@ -697,6 +634,9 @@ export const useAuthStore = defineStore("auth", {
       this.isAuthenticated = true;
       this.sessionExpired = false;
       this.isLoggingOut = false;
+      this.identityReadiness = "ready";
+      this.identityReadinessDetail = null;
+      this.crossTabSessionNotice = null;
       this.accessToken = keycloak.token;
       this.idToken = keycloak.idToken || null;
       this.tokenExpiresAt = claims.exp ? claims.exp * 1000 : null;
@@ -737,23 +677,31 @@ export const useAuthStore = defineStore("auth", {
       }
     },
     clearAuth() {
-      const authError = this.authError;
-      Object.assign(this, emptyAuthState());
-      this.authError = authError;
+      clearActiveStudyScope();
+      Object.assign(this, emptyAuthState(), preserveReadiness(this));
       resetCanvasSessionCaches();
     },
-    /**
-     * Ends an expired OIDC session without purging account-scoped browser drafts,
-     * flushes any pending debounced form edits while the user scope is still active,
-     * and records the current in-app return path for post-sign-in restoration.
-     */
+    /** @param {"initializing" | "challenge" | "unavailable" | "rechecking" | "ready"} nextState @param {string | null} [detail] */
+    setIdentityReadiness(nextState, detail = null) {
+      applyIdentityReadiness(this, nextState, detail);
+    },
+    clearCrossTabSessionNotice() {
+      this.crossTabSessionNotice = null;
+    },
+    async recheckReadiness() {
+      if (isDemoBuild()) {
+        this.identityReadiness = "ready";
+        this.identityReadinessDetail = null;
+        return true;
+      }
+      return (await loadIdentityActions()).recheckIdentityReadinessAction(this);
+    },
     expireSession(returnPath) {
-      const authError = this.authError;
       flushRegisteredDraftSourcesSync();
       saveWebReturnUrl(returnPath || getCurrentInAppReturnUrl());
-      Object.assign(this, emptyAuthState());
-      this.authError = authError;
-      this.sessionExpired = true;
+      Object.assign(this, emptyAuthState(), preserveReadiness(this), {
+        sessionExpired: true,
+      });
       resetCanvasSessionCaches();
     },
     /**
@@ -914,35 +862,53 @@ export const useAuthStore = defineStore("auth", {
         message ||
         "Workspace trial has expired (Read & Export mode). Complete study scoping on Plans to activate write access.";
     },
-    /**
-     * Clears the local session, every account's browser drafts and the
-     * in-memory clinical state, then ends the Keycloak SSO session.
-     */
     async logout(options = {}) {
-      const keycloak = getKeycloakClient();
-      webSessionCoordinator.beginVoluntaryLogout();
-      clearWebReturnUrl();
-      this.authError = null;
-      this.clearAuth();
-      this.isLoggingOut = true;
-      purgeLegacyAuthStorage();
-      purgeUserScopedStorage(null);
-      clearActiveStudyScope();
-      runLogoutCleanups();
-      try {
-        resetClinicalSession(this._p);
-      } catch {
-        // Pinia or store not ready
-      }
       if (isDemoBuild()) {
-        await runFullDemoReset(this._p);
+        await runDemoLogout(this, purgeLegacyAuthStorage, runFullDemoReset);
+        return;
       }
-      resetCanvasSessionCaches({ reason: "logout" });
-      if (keycloak) {
-        await keycloak.logout(options);
-      } else {
-        notifySessionEnded({ reason: "logout" });
-      }
+      await runProductionLogout(
+        this,
+        options,
+        getKeycloakClient(),
+        purgeLegacyAuthStorage,
+        loadIdentityActions
+      );
+    },
+    convergeSessionFromRemote(event = {}) {
+      if (isDemoBuild()) return;
+      applyRemoteSessionConvergence(
+        this,
+        event,
+        loadIdentityActions,
+        notifySessionEnded,
+        purgeUserScopedStorage
+      );
+    },
+    async handlePrivilegedIdleTimeout() {
+      if (isDemoBuild()) return;
+      await (
+        await loadIdentityActions()
+      ).handlePrivilegedIdleTimeoutAction(this);
+    },
+    async handleGatewaySessionProblem(status, errorBody) {
+      if (isDemoBuild()) return;
+      (await loadIdentityActions()).handleGatewaySessionProblemAction(
+        this,
+        status,
+        errorBody
+      );
+    },
+    /** @param {string | null} refreshToken @param {string | null} [familyId] */
+    setGatewayRefreshFamily(refreshToken, familyId = null) {
+      this.gatewayRefreshToken = refreshToken || null;
+      this.gatewayRefreshFamilyId = familyId || null;
+    },
+    async rotateGatewayRefreshFamily() {
+      if (isDemoBuild()) return null;
+      return (await loadIdentityActions()).rotateGatewayRefreshFamilyAction(
+        this
+      );
     },
     /**
      * Refreshes the access token when it expires within `minValidity` seconds.
@@ -950,12 +916,17 @@ export const useAuthStore = defineStore("auth", {
      * session while preserving local drafts so the user can sign in again.
      */
     async refresh(minValidity = 30) {
-      const keycloak = getKeycloakClient();
+      if (!this.isAuthenticated) {
+        return false;
+      }
       if (
-        !keycloak ||
-        typeof keycloak.updateToken !== "function" ||
-        !this.isAuthenticated
+        this.gatewayRefreshToken &&
+        (await this.rotateGatewayRefreshFamily())
       ) {
+        return true;
+      }
+      const keycloak = getKeycloakClient();
+      if (!keycloak || typeof keycloak.updateToken !== "function") {
         return false;
       }
       const result = await webSessionCoordinator.ensureFreshToken(minValidity);
@@ -975,6 +946,12 @@ export const useAuthStore = defineStore("auth", {
      * Preserves local drafts and notifies session listeners if refresh fails.
      */
     async refreshAfterUnauthorized() {
+      if (this.gatewayRefreshToken) {
+        const rotated = await this.rotateGatewayRefreshFamily();
+        if (rotated) {
+          return rotated;
+        }
+      }
       const keycloak = getKeycloakClient();
       if (!keycloak) {
         if (this.isAuthenticated) {
