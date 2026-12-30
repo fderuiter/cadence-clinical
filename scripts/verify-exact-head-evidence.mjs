@@ -576,20 +576,7 @@ export function evaluateWorkflowJobs(workflowSpec, run, jobs) {
 
   const evaluatedJobs = [];
 
-  for (const requiredJobName of workflowSpec.required_jobs) {
-    const job = jobsByName.get(requiredJobName);
-    if (!job) {
-      findings.push({
-        code: "MISSING_REQUIRED_JOB",
-        workflow: workflowSpec.name,
-        run_id: run.id,
-        run_attempt: run.run_attempt,
-        job: requiredJobName,
-        message: `Required job '${requiredJobName}' is missing from '${workflowSpec.name}' run ${run.id} attempt ${run.run_attempt}.`,
-      });
-      continue;
-    }
-
+  const recordEvaluatedJob = (job, kindLabel) => {
     evaluatedJobs.push({
       name: job.name,
       id: job.id ?? null,
@@ -607,9 +594,26 @@ export function evaluateWorkflowJobs(workflowSpec, run, jobs) {
         job: job.name,
         status: job.status ?? null,
         conclusion: job.conclusion ?? null,
-        message: `Required job '${job.name}' in '${workflowSpec.name}' run ${run.id} attempt ${run.run_attempt} is status='${String(job.status)}' conclusion='${String(job.conclusion)}'.`,
+        message: `${kindLabel} job '${job.name}' in '${workflowSpec.name}' run ${run.id} attempt ${run.run_attempt} is status='${String(job.status)}' conclusion='${String(job.conclusion)}'.`,
       });
     }
+  };
+
+  for (const requiredJobName of workflowSpec.required_jobs) {
+    const job = jobsByName.get(requiredJobName);
+    if (!job) {
+      findings.push({
+        code: "MISSING_REQUIRED_JOB",
+        workflow: workflowSpec.name,
+        run_id: run.id,
+        run_attempt: run.run_attempt,
+        job: requiredJobName,
+        message: `Required job '${requiredJobName}' is missing from '${workflowSpec.name}' run ${run.id} attempt ${run.run_attempt}.`,
+      });
+      continue;
+    }
+
+    recordEvaluatedJob(job, "Required");
   }
 
   if (
@@ -621,26 +625,7 @@ export function evaluateWorkflowJobs(workflowSpec, run, jobs) {
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
     for (const job of matrixJobs) {
-      evaluatedJobs.push({
-        name: job.name,
-        id: job.id ?? null,
-        status: job.status ?? null,
-        conclusion: job.conclusion ?? null,
-        head_sha: normalizeSha(job.head_sha) ?? normalizeSha(run.head_sha),
-      });
-
-      if (job.status !== "completed" || job.conclusion !== "success") {
-        findings.push({
-          code: "JOB_NOT_SUCCESS",
-          workflow: workflowSpec.name,
-          run_id: run.id,
-          run_attempt: run.run_attempt,
-          job: job.name,
-          status: job.status ?? null,
-          conclusion: job.conclusion ?? null,
-          message: `Matrix job '${job.name}' in '${workflowSpec.name}' run ${run.id} attempt ${run.run_attempt} is status='${String(job.status)}' conclusion='${String(job.conclusion)}'.`,
-        });
-      }
+      recordEvaluatedJob(job, "Matrix");
     }
   }
 
