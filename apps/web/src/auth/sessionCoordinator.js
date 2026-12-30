@@ -1,22 +1,74 @@
 import {
   clearAuthReturnUrl,
   consumeAuthReturnUrl,
+  createCrossTabSessionBus,
   createOidcSessionCoordinator,
   peekAuthReturnUrl,
   resolveOidcRedirectUri,
   sanitizeReturnUrl,
   saveAuthReturnUrl,
+  WORKSPACE_SESSION_CHANNEL,
+  WORKSPACE_SESSION_STORAGE_KEY,
 } from "ui/session";
 import { getKeycloakClient } from "./keycloak.js";
 
 export const WEB_AUTH_RETURN_URL_KEY = "cadence_web_return_url";
+export { WORKSPACE_SESSION_CHANNEL, WORKSPACE_SESSION_STORAGE_KEY };
 
 let authSessionBridge = null;
 let clinicalSessionBridge = null;
 let onboardingSessionBridge = null;
 let sessionEndedHandler = null;
+let readinessRechecker = null;
 const sessionCacheClearHandlers = new Set();
 const logoutCleanupHandlers = new Set();
+const crossTabSessionHandlers = new Set();
+
+export const workspaceSessionBus = createCrossTabSessionBus({
+  channelName: WORKSPACE_SESSION_CHANNEL,
+  storageKey: WORKSPACE_SESSION_STORAGE_KEY,
+  onEvent: (event) => {
+    for (const handler of crossTabSessionHandlers) {
+      try {
+        handler(event);
+      } catch {
+        // Isolate subscriber errors during cross-tab convergence.
+      }
+    }
+  },
+});
+
+export function startWorkspaceCrossTabSync(handler) {
+  let unsubscribe = () => {};
+  if (typeof handler === "function") {
+    crossTabSessionHandlers.add(handler);
+    unsubscribe = () => {
+      crossTabSessionHandlers.delete(handler);
+    };
+  }
+  workspaceSessionBus.start();
+  return unsubscribe;
+}
+
+export function stopWorkspaceCrossTabSync() {
+  crossTabSessionHandlers.clear();
+  workspaceSessionBus.dispose();
+}
+
+export function broadcastWorkspaceSessionEvent(type, reason = type) {
+  return workspaceSessionBus.broadcast({ type, reason });
+}
+
+export function registerReadinessRechecker(rechecker) {
+  readinessRechecker = typeof rechecker === "function" ? rechecker : null;
+}
+
+export async function invokeReadinessRechecker() {
+  if (typeof readinessRechecker !== "function") {
+    return null;
+  }
+  return readinessRechecker();
+}
 
 export function registerSessionCacheClearHandler(handler) {
   if (typeof handler === "function") {

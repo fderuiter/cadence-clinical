@@ -10,6 +10,7 @@ import {
   consumeWebReturnUrl,
   peekWebReturnUrl,
   setSessionEndedHandler,
+  startWorkspaceCrossTabSync,
 } from "./auth/sessionCoordinator.js";
 import { vKeyboardClick } from "./directives/keyboardClick";
 import { registerI18nApp } from "./i18n/runtime.js";
@@ -69,8 +70,20 @@ async function bootstrapApp() {
     }
   }
 
-  // Sign-in is Keycloak only (authorization code + PKCE). The router is added
-  // after the SSO check so the first navigation guard sees the real session.
+  let mountedEarly = false;
+
+  const mountRouterAndApp = async () => {
+    if (mountedEarly) return;
+    mountedEarly = true;
+    app.use(router);
+    await router.isReady();
+    app.mount("#app");
+  };
+
+  // Sign-in is Keycloak only (authorization code + PKCE). In OIDC mode, the
+  // SPA mounts immediately in the "initializing" readiness state so an
+  // unreachable or slow IdP never hangs on a blank white screen (WORK-FEAT-711).
+  // Protected routes remain locked by router guards until readiness is "ready".
   // A demo build has no identity provider: it signs in the offline demo identity
   // instead (ADR-2329, #4523).
   try {
@@ -102,7 +115,20 @@ async function bootstrapApp() {
         console.error("E2E signing proxy session bootstrap failed:", err);
       }
       setSessionEndedHandler(handleSessionEnded);
+      startWorkspaceCrossTabSync((event) => {
+        authStore.convergeSessionFromRemote(event);
+      });
     } else {
+      authStore.setIdentityReadiness("initializing");
+      setSessionEndedHandler(handleSessionEnded);
+      startWorkspaceCrossTabSync((event) => {
+        authStore.convergeSessionFromRemote(event);
+      });
+
+      // Mount immediately so LoginView renders the live initializing/challenge/
+      // unavailable readiness state machine without blocking on Keycloak I/O.
+      await mountRouterAndApp();
+
       const { default: Keycloak } = await import("keycloak-js");
       await initKeycloakAuth({
         authStore,
@@ -113,26 +139,30 @@ async function bootstrapApp() {
 
     if (!isDemoBuild()) {
       // keycloak-js strips the OIDC callback parameters from the URL during
-      // init. Start the router on the cleaned URL, not the snapshot it took at
-      // import, so the one-time authorization code never returns to history.
+      // init. Navigate to the cleaned URL or saved return target once the
+      // session is verified so one-time authorization codes never remain in history.
       const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
       const { pathname, search, hash } = window.location;
       const path = pathname.startsWith(base)
         ? pathname.slice(base.length)
         : pathname;
       const currentTarget = `${path || "/"}${search}${hash}`;
+      const queryRedirect = sanitizeReturnUrl(
+        typeof router.currentRoute.value?.query?.redirect === "string"
+          ? router.currentRoute.value.query.redirect
+          : ""
+      );
       const savedReturnUrl =
         authStore.isAuthenticated &&
-        (!path || path === "/" || path === "/login") &&
-        !search
-          ? consumeWebReturnUrl()
+        (!path || path === "/" || path === "/login")
+          ? queryRedirect || consumeWebReturnUrl()
           : null;
-      await router.replace(savedReturnUrl || currentTarget);
+      if (authStore.isAuthenticated || !mountedEarly) {
+        await router.replace(savedReturnUrl || currentTarget);
+      }
     }
   } finally {
-    app.use(router);
-    await router.isReady();
-    app.mount("#app");
+    await mountRouterAndApp();
   }
 }
 
