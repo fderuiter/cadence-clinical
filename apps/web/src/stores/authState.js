@@ -1,3 +1,13 @@
+import {
+  clearWebReturnUrl,
+  notifySessionCacheCleared,
+  notifySessionEnded,
+  resetClinicalSession,
+  runLogoutCleanups,
+  webSessionCoordinator,
+} from "../auth/sessionCoordinator.js";
+import { purgeUserScopedStorage } from "../utils/userScopedStorage.js";
+
 export function createEmptyAuthState(isDemoMode) {
   return {
     isAuthenticated: false,
@@ -104,19 +114,71 @@ export function applyRemoteSessionConvergence(
   notifySessionEnded({ reason });
 }
 
-export async function runDemoLogout(s, d) {
-  d.clearWebReturnUrl();
+function scrubLocalLogoutState(s, purgeLegacyAuthStorage) {
+  clearWebReturnUrl();
   s.authError = null;
   s.identityReadiness = "challenge";
   s.identityReadinessDetail = null;
   s.crossTabSessionNotice = null;
   s.clearAuth();
   s.isLoggingOut = true;
-  d.purgeLegacyAuthStorage();
-  d.purgeUserScopedStorage(null);
-  d.runLogoutCleanups();
-  d.resetClinicalSession(s._p);
-  d.resetCanvasSessionCaches({ reason: "logout" });
-  await d.runFullDemoReset(s._p);
-  d.notifySessionEnded({ reason: "logout" });
+  purgeLegacyAuthStorage();
+  purgeUserScopedStorage(null);
+  runLogoutCleanups();
+  try {
+    resetClinicalSession(s._p);
+  } catch {
+    // Pinia or store not ready
+  }
+  notifySessionCacheCleared({ reason: "logout" });
+}
+
+export async function runDemoLogout(
+  s,
+  purgeLegacyAuthStorage,
+  runFullDemoReset
+) {
+  scrubLocalLogoutState(s, purgeLegacyAuthStorage);
+  await runFullDemoReset(s._p);
+  notifySessionEnded({ reason: "logout" });
+}
+
+export async function runProductionLogout(
+  s,
+  options,
+  keycloak,
+  purgeLegacyAuthStorage,
+  loadIdentityActions
+) {
+  const priorAccessToken = s.accessToken;
+  const priorFamilyId = s.gatewayRefreshFamilyId;
+  const priorIdpRefreshToken = keycloak?.refreshToken || null;
+  const wasDemoMode = s.isDemoMode;
+
+  webSessionCoordinator.beginVoluntaryLogout();
+  scrubLocalLogoutState(s, purgeLegacyAuthStorage);
+
+  const remoteLogoutTask = loadIdentityActions()
+    .then((m) =>
+      m.completeRemoteLogoutAction(
+        priorAccessToken,
+        priorFamilyId,
+        priorIdpRefreshToken,
+        wasDemoMode,
+        options
+      )
+    )
+    .catch(() => {
+      // Local scrub already completed fail-closed.
+    });
+
+  if (keycloak) {
+    await Promise.all([
+      Promise.resolve(keycloak.logout(options)),
+      remoteLogoutTask,
+    ]);
+  } else {
+    await remoteLogoutTask;
+    notifySessionEnded({ reason: "logout" });
+  }
 }

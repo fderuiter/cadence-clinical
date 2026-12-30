@@ -149,52 +149,21 @@ export function handleGatewaySessionProblemAction(store, _status, errorBody) {
   notifySessionEnded({ reason: code });
 }
 
-export async function logoutAction(store, options = {}, deps) {
-  const {
-    keycloak,
-    beginVoluntaryLogout,
-    clearWebReturnUrl,
-    purgeLegacyAuthStorage,
-    purgeUserScopedStorage,
-    runFullDemoReset,
-    isDemoBuild,
-  } = deps;
-  const priorAccessToken = store.accessToken;
-  const priorFamilyId = store.gatewayRefreshFamilyId;
-  const priorIdpRefreshToken = keycloak?.refreshToken || null;
-  const wasDemoMode = store.isDemoMode;
-
-  beginVoluntaryLogout();
-  clearWebReturnUrl();
-  store.authError = null;
-  store.identityReadiness = "challenge";
-  store.identityReadinessDetail = null;
-  store.crossTabSessionNotice = null;
-  store.clearAuth();
-  store.isLoggingOut = true;
-  purgeLegacyAuthStorage();
-  performLocalSessionCleanup(store, "logout", true, purgeUserScopedStorage);
+export async function completeRemoteLogoutAction(
+  priorAccessToken,
+  priorFamilyId,
+  priorIdpRefreshToken,
+  wasDemoMode,
+  options = {}
+) {
   broadcastWorkspaceSessionEvent("logout", options.reason || "USER_LOGOUT");
-
-  const gatewayLogoutTask =
-    !wasDemoMode && priorAccessToken
-      ? executeGatewayLogout(
-          priorAccessToken,
-          priorFamilyId,
-          priorIdpRefreshToken,
-          options
-        )
-      : Promise.resolve();
-
-  if (isDemoBuild()) await runFullDemoReset(store._p);
-  if (keycloak) {
-    await Promise.all([
-      Promise.resolve(keycloak.logout(options)),
-      gatewayLogoutTask,
-    ]);
-  } else {
-    await gatewayLogoutTask;
-    notifySessionEnded({ reason: "logout" });
+  if (!wasDemoMode && priorAccessToken) {
+    await executeGatewayLogout(
+      priorAccessToken,
+      priorFamilyId,
+      priorIdpRefreshToken,
+      options
+    );
   }
 }
 

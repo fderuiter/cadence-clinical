@@ -9,7 +9,6 @@ import {
 import { flushRegisteredDraftSourcesSync } from "ui/composables";
 import { getKeycloakClient } from "../auth/keycloak.js";
 import {
-  clearWebReturnUrl,
   getCurrentInAppReturnUrl,
   notifySessionCacheCleared,
   notifySessionEnded,
@@ -17,9 +16,7 @@ import {
   registerAuthSessionBridge,
   rehydrateClinicalPersona,
   rehydrateOnboardingPersona,
-  resetClinicalSession,
   resolveWebRedirectUri,
-  runLogoutCleanups,
   saveWebReturnUrl,
   webSessionCoordinator,
 } from "../auth/sessionCoordinator.js";
@@ -29,6 +26,7 @@ import {
   createEmptyAuthState,
   preserveReadiness,
   runDemoLogout,
+  runProductionLogout,
 } from "./authState.js";
 import { clearActiveStudyScope } from "./studyScopeBridge";
 import { kernelEntitlementsApi } from "../api/kernel/entitlements";
@@ -866,30 +864,16 @@ export const useAuthStore = defineStore("auth", {
     },
     async logout(options = {}) {
       if (isDemoBuild()) {
-        await runDemoLogout(this, {
-          clearWebReturnUrl,
-          purgeLegacyAuthStorage,
-          purgeUserScopedStorage,
-          runLogoutCleanups,
-          resetClinicalSession,
-          resetCanvasSessionCaches,
-          runFullDemoReset,
-          notifySessionEnded,
-        });
+        await runDemoLogout(this, purgeLegacyAuthStorage, runFullDemoReset);
         return;
       }
-      await (
-        await loadIdentityActions()
-      ).logoutAction(this, options, {
-        keycloak: getKeycloakClient(),
-        beginVoluntaryLogout: () =>
-          webSessionCoordinator.beginVoluntaryLogout(),
-        clearWebReturnUrl,
+      await runProductionLogout(
+        this,
+        options,
+        getKeycloakClient(),
         purgeLegacyAuthStorage,
-        purgeUserScopedStorage,
-        runFullDemoReset,
-        isDemoBuild,
-      });
+        loadIdentityActions
+      );
     },
     convergeSessionFromRemote(event = {}) {
       if (isDemoBuild()) return;
