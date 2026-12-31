@@ -84,7 +84,9 @@ Entity: `AtlasMonitoringVisitRecord`
 | `FindingsJson` | `text` | no |  |  |
 | `MonitorActorId` | `character varying(256)` | no |  |  |
 | `ReasonForChange` | `character varying(512)` | no |  |  |
+| `ReportedBy` | `character varying(256)` | yes |  |  |
 | `ScheduledDateUtc` | `timestamp with time zone` | no |  |  |
+| `SignatureReceiptId` | `character varying(128)` | yes |  |  |
 | `Status` | `character varying(32)` | no |  |  |
 | `VersionIndex` | `bigint` | no |  |  |
 | `VisitType` | `character varying(32)` | no |  |  |
