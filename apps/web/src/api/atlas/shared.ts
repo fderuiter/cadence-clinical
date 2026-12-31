@@ -23,8 +23,8 @@ export function buildAtlasMonitoringReportSignatureAction(
   expectedVersionIndex?: number | null
 ): string {
   const base = `${ATLAS_MONITORING_REPORT_FILE_SEMANTIC_ACTION}:${visitId.trim().toLowerCase()}`;
-  return typeof expectedVersionIndex === "number"
-    ? `${base}:${expectedVersionIndex}`
+  return typeof expectedVersionIndex === "number" && expectedVersionIndex > 0
+    ? `${base}:v${expectedVersionIndex}`
     : base;
 }
 

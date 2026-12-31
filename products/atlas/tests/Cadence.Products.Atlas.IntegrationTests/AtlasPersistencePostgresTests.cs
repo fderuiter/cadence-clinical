@@ -216,6 +216,7 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
                 "File report from fresh scope",
                 piCallerA.ActorId,
                 "sig-monitoring-pg-001",
+                expectedVersionIndex: null,
                 Ct);
             reported.Status.Should().Be("Reported");
             reported.Findings.Should().ContainSingle();

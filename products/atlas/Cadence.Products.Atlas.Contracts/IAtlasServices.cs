@@ -165,6 +165,7 @@ public interface IAtlasMonitoringService
     /// <param name="reasonForChange">Mandatory 21 CFR Part 11 reason for filing the report.</param>
     /// <param name="verifiedSignerDisplayName">Server-verified Part 11 signer display name.</param>
     /// <param name="signatureReceiptId">Server-verified single-use Part 11 signature receipt identifier (<c>jti</c>).</param>
+    /// <param name="expectedVersionIndex">Optional optimistic concurrency version index to validate when greater than zero.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     /// <returns>Updated monitoring visit summary.</returns>
     Task<MonitoringVisitSummary> FileVisitReportAsync(
@@ -175,7 +176,8 @@ public interface IAtlasMonitoringService
         string reasonForChange,
         string verifiedSignerDisplayName,
         string signatureReceiptId,
-        CancellationToken cancellationToken);
+        long? expectedVersionIndex = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Lists monitoring visits for a study and optional site within <paramref name="tenantKey"/>.

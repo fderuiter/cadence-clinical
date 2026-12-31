@@ -233,6 +233,59 @@ public sealed class AtlasMonitoringHttpEndpointTests : IAsyncLifetime
 
     [Fact]
     [GxPRequirement("SRS-SYS-005")]
+    public async Task FileVisitReport_RejectsStaleExpectedVersionIndexWith409_AndAcceptsMatchingVersion()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var studyA = ClinicalStudyId.New();
+        var siteA = ClinicalSiteId.New();
+        GatewayIdentity callerA = CreateIdentity("cra-site-a", studyA, siteA);
+
+        MonitoringVisitSummary scheduled = await ScheduleVisitAsync(callerA, studyA, siteA, ct);
+        string reportPath = $"/api/v1/atlas/monitoring/visits/{scheduled.VisitId:D}/report";
+
+        // 1. Stale ExpectedVersionIndex (scheduled visit starts at VersionIndex = 1) -> 409 Conflict.
+        string staleAction = AtlasEndpoints.BuildMonitoringReportSignatureAction(scheduled.VisitId, expectedVersionIndex: 99);
+        staleAction.Should().Be($"atlas.monitoring.report.file:{scheduled.VisitId:D}:v99");
+        string staleToken = TestSecurityContext.CreateSigToken(
+            userId: callerA.UserId,
+            action: staleAction,
+            semanticAction: "atlas.monitoring.report.file",
+            roles: ["cra_monitor"]);
+        using (HttpClient staleClient = _host.CreateSignedClient(callerA with { SigToken = staleToken }))
+        {
+            var staleBody = new AtlasEndpoints.FileMonitoringReportRequest(
+                ["Stale version finding"],
+                "Attempt report with stale version",
+                ExpectedVersionIndex: 99);
+            HttpResponseMessage resp = await staleClient.PostAsJsonAsync(reportPath, staleBody, SingleProductTestHost.PlatformJsonOptions, ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await resp.Content.ReadAsStringAsync(ct)).Should().Contain("ATLAS.MONITORING_VISIT_VERSION_CONFLICT");
+        }
+
+        // 2. Matching ExpectedVersionIndex (VersionIndex = 1) -> 200 OK.
+        string matchingAction = AtlasEndpoints.BuildMonitoringReportSignatureAction(scheduled.VisitId, expectedVersionIndex: 1);
+        matchingAction.Should().Be($"atlas.monitoring.report.file:{scheduled.VisitId:D}:v1");
+        string matchingToken = TestSecurityContext.CreateSigToken(
+            userId: callerA.UserId,
+            action: matchingAction,
+            semanticAction: "atlas.monitoring.report.file",
+            roles: ["cra_monitor"]);
+        using (HttpClient matchingClient = _host.CreateSignedClient(callerA with { SigToken = matchingToken }))
+        {
+            var matchingBody = new AtlasEndpoints.FileMonitoringReportRequest(
+                ["Verified finding at version 1"],
+                "File report with matching expected version",
+                ExpectedVersionIndex: 1);
+            HttpResponseMessage resp = await matchingClient.PostAsJsonAsync(reportPath, matchingBody, SingleProductTestHost.PlatformJsonOptions, ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.OK);
+            MonitoringVisitSummary? filed = await resp.Content.ReadFromJsonAsync<MonitoringVisitSummary>(SingleProductTestHost.PlatformJsonOptions, ct);
+            filed.Should().NotBeNull();
+            filed!.Status.Should().Be("Reported");
+        }
+    }
+
+    [Fact]
+    [GxPRequirement("SRS-SYS-005")]
     public async Task ClinicalWriteLock_Returns423Locked_AcrossMonitoringAndSiteStartupMutations()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

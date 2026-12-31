@@ -222,6 +222,7 @@ public static class AtlasEndpoints
                     request.ReasonForChange,
                     verifiedSigner,
                     signatureReceiptId,
+                    request.ExpectedVersionIndex,
                     cancellationToken)
                 .ConfigureAwait(false);
             return TypedResults.Ok(summary);
@@ -238,6 +239,13 @@ public static class AtlasEndpoints
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status409Conflict,
                 title: "ATLAS.MONITORING_REPORT_ALREADY_FILED",
+                detail: ex.Message);
+        }
+        catch (AtlasMonitoringVisitVersionConflictException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "ATLAS.MONITORING_VISIT_VERSION_CONFLICT",
                 detail: ex.Message);
         }
         catch (KeyNotFoundException)

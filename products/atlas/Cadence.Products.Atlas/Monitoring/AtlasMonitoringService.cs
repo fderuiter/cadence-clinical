@@ -131,7 +131,8 @@ public sealed class AtlasMonitoringService(
         string reasonForChange,
         string verifiedSignerDisplayName,
         string signatureReceiptId,
-        CancellationToken cancellationToken)
+        long? expectedVersionIndex = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(findings);
@@ -170,6 +171,12 @@ public sealed class AtlasMonitoringService(
             {
                 throw new AtlasMonitoringReportAlreadyFiledException(
                     $"Monitoring visit '{visitId:D}' has already been reported and cannot be overwritten.");
+            }
+
+            if (expectedVersionIndex is { } version and > 0 && existing.VersionIndex != version)
+            {
+                throw new AtlasMonitoringVisitVersionConflictException(
+                    $"Monitoring visit '{visitId:D}' is at version {existing.VersionIndex}, not expected version {version}.");
             }
 
             string payloadJson = JsonSerializer.Serialize(new

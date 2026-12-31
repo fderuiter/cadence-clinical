@@ -78,7 +78,7 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
         static async (services, site, ct) =>
         {
             MonitoringVisitSummary reported = await services.GetRequiredService<IAtlasMonitoringService>()
-                .FileVisitReportAsync(site.Caller, site.Tenant, site.VisitId, ["Source verified"], "File visit report", site.Caller.ActorId, "sig-monitoring-atomicity-001", ct);
+                .FileVisitReportAsync(site.Caller, site.Tenant, site.VisitId, ["Source verified"], "File visit report", site.Caller.ActorId, "sig-monitoring-atomicity-001", expectedVersionIndex: null, ct);
             return reported.AuditBlockHash;
         });
 

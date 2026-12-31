@@ -3,9 +3,11 @@ import { blueprintApi } from "../../src/api/blueprintApi";
 import {
   ATLAS_GREENLIGHT_CERTIFY_ACTION,
   ATLAS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
+  ATLAS_MONITORING_REPORT_FILE_SEMANTIC_ACTION,
   atlasApi,
   buildAtlasDoaSignatureAction,
   buildAtlasGreenlightCertifySignatureAction,
+  buildAtlasMonitoringReportSignatureAction,
 } from "../../src/api/atlasApi";
 
 const TENANT_ID = "11111111-1111-4111-8111-111111111111";
@@ -160,6 +162,37 @@ describe("atlasApi (18 Platform Atlas OpenAPI operations)", () => {
       )
     ).toBe(
       "atlas.greenlight.certify:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee:ffffffff-0000-4aaa-8bbb-cccccccccccc:v2-rev-token"
+    );
+    expect(ATLAS_MONITORING_REPORT_FILE_SEMANTIC_ACTION).toBe(
+      "atlas.monitoring.report.file"
+    );
+    expect(buildAtlasMonitoringReportSignatureAction(VISIT_ID)).toBe(
+      `atlas.monitoring.report.file:${VISIT_ID}`
+    );
+    expect(buildAtlasMonitoringReportSignatureAction(VISIT_ID, null)).toBe(
+      `atlas.monitoring.report.file:${VISIT_ID}`
+    );
+    expect(buildAtlasMonitoringReportSignatureAction(VISIT_ID, 0)).toBe(
+      `atlas.monitoring.report.file:${VISIT_ID}`
+    );
+    expect(buildAtlasMonitoringReportSignatureAction(VISIT_ID, -1)).toBe(
+      `atlas.monitoring.report.file:${VISIT_ID}`
+    );
+    expect(
+      buildAtlasMonitoringReportSignatureAction(
+        " 44444444-4444-4444-8444-444444444444 ",
+        3
+      )
+    ).toBe(
+      "atlas.monitoring.report.file:44444444-4444-4444-8444-444444444444:v3"
+    );
+    expect(
+      buildAtlasMonitoringReportSignatureAction(
+        "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+        2
+      )
+    ).toBe(
+      "atlas.monitoring.report.file:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee:v2"
     );
   });
 

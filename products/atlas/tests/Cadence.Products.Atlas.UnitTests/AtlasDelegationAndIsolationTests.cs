@@ -525,6 +525,7 @@ public sealed class AtlasDelegationAndIsolationTests
             "Interim monitoring report filed after site visit",
             "cra-atlas-2",
             "sig-monitoring-unit-001",
+            expectedVersionIndex: null,
             ct);
 
         reported.Status.Should().Be("Reported");
