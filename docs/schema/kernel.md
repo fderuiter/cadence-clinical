@@ -790,6 +790,35 @@ Check constraints:
 - `ck_enrollments_number`: `enrollment_number IS NULL OR enrollment_number > 0`
 - `ck_enrollments_numbered`: `(status IN ('Screening', 'ScreenFailed') AND enrollment_number IS NULL) OR (status IN ('Enrolled', 'Randomized', 'Active', 'Completed') AND enrollment_number IS NOT NULL) OR status = 'Withdrawn'`
 
+## kernel.export_signature_sidecars
+
+Entity: `ExportSignatureSidecarRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `algorithm` | `character varying(64)` | no |  |  |
+| `artifact_version_id` | `uuid` | no |  |  |
+| `content_type` | `character varying(128)` | no |  |  |
+| `created_at_utc` | `timestamp with time zone` | no |  |  |
+| `disclosure` | `character varying(32)` | no |  |  |
+| `envelope_version` | `character varying(64)` | no |  |  |
+| `generated_at_utc` | `timestamp with time zone` | no |  |  |
+| `hidden_more_exist` | `boolean` | no |  |  |
+| `key_id` | `character varying(128)` | no |  |  |
+| `known_at_utc` | `timestamp with time zone` | no |  |  |
+| `payload_sha256` | `character varying(64)` | no |  |  |
+| `signature_base64` | `character varying(2048)` | no |  |  |
+| `study_id` | `uuid` | no |  |  |
+| `subject_ref` | `character varying(256)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `valid_at_utc` | `timestamp with time zone` | no |  |  |
+
+Indexes:
+
+- `IX_export_signature_sidecars_tenant_id_created_at_utc`: (`tenant_id`, `created_at_utc`)
+- `UX_export_signature_sidecars_tenant_study_version`: unique (`tenant_id`, `study_id`, `artifact_version_id`)
+
 ## kernel.form_version_snapshots
 
 Entity: `FormVersionSnapshot`

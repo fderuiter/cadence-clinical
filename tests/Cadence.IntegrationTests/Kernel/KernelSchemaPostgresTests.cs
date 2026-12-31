@@ -63,7 +63,8 @@ public sealed class KernelSchemaPostgresTests(KernelPostgresFixture fixture) : I
             "legal_holds", "disposition_decisions",
             "configuration_revisions", "release_promotions", "operational_incidents", "operation_family_latch_events",
             "identifier_types", "patient_moved_links",
-            "authority_revocations", "privileged_session_activities", "refresh_token_families", "refresh_token_generations");
+            "authority_revocations", "privileged_session_activities", "refresh_token_families", "refresh_token_generations",
+            "export_signature_sidecars");
     }
 
     /// <summary>

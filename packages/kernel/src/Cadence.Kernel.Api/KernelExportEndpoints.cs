@@ -390,7 +390,10 @@ public static class KernelExportEndpoints
                 Disclosure: disclosure,
                 HiddenMoreExist: effectiveHidden.MoreExist));
             ApplyExportSignatureHeaders(context.Response.Headers, signatureEnvelope);
-            KernelExportSignatureSidecarStore.Shared.Store(tenant, studyId, versionId, signatureEnvelope);
+            IExportSignatureSidecarStore sidecarStore = KernelExportSignatureSidecarStore.ResolveStore(context);
+            await sidecarStore
+                .StoreAsync(tenant, studyId, versionId, signatureEnvelope, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         context.Response.Headers[GeneratedAtHeader] = effectiveGeneratedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);

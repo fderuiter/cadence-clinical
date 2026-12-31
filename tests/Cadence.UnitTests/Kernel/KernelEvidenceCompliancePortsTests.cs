@@ -462,8 +462,11 @@ public sealed class KernelEvidenceCompliancePortsTests
                 PublicKeyPem: null),
             httpContext,
             new StubCurrentActor(new Actor(ActorKind.Person, "auditor-1")));
-        bothZipAndEnvelopeOnly.Result.Should().BeOfType<ProblemHttpResult>()
-            .Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        var zipWithMismatchedDetachedEnv = bothZipAndEnvelopeOnly.Result
+            .Should().BeOfType<Ok<KernelProtectedExportVerificationResponse>>()
+            .Subject.Value!;
+        zipWithMismatchedDetachedEnv.IsValid.Should().BeFalse();
+        zipWithMismatchedDetachedEnv.FailureCode.Should().Be("payload_digest_mismatch");
     }
 
     [Fact(DisplayName = "CORE-NFR-710: Real KernelExportStreamer.WriteStudyBundleZipAsync ZIP verifies end-to-end via AsymmetricProtectedExportVerifier and CliExportVerifier")]

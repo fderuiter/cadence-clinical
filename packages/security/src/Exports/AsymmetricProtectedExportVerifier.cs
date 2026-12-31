@@ -11,7 +11,7 @@ using Cadence.Kernel.Exports;
 namespace Cadence.Security.Exports;
 
 /// <summary>Pure, DB-free verifier for detached protected exports and signed ZIP export archives (<c>CORE-NFR-710</c>).</summary>
-public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
+public sealed partial class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
 {
     /// <summary>Shared stateless verifier instance.</summary>
     public static readonly AsymmetricProtectedExportVerifier Instance = new();
@@ -80,22 +80,24 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                 "Protected export verification key ring is empty.");
         }
 
-        return VerifyZipArchiveCore(
-            zipStream,
-            keyId =>
-            {
-                if (!string.IsNullOrWhiteSpace(keyId)
-                    && publicKeysByKeyId.TryGetValue(keyId.Trim(), out string? pem)
-                    && !string.IsNullOrWhiteSpace(pem))
-                {
-                    return (pem, null, null);
-                }
+        return VerifyZipArchiveCore(zipStream, keyId => ResolveKeyFromRing(publicKeysByKeyId, keyId));
+    }
 
-                return (
-                    null,
-                    "unknown_key_id",
-                    $"Export signature key id '{keyId}' is not in the host's trusted verification key ring.");
-            });
+    private static (string? PublicKeyPem, string? FailureCode, string? FailureReason) ResolveKeyFromRing(
+        IReadOnlyDictionary<string, string> publicKeysByKeyId,
+        string keyId)
+    {
+        if (!string.IsNullOrWhiteSpace(keyId)
+            && publicKeysByKeyId.TryGetValue(keyId.Trim(), out string? pem)
+            && !string.IsNullOrWhiteSpace(pem))
+        {
+            return (pem, null, null);
+        }
+
+        return (
+            null,
+            "unknown_key_id",
+            $"Export signature key id '{keyId}' is not in the host's trusted verification key ring.");
     }
 
     private ExportIntegrityVerificationResult VerifyZipArchiveCore(
@@ -105,45 +107,22 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
         try
         {
             using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true);
-
-            // Reject duplicate member names (normalized for case and path separators) before reading any entry.
-            var entriesByNormalizedPath = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
-            foreach (ZipArchiveEntry entry in archive.Entries)
+            if (!TryIndexArchiveAndReadManifest(
+                    archive,
+                    out Dictionary<string, ZipArchiveEntry>? entriesByNormalizedPath,
+                    out byte[]? manifestBytes,
+                    out ExportIntegrityVerificationResult? indexError))
             {
-                string normalizedPath = NormalizeArchiveEntryPath(entry.FullName);
-                if (!entriesByNormalizedPath.TryAdd(normalizedPath, entry))
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "duplicate_archive_member",
-                        $"Archive contains duplicate member '{entry.FullName}'.",
-                        entry.FullName);
-                }
+                return indexError!;
             }
 
-            if (!entriesByNormalizedPath.TryGetValue(ProtectedExportCrypto.ManifestEntryName, out ZipArchiveEntry? manifestEntry)
-                || !string.Equals(NormalizeArchiveEntryPath(manifestEntry.FullName), ProtectedExportCrypto.ManifestEntryName, StringComparison.Ordinal))
-            {
-                return ExportIntegrityVerificationResult.Invalid(
-                    "missing_manifest",
-                    $"Archive is missing required '{ProtectedExportCrypto.ManifestEntryName}'.",
-                    ProtectedExportCrypto.ManifestEntryName);
-            }
-
-            if (!entriesByNormalizedPath.TryGetValue(ProtectedExportCrypto.ManifestSignatureEntryName, out ZipArchiveEntry? sigEntry)
+            if (!entriesByNormalizedPath!.TryGetValue(ProtectedExportCrypto.ManifestSignatureEntryName, out ZipArchiveEntry? sigEntry)
                 || !string.Equals(NormalizeArchiveEntryPath(sigEntry.FullName), ProtectedExportCrypto.ManifestSignatureEntryName, StringComparison.Ordinal))
             {
                 return ExportIntegrityVerificationResult.Invalid(
                     "missing_manifest_signature",
                     $"Archive is missing required '{ProtectedExportCrypto.ManifestSignatureEntryName}'.",
                     ProtectedExportCrypto.ManifestSignatureEntryName);
-            }
-
-            if (!TryReadBoundedEntryBytes(manifestEntry, MaxManifestBytes, out byte[]? manifestBytes))
-            {
-                return ExportIntegrityVerificationResult.Invalid(
-                    "manifest_too_large",
-                    $"'{ProtectedExportCrypto.ManifestEntryName}' exceeds the maximum allowed size of {MaxManifestBytes} bytes.",
-                    ProtectedExportCrypto.ManifestEntryName);
             }
 
             if (!TryReadBoundedEntryBytes(sigEntry, MaxSignatureEnvelopeBytes, out byte[]? sigBytes))
@@ -190,123 +169,12 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                 return manifestCheck with { FailedEntryPath = ProtectedExportCrypto.ManifestEntryName };
             }
 
-            ExportArchiveManifestDocument? manifestDoc;
-            try
-            {
-                manifestDoc = JsonSerializer.Deserialize(
-                    manifestBytes!,
-                    ProtectedExportJsonContext.Default.ExportArchiveManifestDocument);
-            }
-            catch (JsonException ex)
-            {
-                return ExportIntegrityVerificationResult.Invalid(
-                    "malformed_manifest",
-                    $"Failed to parse '{ProtectedExportCrypto.ManifestEntryName}': {ex.Message}",
-                    ProtectedExportCrypto.ManifestEntryName,
-                    payloadSha256: manifestCheck.PayloadSha256);
-            }
-
-            if (manifestDoc?.Files is null || manifestDoc.Files.Count == 0)
-            {
-                return ExportIntegrityVerificationResult.Invalid(
-                    "empty_manifest_files",
-                    $"'{ProtectedExportCrypto.ManifestEntryName}' lists zero files.",
-                    ProtectedExportCrypto.ManifestEntryName,
-                    payloadSha256: manifestCheck.PayloadSha256);
-            }
-
-            var expectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ProtectedExportCrypto.ManifestEntryName,
-                ProtectedExportCrypto.ManifestSignatureEntryName,
-            };
-
-            int verifiedFiles = 0;
-            foreach (ExportArchiveManifestFile file in manifestDoc.Files)
-            {
-                if (string.IsNullOrWhiteSpace(file.Path)
-                    || string.IsNullOrWhiteSpace(file.Sha256)
-                    || !file.TryGetExpectedSizeBytes(out long expectedSizeBytes))
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "invalid_manifest_entry",
-                        "Manifest contains a file entry missing path, sha256, or valid size_bytes.",
-                        file.Path,
-                        verifiedFiles,
-                        manifestCheck.PayloadSha256);
-                }
-
-                string normalizedFilePath = NormalizeArchiveEntryPath(file.Path);
-                if (!expectedPaths.Add(normalizedFilePath))
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "duplicate_manifest_entry",
-                        $"Manifest lists duplicate file entry '{file.Path}'.",
-                        file.Path,
-                        verifiedFiles,
-                        manifestCheck.PayloadSha256);
-                }
-
-                if (!entriesByNormalizedPath.TryGetValue(normalizedFilePath, out ZipArchiveEntry? member)
-                    || !string.Equals(NormalizeArchiveEntryPath(member.FullName), normalizedFilePath, StringComparison.Ordinal))
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "missing_archive_member",
-                        $"Archive member '{file.Path}' listed in manifest is missing.",
-                        file.Path,
-                        verifiedFiles,
-                        manifestCheck.PayloadSha256);
-                }
-
-                // Compare declared uncompressed length against manifest before opening the member stream.
-                if (member.Length != expectedSizeBytes)
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "member_length_mismatch",
-                        $"Archive member '{file.Path}' byte length mismatch (expected {expectedSizeBytes}, declared {member.Length}).",
-                        file.Path,
-                        verifiedFiles,
-                        manifestCheck.PayloadSha256);
-                }
-
-                // Stream-hash with a hard read ceiling so a spoofed ZIP header cannot exhaust memory.
-                if (!TryComputeBoundedEntrySha256(member, expectedSizeBytes, out string? memberSha, out long actualBytesRead))
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "member_length_mismatch",
-                        $"Archive member '{file.Path}' byte length mismatch (expected {expectedSizeBytes}, read {actualBytesRead}).",
-                        file.Path,
-                        verifiedFiles,
-                        manifestCheck.PayloadSha256);
-                }
-
-                if (!string.Equals(memberSha, file.Sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "member_digest_mismatch",
-                        $"Archive member '{file.Path}' SHA-256 mismatch (expected {file.Sha256}, actual {memberSha}).",
-                        file.Path,
-                        verifiedFiles,
-                        manifestCheck.PayloadSha256);
-                }
-
-                verifiedFiles++;
-            }
-
-            foreach (ZipArchiveEntry entry in archive.Entries)
-            {
-                if (!expectedPaths.Contains(NormalizeArchiveEntryPath(entry.FullName)))
-                {
-                    return ExportIntegrityVerificationResult.Invalid(
-                        "unlisted_archive_member",
-                        $"Archive contains unlisted member '{entry.FullName}' not covered by signed manifest.",
-                        entry.FullName,
-                        verifiedFiles,
-                        manifestCheck.PayloadSha256);
-                }
-            }
-
-            return ExportIntegrityVerificationResult.Valid(verifiedFiles, manifestCheck.PayloadSha256!);
+            return VerifyManifestAndMembers(
+                archive,
+                entriesByNormalizedPath,
+                manifestBytes!,
+                manifestCheck.PayloadSha256!,
+                allowManifestSignatureEntry: true);
         }
         catch (InvalidDataException ex)
         {
@@ -314,6 +182,181 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                 "corrupt_zip_archive",
                 $"Protected export ZIP archive is corrupted or unreadable: {ex.Message}");
         }
+    }
+
+    private static bool TryIndexArchiveAndReadManifest(
+        ZipArchive archive,
+        out Dictionary<string, ZipArchiveEntry>? entriesByNormalizedPath,
+        out byte[]? manifestBytes,
+        out ExportIntegrityVerificationResult? error)
+    {
+        entriesByNormalizedPath = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        manifestBytes = null;
+        error = null;
+
+        // Reject duplicate member names (normalized for case and path separators) before reading any entry.
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            string normalizedPath = NormalizeArchiveEntryPath(entry.FullName);
+            if (!entriesByNormalizedPath.TryAdd(normalizedPath, entry))
+            {
+                error = ExportIntegrityVerificationResult.Invalid(
+                    "duplicate_archive_member",
+                    $"Archive contains duplicate member '{entry.FullName}'.",
+                    entry.FullName);
+                return false;
+            }
+        }
+
+        if (!entriesByNormalizedPath.TryGetValue(ProtectedExportCrypto.ManifestEntryName, out ZipArchiveEntry? manifestEntry)
+            || !string.Equals(NormalizeArchiveEntryPath(manifestEntry.FullName), ProtectedExportCrypto.ManifestEntryName, StringComparison.Ordinal))
+        {
+            error = ExportIntegrityVerificationResult.Invalid(
+                "missing_manifest",
+                $"Archive is missing required '{ProtectedExportCrypto.ManifestEntryName}'.",
+                ProtectedExportCrypto.ManifestEntryName);
+            return false;
+        }
+
+        if (!TryReadBoundedEntryBytes(manifestEntry, MaxManifestBytes, out manifestBytes))
+        {
+            error = ExportIntegrityVerificationResult.Invalid(
+                "manifest_too_large",
+                $"'{ProtectedExportCrypto.ManifestEntryName}' exceeds the maximum allowed size of {MaxManifestBytes} bytes.",
+                ProtectedExportCrypto.ManifestEntryName);
+            return false;
+        }
+
+        return true;
+    }
+
+    private static ExportIntegrityVerificationResult VerifyManifestAndMembers(
+        ZipArchive archive,
+        Dictionary<string, ZipArchiveEntry> entriesByNormalizedPath,
+        byte[] manifestBytes,
+        string verifiedPayloadSha256,
+        bool allowManifestSignatureEntry)
+    {
+        ExportArchiveManifestDocument? manifestDoc;
+        try
+        {
+            manifestDoc = JsonSerializer.Deserialize(
+                manifestBytes,
+                ProtectedExportJsonContext.Default.ExportArchiveManifestDocument);
+        }
+        catch (JsonException ex)
+        {
+            return ExportIntegrityVerificationResult.Invalid(
+                "malformed_manifest",
+                $"Failed to parse '{ProtectedExportCrypto.ManifestEntryName}': {ex.Message}",
+                ProtectedExportCrypto.ManifestEntryName,
+                payloadSha256: verifiedPayloadSha256);
+        }
+
+        if (manifestDoc?.Files is null || manifestDoc.Files.Count == 0)
+        {
+            return ExportIntegrityVerificationResult.Invalid(
+                "empty_manifest_files",
+                $"'{ProtectedExportCrypto.ManifestEntryName}' lists zero files.",
+                ProtectedExportCrypto.ManifestEntryName,
+                payloadSha256: verifiedPayloadSha256);
+        }
+
+        var expectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ProtectedExportCrypto.ManifestEntryName,
+        };
+        if (allowManifestSignatureEntry)
+        {
+            expectedPaths.Add(ProtectedExportCrypto.ManifestSignatureEntryName);
+        }
+
+        int verifiedFiles = 0;
+        foreach (ExportArchiveManifestFile file in manifestDoc.Files)
+        {
+            if (string.IsNullOrWhiteSpace(file.Path)
+                || string.IsNullOrWhiteSpace(file.Sha256)
+                || !file.TryGetExpectedSizeBytes(out long expectedSizeBytes))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "invalid_manifest_entry",
+                    "Manifest contains a file entry missing path, sha256, or valid size_bytes.",
+                    file.Path,
+                    verifiedFiles,
+                    verifiedPayloadSha256);
+            }
+
+            string normalizedFilePath = NormalizeArchiveEntryPath(file.Path);
+            if (!expectedPaths.Add(normalizedFilePath))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "duplicate_manifest_entry",
+                    $"Manifest lists duplicate file entry '{file.Path}'.",
+                    file.Path,
+                    verifiedFiles,
+                    verifiedPayloadSha256);
+            }
+
+            if (!entriesByNormalizedPath.TryGetValue(normalizedFilePath, out ZipArchiveEntry? member)
+                || !string.Equals(NormalizeArchiveEntryPath(member.FullName), normalizedFilePath, StringComparison.Ordinal))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "missing_archive_member",
+                    $"Archive member '{file.Path}' listed in manifest is missing.",
+                    file.Path,
+                    verifiedFiles,
+                    verifiedPayloadSha256);
+            }
+
+            // Compare declared uncompressed length against manifest before opening the member stream.
+            if (member.Length != expectedSizeBytes)
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "member_length_mismatch",
+                    $"Archive member '{file.Path}' byte length mismatch (expected {expectedSizeBytes}, declared {member.Length}).",
+                    file.Path,
+                    verifiedFiles,
+                    verifiedPayloadSha256);
+            }
+
+            // Stream-hash with a hard read ceiling so a spoofed ZIP header cannot exhaust memory.
+            if (!TryComputeBoundedEntrySha256(member, expectedSizeBytes, out string? memberSha, out long actualBytesRead))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "member_length_mismatch",
+                    $"Archive member '{file.Path}' byte length mismatch (expected {expectedSizeBytes}, read {actualBytesRead}).",
+                    file.Path,
+                    verifiedFiles,
+                    verifiedPayloadSha256);
+            }
+
+            if (!string.Equals(memberSha, file.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "member_digest_mismatch",
+                    $"Archive member '{file.Path}' SHA-256 mismatch (expected {file.Sha256}, actual {memberSha}).",
+                    file.Path,
+                    verifiedFiles,
+                    verifiedPayloadSha256);
+            }
+
+            verifiedFiles++;
+        }
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            if (!expectedPaths.Contains(NormalizeArchiveEntryPath(entry.FullName)))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "unlisted_archive_member",
+                    $"Archive contains unlisted member '{entry.FullName}' not covered by signed manifest.",
+                    entry.FullName,
+                    verifiedFiles,
+                    verifiedPayloadSha256);
+            }
+        }
+
+        return ExportIntegrityVerificationResult.Valid(verifiedFiles, verifiedPayloadSha256);
     }
 
     private static string NormalizeArchiveEntryPath(string path) =>
