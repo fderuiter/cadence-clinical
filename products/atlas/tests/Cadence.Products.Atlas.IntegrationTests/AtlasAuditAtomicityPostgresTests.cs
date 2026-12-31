@@ -317,8 +317,8 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
                 "pi-atomic",
                 Tenant,
                 new HashSet<string>(["principal_investigator", "cra", "ctm"], StringComparer.OrdinalIgnoreCase),
-                new HashSet<string>([SiteCode], StringComparer.OrdinalIgnoreCase),
-                new HashSet<string>([StudyCode], StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>([SiteCode, Site.Value.ToString()], StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>([StudyCode, Study.Value.ToString()], StringComparer.OrdinalIgnoreCase),
                 false,
                 null);
         }

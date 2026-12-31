@@ -12,9 +12,14 @@ import {
 import { ctmsApi } from "../src/api/ctmsApi";
 import { executionApi } from "../src/api/executionApi";
 import { kernelApi } from "../src/api/kernelApi";
+import { kernelStudiesApi } from "../src/api/kernel/studies";
 import { knowledgeService } from "../src/api/knowledge.js";
 import { ticketsApi } from "../src/api/ticketsApi";
 import { trainingApi } from "../src/api/training";
+import {
+  atlasApi,
+  clearAtlasQueryCache,
+} from "../src/composables/useAtlasQueries";
 import AppShell from "../src/components/AppShell.vue";
 import ContextualHelpDrawer from "../src/components/ContextualHelpDrawer.vue";
 import SiteActivationPanel from "../src/components/clinical/SiteActivationPanel.vue";
@@ -87,6 +92,7 @@ describe("Hierarchical clinical scope & support context synchronization", () => 
   });
 
   afterEach(() => {
+    clearAtlasQueryCache();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -400,6 +406,16 @@ describe("Hierarchical clinical scope & support context synchronization", () => 
 
   it("syncs ?site= / ?siteId= and ?tab= across SiteActivationPanel, useScopedWorkspaceSection, SsuGreenlightConsole, StudyTrainingView, and CtmsLiveWorkspace (Req 4, Req 5, Req 6, AC 4 & AC 5)", async () => {
     const scopeStore = useClinicalScopeStore();
+    vi.spyOn(executionApi, "getSiteComplianceStatus").mockResolvedValue({
+      study_id: "CADENCE-101",
+      site_id: "SITE-102",
+      milestone: "SITE_ACTIVATION",
+      is_complete: true,
+      missing_documents: [],
+      is_activated: false,
+      activated_at: null,
+      activated_by: null,
+    } as never);
     vi.spyOn(ctmsApi, "listSiteMilestones").mockResolvedValue([]);
     vi.spyOn(ctmsApi, "getCountryGreenlightMatrix").mockResolvedValue([]);
     vi.spyOn(ctmsApi, "evaluateSiteGreenlight").mockResolvedValue({
@@ -520,6 +536,32 @@ describe("Hierarchical clinical scope & support context synchronization", () => 
 
     // 5. CtmsLiveWorkspace writes ?tab= on tab switch and restores it on reload
     vi.stubEnv("VITE_DEMO_MODE", "false");
+    vi.spyOn(kernelStudiesApi, "listStudies").mockResolvedValue([
+      {
+        ref: "Study:22222222-2222-4222-8222-222222222101@1",
+        code: "CADENCE-101",
+        title: "Cadence 101",
+        phase: "PHASE_3",
+        sponsor_ref: "Organization:11111111-1111-4111-8111-111111111111@1",
+        sponsor_code: "CADENCE",
+        sponsor_name: "Cadence Bio",
+        site_count: 1,
+      },
+    ]);
+    vi.spyOn(kernelStudiesApi, "listSites").mockResolvedValue([
+      {
+        ref: "Site:33333333-3333-4333-8333-333333333102@1",
+        code: "SITE-102",
+        name: "Metro General Hospital",
+        country: "US",
+        institution_ref: "Organization:44444444-4444-4444-8444-444444444102@1",
+        institution_code: "MGH",
+        institution_name: "Metro General Hospital",
+        is_active: true,
+        linked_study_count: 1,
+      },
+    ]);
+    vi.spyOn(atlasApi, "listDelegations").mockResolvedValue([]);
     await localRouter.push("/ctms?studyId=CADENCE-101&siteId=SITE-102");
     const ctmsLiveWrapper = mount(CtmsLiveWorkspace, {
       global: { plugins: [pinia, localRouter] },

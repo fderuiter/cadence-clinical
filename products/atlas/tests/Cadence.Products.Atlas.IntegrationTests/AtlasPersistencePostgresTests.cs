@@ -55,8 +55,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             "pi-pg-a",
             tenantA,
             new HashSet<string>(["principal_investigator", "cra", "ctm"], StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(["SITE-PG-1"], StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(["STUDY-PG-1"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["SITE-PG-1", siteId.Value.ToString()], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["STUDY-PG-1", studyId.Value.ToString()], StringComparer.OrdinalIgnoreCase),
             false,
             null);
 

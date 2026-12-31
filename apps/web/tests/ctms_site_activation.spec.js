@@ -8,8 +8,20 @@ import { ctmsApi } from "../src/api/ctmsApi";
 import { executionApi } from "../src/api/executionApi";
 import { kernelApi } from "../src/api/kernelApi";
 import { kernelGovernanceApi } from "../src/api/kernelGovernanceApi";
+import { kernelStudiesApi } from "../src/api/kernel/studies";
+import {
+  atlasApi,
+  clearAtlasQueryCache,
+} from "../src/composables/useAtlasQueries";
 import { ctmsFinancialsApi } from "../src/api/ctmsFinancialsApi";
 import CtmsView from "../src/views/CtmsView.vue";
+
+// deid-ignore: synthetic UUID test fixtures
+const STUDY_CAD_101_KEY = "22222222-2222-4222-8222-222222222101";
+const STUDY_CADENCE_101_KEY = "22222222-2222-4222-8222-222222222102";
+const SITE_7_KEY = "33333333-3333-4333-8333-333333333007";
+const SITE_101_KEY = "33333333-3333-4333-8333-333333333101";
+const TENANT_KEY = "11111111-1111-4111-8111-111111111111";
 
 vi.mock("../src/api/kernelApi", () => ({
   kernelApi: {
@@ -125,6 +137,53 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     vi.mocked(ctmsApi.listSiteMilestones).mockResolvedValue([]);
     vi.mocked(ctmsApi.listMonitoringVisits).mockReset();
     vi.mocked(ctmsApi.listMonitoringVisits).mockResolvedValue([]);
+    vi.mocked(ctmsApi.getCountryGreenlightMatrix).mockReset();
+    vi.mocked(ctmsApi.getCountryGreenlightMatrix).mockResolvedValue([]);
+    vi.mocked(ctmsApi.evaluateSiteGreenlight).mockReset();
+    vi.mocked(ctmsApi.getSiteDoaLog).mockReset();
+    vi.spyOn(kernelStudiesApi, "listStudies").mockResolvedValue([
+      {
+        ref: `Study:${STUDY_CAD_101_KEY}@1`,
+        code: "CAD-101",
+        title: "Cadence 101",
+      },
+      {
+        ref: `Study:${STUDY_CADENCE_101_KEY}@1`,
+        code: "CADENCE-101",
+        title: "Cadence Pivotal 101",
+      },
+    ]);
+    vi.spyOn(kernelStudiesApi, "listSites").mockResolvedValue([
+      {
+        ref: `Site:${SITE_7_KEY}@1`,
+        code: "SITE-7",
+        name: "Site 7",
+      },
+      {
+        ref: `Site:${SITE_101_KEY}@1`,
+        code: "SITE-101",
+        name: "Site 101",
+      },
+    ]);
+    vi.spyOn(atlasApi, "getSiteGreenlight").mockResolvedValue({
+      greenlight_record_id: "gl-1",
+      tenant_key: TENANT_KEY,
+      study_key: STUDY_CAD_101_KEY,
+      site_key: SITE_7_KEY,
+      country_code: "US",
+      completed_facet_count: 6,
+      is_greenlit: false,
+      status: "READY",
+      audit_block_hash: "hash-1",
+      evaluated_at_utc: "2026-06-15T10:00:00Z",
+      study_code: "CAD-101",
+      site_code: "SITE-7",
+      is_overridden: false,
+      unfulfilled_facets: [],
+      readiness_revision: "rev-1",
+    });
+    vi.spyOn(atlasApi, "listMonitoringVisits").mockResolvedValue([]);
+    vi.spyOn(atlasApi, "listDelegations").mockResolvedValue([]);
     vi.spyOn(ctmsFinancialsApi, "listWorkload");
     vi.spyOn(ctmsFinancialsApi, "listRecruitment");
     vi.spyOn(ctmsFinancialsApi, "listGrants");
@@ -135,6 +194,7 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
   });
 
   afterEach(() => {
+    clearAtlasQueryCache();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -313,26 +373,17 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     vi.mocked(executionApi.getSiteComplianceStatus).mockResolvedValueOnce(
       status()
     );
-    vi.mocked(ctmsApi.evaluateSiteGreenlight).mockResolvedValueOnce({
-      study_id: "CAD-101",
-      site_id: "SITE-7",
-      country_code: "US",
-      overall_status: "READY",
-      is_ready_for_certification: true,
-      facets: [],
-      blocking_reasons: [],
-      evaluated_at: "2026-06-15T10:00:00Z",
-    });
 
     const wrapper = await mountView();
 
     await wrapper.find("#ctms-tab-startup").trigger("click");
     await flushPromises();
     expect(wrapper.find("#ctms-greenlight-section").exists()).toBe(true);
-    expect(ctmsApi.getCountryGreenlightMatrix).toHaveBeenCalledWith(
-      "CAD-101",
-      "US"
+    expect(atlasApi.getSiteGreenlight).toHaveBeenCalledWith(
+      STUDY_CAD_101_KEY,
+      SITE_7_KEY
     );
+    expect(ctmsApi.getCountryGreenlightMatrix).not.toHaveBeenCalled();
 
     await wrapper.find("#ctms-tab-milestones").trigger("click");
     await flushPromises();
@@ -342,12 +393,20 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     await wrapper.find("#ctms-tab-monitoring").trigger("click");
     await flushPromises();
     expect(wrapper.find("#ctms-monitoring-section").exists()).toBe(true);
-    expect(ctmsApi.listMonitoringVisits).toHaveBeenCalled();
+    expect(atlasApi.listMonitoringVisits).toHaveBeenCalledWith(
+      STUDY_CAD_101_KEY,
+      SITE_7_KEY
+    );
+    expect(ctmsApi.listMonitoringVisits).not.toHaveBeenCalled();
 
     await wrapper.find("#ctms-tab-delegation").trigger("click");
     await flushPromises();
     expect(wrapper.find("#ctms-delegation-section").exists()).toBe(true);
-    expect(ctmsApi.getSiteDoaLog).toHaveBeenCalledWith("SITE-7");
+    expect(atlasApi.listDelegations).toHaveBeenCalledWith(
+      STUDY_CAD_101_KEY,
+      SITE_7_KEY
+    );
+    expect(ctmsApi.getSiteDoaLog).not.toHaveBeenCalled();
 
     await wrapper.find("#ctms-tab-supply").trigger("click");
     await flushPromises();
@@ -711,15 +770,22 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     vi.mocked(executionApi.getSiteComplianceStatus).mockResolvedValueOnce(
       status({ study_id: "CADENCE-101", site_id: "SITE-101" })
     );
-    vi.mocked(ctmsApi.evaluateSiteGreenlight).mockResolvedValueOnce({
-      study_id: "CADENCE-101",
-      site_id: "SITE-101",
+    vi.mocked(atlasApi.getSiteGreenlight).mockResolvedValueOnce({
+      greenlight_record_id: "gl-101",
+      tenant_key: TENANT_KEY,
+      study_key: STUDY_CADENCE_101_KEY,
+      site_key: SITE_101_KEY,
       country_code: "US",
-      overall_status: "READY",
-      is_ready_for_certification: true,
-      facets: [],
-      blocking_reasons: [],
-      evaluated_at: "2026-06-15T10:00:00Z",
+      completed_facet_count: 6,
+      is_greenlit: false,
+      status: "READY",
+      audit_block_hash: "hash-101",
+      evaluated_at_utc: "2026-06-15T10:00:00Z",
+      study_code: "CADENCE-101",
+      site_code: "SITE-101",
+      is_overridden: false,
+      unfulfilled_facets: [],
+      readiness_revision: "rev-101",
     });
 
     const wrapper = await mountView();
@@ -732,18 +798,15 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     expect(store.activeStudyId).toBe("CADENCE-101");
     expect(store.activeSiteId).toBe("SITE-101");
 
-    // Tab 2: Startup readiness
+    // Tab 2: Startup readiness (live Atlas greenlight)
     await wrapper.find("#ctms-tab-startup").trigger("click");
     await flushPromises();
-    expect(ctmsApi.getCountryGreenlightMatrix).toHaveBeenCalledWith(
-      "CADENCE-101",
-      "US"
+    expect(atlasApi.getSiteGreenlight).toHaveBeenCalledWith(
+      STUDY_CADENCE_101_KEY,
+      SITE_101_KEY
     );
-    expect(ctmsApi.evaluateSiteGreenlight).toHaveBeenCalledWith(
-      "SITE-101",
-      "CADENCE-101",
-      "US"
-    );
+    expect(ctmsApi.getCountryGreenlightMatrix).not.toHaveBeenCalled();
+    expect(ctmsApi.evaluateSiteGreenlight).not.toHaveBeenCalled();
 
     // Tab 3: Milestones
     await wrapper.find("#ctms-tab-milestones").trigger("click");
@@ -753,18 +816,23 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
       studyId: "CADENCE-101",
     });
 
-    // Tab 4: Monitoring
+    // Tab 4: Monitoring (live Atlas monitoring)
     await wrapper.find("#ctms-tab-monitoring").trigger("click");
     await flushPromises();
-    expect(ctmsApi.listMonitoringVisits).toHaveBeenCalledWith({
-      studyId: "CADENCE-101",
-      siteId: "SITE-101",
-    });
+    expect(atlasApi.listMonitoringVisits).toHaveBeenCalledWith(
+      STUDY_CADENCE_101_KEY,
+      SITE_101_KEY
+    );
+    expect(ctmsApi.listMonitoringVisits).not.toHaveBeenCalled();
 
-    // Tab 5: Delegation
+    // Tab 5: Delegation (live Atlas delegation)
     await wrapper.find("#ctms-tab-delegation").trigger("click");
     await flushPromises();
-    expect(ctmsApi.getSiteDoaLog).toHaveBeenCalledWith("SITE-101");
+    expect(atlasApi.listDelegations).toHaveBeenCalledWith(
+      STUDY_CADENCE_101_KEY,
+      SITE_101_KEY
+    );
+    expect(ctmsApi.getSiteDoaLog).not.toHaveBeenCalled();
 
     // Tab 6: Supply (Unblinded Statistician sees randomization schemes for CADENCE-101 per ADR-2833; Pharmacist sees kit inventory for SITE-101)
     useAuthStore().rawRoles = ["Unblinded Statistician", "Pharmacist"];

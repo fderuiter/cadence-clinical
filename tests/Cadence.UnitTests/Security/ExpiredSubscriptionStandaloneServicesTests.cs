@@ -388,9 +388,12 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
         verifiedStandaloneSignatureRoutes.Should().Contain(
             "platform-host POST /api/v1/blueprint/compilations/{buildId:guid}/promote",
             "Blueprint Part 11 Kernel promotion endpoint must be explicitly verified to refuse expired tenants with 403 K.Subscription.Expired before consuming X-Sig-Token");
+        verifiedStandaloneSignatureRoutes.Should().Contain(
+            "platform-host POST /api/v1/atlas/monitoring/visits/{visitId:guid}/report",
+            "Atlas Part 11 monitoring report filing endpoint must be explicitly verified to refuse expired tenants with 403 K.Subscription.Expired before consuming X-Sig-Token");
         verifiedStandaloneSignatureRoutes.Should().HaveCount(
-            42,
-            "all 42 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, etmf, platform-host (including Blueprint promotion POST /api/v1/blueprint/compilations/{buildId:guid}/promote), imaging, interop, knowledge, payments, safety, and tickets must be verified");
+            43,
+            "all 43 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, etmf, platform-host (including Blueprint promotion POST /api/v1/blueprint/compilations/{buildId:guid}/promote and Atlas monitoring report filing POST /api/v1/atlas/monitoring/visits/{visitId:guid}/report), imaging, interop, knowledge, payments, safety, and tickets must be verified");
         readExportSignatureRoutesFound.Should().Be(
             1,
             "ctms GET /api/v1/ctms/doa/sites/{site_id}/export-pdf is a safe-read inspection export preserved for expired tenants under PRD-SYS-053");
