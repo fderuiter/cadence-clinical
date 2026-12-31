@@ -491,6 +491,20 @@
         </div>
       </form>
     </template>
+    <ClinicalSignatureModal
+      v-if="
+        liveMonitoring.pendingAtlasReport.value &&
+        liveMonitoring.atlasReportAttestation.value
+      "
+      :is-open="Boolean(liveMonitoring.pendingAtlasReport.value)"
+      :attestation="liveMonitoring.atlasReportAttestation.value!"
+      :username="liveMonitoring.signerUsername.value"
+      :submitting="saving"
+      :error="liveMonitoring.atlasReportModalError.value"
+      :teleport="false"
+      @cancel="liveMonitoring.cancelLiveReport()"
+      @submit="liveMonitoring.submitAtlasReportSignature"
+    />
     <SignatureCaptureModal
       v-if="letterAttestation"
       is-open
@@ -540,29 +554,23 @@ import {
   buildWorkspaceAttestation,
   formatShortRevisionLabel,
 } from "../../features/signatures/attestation";
-import { LazySignatureCaptureModal as SignatureCaptureModal } from "../../composables/atlas/lazyLoaders";
+import {
+  LazyClinicalSignatureModal as ClinicalSignatureModal,
+  LazySignatureCaptureModal as SignatureCaptureModal,
+} from "../../composables/atlas/lazyLoaders";
+import {
+  buildVisitReportHandoffTargets,
+  downloadBlobFile,
+  formatCompiledLetterDetail,
+  MONITORING_VISIT_COLUMNS as visitColumns,
+  type StructuredFindingDraft,
+} from "../../composables/atlas/liveAtlasMappers";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
 
 /** The meaning shown to the signer and printed on the finalized letter. */
 const LETTER_SIGNING_PURPOSE = "Monitoring Visit Report Issuance";
-
-function formatCompiledLetterDetail(
-  item: VisitLetterCompilationResult
-): string {
-  const parts = [`Letter ID: ${item.letterId}`];
-  if (item.etmfDocumentId) {
-    parts.push(`eTMF Document: ${item.etmfDocumentId}`);
-  }
-  return parts.join(" · ");
-}
-
-interface StructuredFindingDraft {
-  text: string;
-  severity: string;
-  resolution_status: string;
-}
 
 type MonitoringVisitRow = MonitoringVisit & {
   findings?: Array<{
@@ -578,9 +586,12 @@ const workspace = useScopedWorkspaceSection(props, {
   fallbackErrorTitle: "Monitoring visits could not be loaded",
   fallbackErrorMessage: "Monitoring visits could not be loaded.",
 });
-const { authStore, toasts, isStudyLocked, syncActiveScope, recordLoadFailure } =
-  workspace;
 const {
+  authStore,
+  toasts,
+  isStudyLocked,
+  syncActiveScope,
+  recordLoadFailure,
   assignedStudies,
   assignedSites,
   studyInput,
@@ -597,24 +608,6 @@ const canSchedule = computed(() => canScheduleMonitoringVisits(authStore));
 const canComplete = computed(() => canCompleteMonitoringVisits(authStore));
 const canSignOff = computed(() => canSignOffMonitoringVisits(authStore));
 
-const visitColumns = [
-  {
-    key: "site_id",
-    label: "Site",
-    rowHeader: true,
-    sticky: "left",
-    cardRole: "identifier",
-    mono: true,
-    sortable: true,
-  },
-  { key: "visit_type", label: "Type", cardRole: "title", sortable: true },
-  { key: "cra_id", label: "Monitor" },
-  { key: "scheduled_date", label: "Scheduled", sortable: true },
-  { key: "status", label: "Status", cardRole: "status", sortable: true },
-  { key: "findings", label: "Findings" },
-  { key: "actions", label: "Actions", sticky: "right", cardRole: "actions" },
-];
-
 const visits = ref<MonitoringVisitRow[]>([]);
 const tenantId = computed(() =>
   typeof authStore.identity?.tenantId === "string"
@@ -625,6 +618,17 @@ const liveMonitoring = useLiveMonitoringController({
   studyInput,
   siteInput,
   tenantId,
+  saving,
+  onReportFiled: async (completed) => {
+    activeCompleteVisit.value = null;
+    completeReason.value = "";
+    structuredFindings.value = [];
+    await loadVisits();
+    saving.value = false;
+    void completeHandoff.handoff(
+      buildVisitReportHandoffTargets(completed.visitId)
+    );
+  },
 });
 const newVisitType = ref("IMV");
 const newCraId = ref(authStore.userId || "cra_monitor");
@@ -685,15 +689,22 @@ async function loadVisits() {
   scopeGuidance.value = "";
 
   try {
-    visits.value = liveMonitoring.isLiveAtlasMonitoringScope.value
-      ? ((await liveMonitoring.loadLiveVisits(
-          study,
-          site
-        )) as MonitoringVisitRow[])
-      : await ctmsApi.listMonitoringVisits({
-          studyId: study,
-          siteId: site || undefined,
-        });
+    if (liveMonitoring.isLiveAtlasMonitoringScope.value) {
+      const liveResult = await liveMonitoring.loadLiveVisits(study, site);
+      if (liveResult.guidance) {
+        visits.value = [];
+        loaded.value = false;
+        scopeGuidance.value = liveResult.guidance;
+        return;
+      }
+      visits.value = liveResult.visits as MonitoringVisitRow[];
+      loaded.value = true;
+      return;
+    }
+    visits.value = await ctmsApi.listMonitoringVisits({
+      studyId: study,
+      siteId: site || undefined,
+    });
     loaded.value = true;
   } catch (err) {
     visits.value = [];
@@ -718,11 +729,9 @@ async function scheduleVisit() {
   }
   saving.value = true;
   try {
-    if (
-      liveMonitoring.isLiveAtlasMonitoringScope.value &&
-      liveMonitoring.isUuidLike(site)
-    ) {
-      await liveMonitoring.scheduleLiveVisit({
+    let displaySite = site;
+    if (liveMonitoring.isLiveAtlasMonitoringScope.value) {
+      const scheduled = await liveMonitoring.scheduleLiveVisit({
         study,
         site,
         visitType: newVisitType.value,
@@ -730,6 +739,7 @@ async function scheduleVisit() {
         scheduledDateUtc: `${newScheduledDate.value}T09:00:00Z`,
         reasonForChange: reason,
       });
+      displaySite = scheduled.siteDisplayCode;
     } else {
       await ctmsApi.scheduleMonitoringVisit(
         {
@@ -747,7 +757,7 @@ async function scheduleVisit() {
     toasts.push({
       tone: "success",
       title: "Monitoring visit scheduled",
-      message: `${newVisitType.value} scheduled for ${site}.`,
+      message: `${newVisitType.value} scheduled for ${displaySite}.`,
     });
     await loadVisits();
   } catch (err) {
@@ -829,25 +839,28 @@ async function confirmComplete() {
     }
   }
 
+  if (liveMonitoring.isLiveAtlasMonitoringScope.value) {
+    liveMonitoring.queueLiveReport({
+      visitId: visit.id,
+      visitType: visit.visit_type,
+      siteDisplayCode: visit.site_id,
+      findings,
+      reasonForChange: reason,
+    });
+    return;
+  }
+
   saving.value = true;
   try {
-    if (liveMonitoring.isLiveAtlasMonitoringScope.value) {
-      await liveMonitoring.fileLiveReport({
-        visitId: visit.id,
+    await ctmsApi.completeMonitoringVisit(
+      visit.id,
+      {
+        actual_date: `${completeActualDate.value}T17:00:00Z`,
         findings,
-        reasonForChange: reason,
-      });
-    } else {
-      await ctmsApi.completeMonitoringVisit(
-        visit.id,
-        {
-          actual_date: `${completeActualDate.value}T17:00:00Z`,
-          findings,
-          reason_for_change: reason,
-        },
-        reason
-      );
-    }
+        reason_for_change: reason,
+      },
+      reason
+    );
     activeCompleteVisit.value = null;
     completeReason.value = "";
     structuredFindings.value = [];
@@ -858,12 +871,7 @@ async function confirmComplete() {
     });
     await loadVisits();
     saving.value = false;
-    void completeHandoff.handoff([
-      `[data-testid="btn-signoff-visit-${visit.id}"]`,
-      `[data-testid="btn-compile-letter-${visit.id}"]`,
-      `[id="btn-visit-letters-${visit.id}"]`,
-      "#ctms-monitoring-title",
-    ]);
+    void completeHandoff.handoff(buildVisitReportHandoffTargets(visit.id));
   } catch (err) {
     toasts.apiError("Visit could not be completed", err);
   } finally {
@@ -990,14 +998,7 @@ async function compileLetter(sigToken?: string) {
 async function downloadCompiledLetter(letter: VisitLetterCompilationResult) {
   try {
     const blob = await ctmsApi.downloadVisitLetterPdf(letter.letterId);
-    const blobUrl = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = blobUrl;
-    link.download = `${letter.letterType}_${letter.letterId}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(blobUrl);
+    downloadBlobFile(`${letter.letterType}_${letter.letterId}.pdf`, blob);
   } catch (err) {
     toasts.apiError("Visit letter PDF could not be downloaded", err);
   }

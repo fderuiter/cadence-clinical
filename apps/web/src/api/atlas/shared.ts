@@ -12,6 +12,21 @@ export const ATLAS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION =
 export const ATLAS_DELEGATION_GRANT_SEMANTIC_ACTION = "atlas.delegation.grant";
 export const ATLAS_DELEGATION_REVOKE_SEMANTIC_ACTION =
   "atlas.delegation.revoke";
+export const ATLAS_MONITORING_REPORT_FILE_SEMANTIC_ACTION =
+  "atlas.monitoring.report.file";
+
+/**
+ * Mirrors AtlasEndpoints.BuildMonitoringReportSignatureAction for visit-bound 21 CFR Part 11 X-Sig-Token verification.
+ */
+export function buildAtlasMonitoringReportSignatureAction(
+  visitId: string,
+  expectedVersionIndex?: number | null
+): string {
+  const base = `${ATLAS_MONITORING_REPORT_FILE_SEMANTIC_ACTION}:${visitId.trim().toLowerCase()}`;
+  return typeof expectedVersionIndex === "number"
+    ? `${base}:${expectedVersionIndex}`
+    : base;
+}
 
 /**
  * Mirrors AtlasDelegationEndpoints.BuildDoaSignatureAction for record-bound 21 CFR Part 11 X-Sig-Token verification.

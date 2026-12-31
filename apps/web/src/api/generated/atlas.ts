@@ -356,6 +356,15 @@ export interface paths {
             "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
           };
         };
+        /** @description Locked */
+        423: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
       };
     };
     delete?: never;
@@ -397,6 +406,15 @@ export interface paths {
             "application/json": components["schemas"]["Platform_MonitoringVisitSummary"];
           };
         };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
         /** @description Forbidden */
         403: {
           headers: {
@@ -408,6 +426,24 @@ export interface paths {
         };
         /** @description Not Found */
         404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Locked */
+        423: {
           headers: {
             [name: string]: unknown;
           };
@@ -895,6 +931,8 @@ export interface components {
     Platform_FileMonitoringReportRequest: {
       findings: string[];
       reason_for_change: string;
+      /** Format: int64 */
+      expected_version_index?: null | number | string;
     };
     Platform_HttpValidationProblemDetails: {
       type?: null | string;
@@ -933,6 +971,8 @@ export interface components {
       completed_at_utc: null | string;
       findings: string[];
       audit_block_hash: string;
+      reported_by?: null | string;
+      signature_receipt_id?: null | string;
     };
     Platform_ProblemDetails: {
       type?: null | string;
@@ -1037,6 +1077,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
     };
   };
   AtlasCertifySiteGreenlight: {
@@ -1108,6 +1157,15 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };

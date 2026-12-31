@@ -56,6 +56,16 @@
                 }
               }
             }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -139,6 +149,16 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -464,6 +484,16 @@
                 }
               }
             }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -505,6 +535,16 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -517,6 +557,26 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1773,6 +1833,15 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "expected_version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -1926,6 +1995,18 @@
           },
           "audit_block_hash": {
             "type": "string"
+          },
+          "reported_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

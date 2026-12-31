@@ -126,7 +126,7 @@ public sealed class AtlasSiteComplianceServiceTests
         });
         await db.SaveChangesAsync(ct);
 
-        var startup = new AtlasSiteStartupService(db, clock, audit, configuration);
+        var startup = new AtlasSiteStartupService(db, clock, audit, configuration, new AtlasTestHostHelper.AlwaysWritableClinicalLock());
         var greenlightRequest = new SiteGreenlightRequest(
             caller.TenantId,
             studyId,

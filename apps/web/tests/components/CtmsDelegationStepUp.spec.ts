@@ -14,6 +14,7 @@ import {
 
 describe("CtmsDelegationSection 21 CFR Part 11 step-up signatures", () => {
   beforeEach(() => {
+    vi.stubEnv("VITE_DEMO_MODE", "true");
     setActivePinia(createPinia());
     signInAs(useAuthStore(), ["Principal Investigator"], {
       username: "pi_chen",
@@ -42,6 +43,7 @@ describe("CtmsDelegationSection 21 CFR Part 11 step-up signatures", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

@@ -3,6 +3,13 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ctmsApi } from "../../src/api/ctmsApi";
 import { ctmsFinancialsApi } from "../../src/api/ctmsFinancialsApi";
+import { kernelStudiesApi } from "../../src/api/kernel/studies";
+import {
+  ATLAS_MONITORING_REPORT_FILE_SEMANTIC_ACTION,
+  atlasApi,
+  buildAtlasMonitoringReportSignatureAction,
+  clearAtlasQueryCache,
+} from "../../src/composables/useAtlasQueries";
 import { useAuthStore } from "../../src/stores/auth";
 import CtmsView from "../../src/views/CtmsView.vue";
 import { signInAs } from "../helpers/signIn.js";
@@ -12,6 +19,9 @@ import {
   mockStepUpRequiringCode,
   submitSignatureModal,
 } from "../helpers/signatureModal";
+
+const STUDY_UUID = "22222222-2222-4222-8222-222222222222";
+const SITE_UUID = "33333333-3333-4333-8333-333333333333";
 
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -26,60 +36,59 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
   let stepUp: ReturnType<typeof mockStepUpRequiringCode>;
 
   const scheduledVisit = {
-    id: "visit-sched-2",
-    study_id: "CAD-101",
-    site_id: "SITE-101",
-    cra_id: "cra_alice",
+    visit_id: "visit-sched-2",
+    study_key: STUDY_UUID,
+    site_key: SITE_UUID,
+    monitor_actor_id: "cra_alice",
     visit_type: "IMV",
-    scheduled_date: "2026-10-12T00:00:00Z",
-    actual_date: null,
-    status: "SCHEDULED",
+    scheduled_date_utc: "2026-10-12T00:00:00Z",
+    completed_at_utc: null,
+    status: "Scheduled",
     findings: [],
-    created_at: "2026-10-01T00:00:00Z",
-    created_by: "cra_alice",
-    reason_for_change: "Scheduled IMV",
-    version_index: 1,
   };
 
   const completedVisit = {
-    id: "visit-comp-1",
-    study_id: "CAD-101",
-    site_id: "SITE-101",
-    cra_id: "cra_alice",
+    visit_id: "visit-comp-1",
+    study_key: STUDY_UUID,
+    site_key: SITE_UUID,
+    monitor_actor_id: "cra_alice",
     visit_type: "SIV",
-    scheduled_date: "2026-09-10T00:00:00Z",
-    actual_date: "2026-09-11T00:00:00Z",
-    status: "COMPLETED",
-    findings: [
-      {
-        text: "Temperature log signature missing on Day 3",
-        severity: "MAJOR",
-        resolution_status: "OPEN",
-      },
-    ],
-    created_at: "2026-09-01T00:00:00Z",
-    created_by: "cra_alice",
-    reason_for_change: "Completed SIV",
-    version_index: 2,
+    scheduled_date_utc: "2026-09-10T00:00:00Z",
+    completed_at_utc: "2026-09-11T00:00:00Z",
+    status: "Reported",
+    findings: ["Temperature log signature missing on Day 3"],
   };
 
   beforeEach(() => {
     pinia = createPinia();
     setActivePinia(pinia);
     vi.spyOn(ctmsFinancialsApi, "listWorkload");
-    vi.spyOn(ctmsApi, "listMonitoringVisits").mockResolvedValue([
+    vi.spyOn(kernelStudiesApi, "listStudies").mockResolvedValue([
+      { ref: `Study:${STUDY_UUID}@1`, code: "CAD-101", title: "CAD-101" },
+    ] as never);
+    vi.spyOn(kernelStudiesApi, "listSites").mockResolvedValue([
+      { ref: `Site:${SITE_UUID}@1`, code: "SITE-101", name: "Site 101" },
+    ] as never);
+    vi.spyOn(atlasApi, "listMonitoringVisits").mockResolvedValue([
       completedVisit,
       scheduledVisit,
-    ]);
-    vi.spyOn(ctmsApi, "completeMonitoringVisit").mockResolvedValue({
+    ] as never);
+    vi.spyOn(atlasApi, "fileMonitoringReport").mockResolvedValue({
       ...scheduledVisit,
-      status: "COMPLETED",
-      actual_date: "2026-10-12T17:00:00Z",
-    });
+      status: "Reported",
+      completed_at_utc: "2026-10-12T17:00:00Z",
+    } as never);
     vi.spyOn(ctmsApi, "signOffMonitoringVisit").mockResolvedValue({
-      ...completedVisit,
+      id: "visit-comp-1",
+      study_id: "CAD-101",
+      site_id: "SITE-101",
+      cra_id: "cra_alice",
+      visit_type: "SIV",
+      scheduled_date: "2026-09-10T00:00:00Z",
+      actual_date: "2026-09-11T00:00:00Z",
       status: "SIGNED_OFF",
-    });
+      findings: [],
+    } as never);
     vi.spyOn(ctmsApi, "compileVisitLetter").mockResolvedValue({
       letterId: "LTR-ABCD1234",
       visitId: "visit-comp-1",
@@ -98,6 +107,7 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
   });
 
   afterEach(() => {
+    clearAtlasQueryCache();
     vi.restoreAllMocks();
   });
 
@@ -120,7 +130,7 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
       "ctms_monitoring_visit:sign_off"
     );
 
-    // Complete a selected SCHEDULED visit with structured findings
+    // Complete a selected SCHEDULED visit with structured findings via Atlas Part 11 e-signature
     await wrapper
       .find('[data-testid="btn-complete-visit-visit-sched-2"]')
       .trigger("click");
@@ -138,19 +148,35 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
     await wrapper.find("#btn-confirm-complete-visit").trigger("click");
     await flushPromises();
 
-    expect(ctmsApi.completeMonitoringVisit).toHaveBeenCalledWith(
-      "visit-sched-2",
+    const sigModal = wrapper.findComponent({ name: "ClinicalSignatureModal" });
+    expect(sigModal.props("isOpen")).toBe(true);
+    sigModal.vm.$emit("submit", {
+      username: "cra_alice",
+      password: SIGNER_PASSWORD,
+      totp: SIGNER_CODE,
+      signerName: "CRA Alice",
+      signerRole: "CRA Monitor",
+      meaningCode: "APPROVAL",
+      meaningLabel: "Monitoring Visit Report Filing",
+    });
+    await flushPromises();
+
+    expect(stepUp).toHaveBeenCalledWith(
       expect.objectContaining({
+        action: buildAtlasMonitoringReportSignatureAction("visit-sched-2"),
+        semanticAction: ATLAS_MONITORING_REPORT_FILE_SEMANTIC_ACTION,
+      })
+    );
+    expect(atlasApi.fileMonitoringReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        visitId: "visit-sched-2",
+        studyKey: STUDY_UUID,
         findings: [
-          {
-            text: "Informed consent version date mismatch on Subject 004",
-            severity: "MAJOR",
-            resolution_status: "IN_PROGRESS",
-          },
+          "MAJOR: Informed consent version date mismatch on Subject 004",
         ],
-        reason_for_change: "Completed on-site IMV review",
-      }),
-      "Completed on-site IMV review"
+        reasonForChange: "Completed on-site IMV review",
+        sigToken: "sig-token-letter-1",
+      })
     );
 
     // Compile a signed follow-up letter via POST /api/v1/ctms/letters/compile
@@ -192,7 +218,7 @@ describe("CtmsMonitoringSection in live CTMS workspace: structured findings, com
         findings: [
           {
             text: "Temperature log signature missing on Day 3",
-            severity: "MAJOR",
+            severity: "MINOR",
             resolutionStatus: "OPEN",
           },
         ],

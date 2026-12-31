@@ -492,7 +492,14 @@ public sealed class AtlasDelegationAndIsolationTests
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
-        GxPCallerContext craCaller = AtlasCaller(tenantKey, "cra-atlas-2", "cra");
+        GxPCallerContext craCaller = new(
+            "cra-atlas-2",
+            tenantKey,
+            new HashSet<string>(["cra"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([siteKey.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyKey.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            IsParticipant: false,
+            ParticipantSubject: null);
 
         MonitoringVisitSummary scheduled = await monitoring.ScheduleVisitAsync(
             craCaller,
@@ -516,6 +523,8 @@ public sealed class AtlasDelegationAndIsolationTests
             scheduled.VisitId,
             ["Source data verified for 12 subjects", "1 minor ISF filing lag resolved on site"],
             "Interim monitoring report filed after site visit",
+            "cra-atlas-2",
+            "sig-monitoring-unit-001",
             ct);
 
         reported.Status.Should().Be("Reported");

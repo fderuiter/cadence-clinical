@@ -8,6 +8,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Database.Concurrency;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Delegation;
 using Cadence.Products.Atlas.Startup;
 
 using Microsoft.AspNetCore.Builder;
@@ -33,7 +34,8 @@ internal static class AtlasStartupEndpoints
             .RequireGxPCapability("atlas.startup.write")
             .Produces<SiteGreenlightStatus>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         startup.MapPost("/greenlight/certify", CertifyGreenlightAsync)
             .WithName("AtlasCertifySiteGreenlight")
@@ -45,7 +47,8 @@ internal static class AtlasStartupEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         startup.MapGet("/studies/{studyKey:guid}/sites/{siteKey:guid}/greenlight", GetGreenlightAsync)
             .RequireGxPCapability("atlas.startup.read")
@@ -149,11 +152,21 @@ internal static class AtlasStartupEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        SiteGreenlightStatus status = await startupService
-            .EvaluateGreenlightAsync(caller, request, cancellationToken)
-            .ConfigureAwait(false);
-        WriteReadinessETag(httpContext, status);
-        return TypedResults.Ok(status);
+        try
+        {
+            SiteGreenlightStatus status = await startupService
+                .EvaluateGreenlightAsync(caller, request, cancellationToken)
+                .ConfigureAwait(false);
+            WriteReadinessETag(httpContext, status);
+            return TypedResults.Ok(status);
+        }
+        catch (AtlasClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status423Locked,
+                title: "ATLAS.CLINICAL_SCOPE_LOCKED",
+                detail: ex.Message);
+        }
     }
 
     private static async Task<IResult> CertifyGreenlightAsync(
@@ -203,6 +216,13 @@ internal static class AtlasStartupEndpoints
             status = await startupService
                 .CertifyGreenlightAsync(caller, effectiveRequest, verifiedSigner, signatureReceiptId, cancellationToken)
                 .ConfigureAwait(false);
+        }
+        catch (AtlasClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status423Locked,
+                title: "ATLAS.CLINICAL_SCOPE_LOCKED",
+                detail: ex.Message);
         }
         catch (AtlasGreenlightRevisionConflictException ex)
         {

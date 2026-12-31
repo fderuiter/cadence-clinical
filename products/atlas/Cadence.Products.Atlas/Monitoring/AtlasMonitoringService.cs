@@ -11,6 +11,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Delegation;
 using Cadence.Products.Atlas.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -24,13 +25,17 @@ namespace Cadence.Products.Atlas.Monitoring;
 public sealed class AtlasMonitoringService(
     AtlasDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService<AtlasDbContext> auditService) : IAtlasMonitoringService
+    IGxPMerkleAuditService<AtlasDbContext> auditService,
+    IGxPClinicalWriteLock writeLock,
+    IGxPScopeGuard scopeGuard) : IAtlasMonitoringService
 {
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
+    private readonly IGxPScopeGuard _scopeGuard = scopeGuard ?? throw new ArgumentNullException(nameof(scopeGuard));
 
-    public Task<MonitoringVisitSummary> ScheduleVisitAsync(
+    public async Task<MonitoringVisitSummary> ScheduleVisitAsync(
         GxPCallerContext caller,
         MonitoringVisitRequest request,
         CancellationToken cancellationToken)
@@ -54,6 +59,9 @@ public sealed class AtlasMonitoringService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.MonitorActorId);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
 
+        EnsureCanAccessStudyAndSite(caller, request.StudyKey, request.SiteKey);
+        await EnsureScopeWritableAsync(request.StudyKey, request.SiteKey, cancellationToken).ConfigureAwait(false);
+
         Guid visitId = Guid.CreateVersion7();
         DateTimeOffset nowUtc = _clock.UtcNow;
         string visitType = request.VisitType.Trim().ToUpperInvariant();
@@ -65,7 +73,7 @@ public sealed class AtlasMonitoringService(
             : request.Findings.Where(static f => !string.IsNullOrWhiteSpace(f)).Select(static f => f.Trim()).ToArray();
         string findingsJson = JsonSerializer.Serialize(findings);
 
-        return _db.ExecuteGxPProductWriteAsync(async ct =>
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
             string payloadJson = JsonSerializer.Serialize(new
             {
@@ -112,7 +120,7 @@ public sealed class AtlasMonitoringService(
 
             await _db.MonitoringVisitRecords.AddAsync(entity, ct).ConfigureAwait(false);
             return MapToSummary(entity, findings);
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<MonitoringVisitSummary> FileVisitReportAsync(
@@ -121,6 +129,8 @@ public sealed class AtlasMonitoringService(
         Guid visitId,
         IReadOnlyList<string> findings,
         string reasonForChange,
+        string verifiedSignerDisplayName,
+        string signatureReceiptId,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
@@ -129,8 +139,12 @@ public sealed class AtlasMonitoringService(
 
         EnsureValidCallerAndTenant(caller, tenantKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(reasonForChange);
+        ArgumentException.ThrowIfNullOrWhiteSpace(verifiedSignerDisplayName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(signatureReceiptId);
 
         string trimmedReason = reasonForChange.Trim();
+        string trimmedSigner = verifiedSignerDisplayName.Trim();
+        string trimmedReceiptId = signatureReceiptId.Trim();
         string[] normalizedFindings = findings
             .Where(static f => !string.IsNullOrWhiteSpace(f))
             .Select(static f => f.Trim())
@@ -149,11 +163,24 @@ public sealed class AtlasMonitoringService(
                 throw new KeyNotFoundException($"Monitoring visit '{visitId:D}' was not found in the caller tenant scope.");
             }
 
+            EnsureCanAccessStudyAndSite(caller, existing.StudyKey, existing.SiteKey);
+            await EnsureScopeWritableAsync(existing.StudyKey, existing.SiteKey, ct).ConfigureAwait(false);
+
+            if (string.Equals(existing.Status, "Reported", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AtlasMonitoringReportAlreadyFiledException(
+                    $"Monitoring visit '{visitId:D}' has already been reported and cannot be overwritten.");
+            }
+
             string payloadJson = JsonSerializer.Serialize(new
             {
                 visit_id = visitId,
+                study_key = existing.StudyKey.Value,
+                site_key = existing.SiteKey.Value,
                 status = "Reported",
                 completed_at_utc = completedAtUtc,
+                reported_by = trimmedSigner,
+                signature_receipt_id = trimmedReceiptId,
                 findings = normalizedFindings,
             });
 
@@ -173,6 +200,8 @@ public sealed class AtlasMonitoringService(
             existing.Status = "Reported";
             existing.CompletedAtUtc = completedAtUtc;
             existing.FindingsJson = findingsJson;
+            existing.ReportedBy = trimmedSigner;
+            existing.SignatureReceiptId = trimmedReceiptId;
             existing.AuditBlockHash = audit.BlockHash;
             existing.ReasonForChange = trimmedReason;
             existing.VersionIndex++;
@@ -211,6 +240,30 @@ public sealed class AtlasMonitoringService(
         return records.Select(static r => MapToSummary(r)).ToArray();
     }
 
+    private void EnsureCanAccessStudyAndSite(GxPCallerContext caller, ClinicalStudyId studyKey, ClinicalSiteId siteKey)
+    {
+        if (!_scopeGuard.CanAccessStudy(caller, studyKey.Value.ToString("D"))
+            || !_scopeGuard.CanAccessSite(caller, siteKey.Value.ToString("D")))
+        {
+            throw new UnauthorizedAccessException("Caller does not hold scope for the target monitoring study or site.");
+        }
+    }
+
+    private async Task EnsureScopeWritableAsync(
+        ClinicalStudyId studyKey,
+        ClinicalSiteId siteKey,
+        CancellationToken cancellationToken)
+    {
+        bool writable = await _writeLock
+            .IsWritableAsync(studyKey.Value.ToString("D"), siteKey.Value.ToString("D"), subjectCode: null, cancellationToken)
+            .ConfigureAwait(false);
+        if (!writable)
+        {
+            throw new AtlasClinicalScopeLockedException(
+                $"Clinical scope for study '{studyKey}' / site '{siteKey}' is Frozen, Locked, or unavailable for monitoring mutations.");
+        }
+    }
+
     private static MonitoringVisitSummary MapToSummary(
         AtlasMonitoringVisitRecord record,
         IReadOnlyList<string>? findingsOverride = null)
@@ -230,7 +283,9 @@ public sealed class AtlasMonitoringService(
             record.ScheduledDateUtc,
             record.CompletedAtUtc,
             findings,
-            record.AuditBlockHash);
+            record.AuditBlockHash,
+            record.ReportedBy,
+            record.SignatureReceiptId);
     }
 
     private static void EnsureValidCallerAndTenant(GxPCallerContext caller, ClinicalTenantId tenantKey)

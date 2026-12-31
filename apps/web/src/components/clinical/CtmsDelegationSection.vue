@@ -399,10 +399,17 @@ async function loadDoaLog() {
 
   try {
     if (liveDoa.isLiveAtlasDoaScope.value) {
+      const liveResult = await liveDoa.loadLiveDelegations(site);
+      if (liveResult.guidance) {
+        doaLog.value = null;
+        loaded.value = false;
+        scopeGuidance.value = liveResult.guidance;
+        return;
+      }
       doaLog.value = {
-        site_id: site,
+        site_id: liveResult.siteDisplayCode,
         pi_name: resolveSignerUsername(),
-        delegated_staff: await liveDoa.loadLiveDelegations(site),
+        delegated_staff: liveResult.rows,
         audit_history: [],
       };
       loaded.value = true;

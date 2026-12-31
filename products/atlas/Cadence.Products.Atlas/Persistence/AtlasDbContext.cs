@@ -96,6 +96,8 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.Property(e => e.MonitorActorId).HasMaxLength(256).IsRequired();
             entity.Property(e => e.Status).HasMaxLength(32).IsRequired();
             entity.Property(e => e.FindingsJson).IsRequired();
+            entity.Property(e => e.ReportedBy).HasMaxLength(256);
+            entity.Property(e => e.SignatureReceiptId).HasMaxLength(128);
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();

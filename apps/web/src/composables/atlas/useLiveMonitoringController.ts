@@ -1,71 +1,69 @@
-import { computed, type Ref } from "vue";
-import type { MonitoringVisitSummary } from "../useAtlasQueries";
+import { computed, ref, type Ref } from "vue";
+import type {
+  ClinicalSignatureSubmitPayload,
+  Part11AttestationContext,
+} from "ui/components";
+import { useAuthStore } from "../../stores/auth.js";
+import { useToastStore } from "../../stores/toasts.js";
 import { isDemoBuild } from "../../utils/demoMode";
-import { isUuidLike } from "../../utils/uuidScope";
+import { loadAttestation } from "./lazyLoaders";
+import { loadLiveAtlasActions } from "./liveAtlasLoader";
+import {
+  normalizeAtlasMonitoringStatus,
+  type MappedMonitoringVisitRow,
+  type PendingAtlasMonitoringReport,
+} from "./liveAtlasMappers";
 
-const loadAtlasQueries = () =>
-  isDemoBuild() ? Promise.resolve(null) : import("../useAtlasQueries");
-
-export interface MappedMonitoringVisitRow {
-  id: string;
-  study_id: string;
-  site_id: string;
-  cra_id: string;
-  visit_type: string;
-  scheduled_date: string;
-  actual_date: string | null;
-  status: string;
-  findings: Array<{
-    text: string;
-    severity: string;
-    resolution_status: string;
-  }>;
-}
+export {
+  normalizeAtlasMonitoringStatus,
+  type MappedMonitoringVisitRow,
+  type PendingAtlasMonitoringReport,
+};
 
 export function useLiveMonitoringController(options: {
   studyInput: Ref<string>;
   siteInput: Ref<string>;
   tenantId: Ref<string>;
+  saving?: Ref<boolean>;
+  onReportFiled?: (completed: PendingAtlasMonitoringReport) => Promise<void>;
 }) {
-  const isLiveAtlasMonitoringScope = computed(
-    () => !isDemoBuild() && isUuidLike(options.studyInput.value.trim())
+  const authStore = useAuthStore();
+  const toasts = useToastStore();
+  const isLiveAtlasMonitoringScope = computed(() => !isDemoBuild());
+  const signerUsername = computed(
+    () =>
+      authStore.identity?.username ||
+      authStore.user?.username ||
+      authStore.userId ||
+      "cra_monitor"
+  );
+  const signerDisplayName = computed(
+    () =>
+      `${authStore.identity?.firstName ?? ""} ${authStore.identity?.lastName ?? ""}`.trim() ||
+      signerUsername.value
   );
 
-  function mapVisit(visit: MonitoringVisitSummary): MappedMonitoringVisitRow {
-    return {
-      id: visit.visit_id,
-      study_id: String(visit.study_key ?? options.studyInput.value.trim()),
-      site_id: String(visit.site_key ?? options.siteInput.value.trim()),
-      cra_id: visit.monitor_actor_id,
-      visit_type: visit.visit_type,
-      scheduled_date: visit.scheduled_date_utc,
-      actual_date: visit.completed_at_utc,
-      status: visit.status,
-      findings: (visit.findings ?? []).map((text) => ({
-        text,
-        severity: "MINOR",
-        resolution_status: "OPEN",
-      })),
-    };
+  const pendingAtlasReport = ref<PendingAtlasMonitoringReport | null>(null);
+  const atlasReportModalError = ref("");
+  const atlasReportAttestation = ref<Part11AttestationContext | null>(null);
+
+  type ActionsMod = NonNullable<
+    Awaited<ReturnType<typeof loadLiveAtlasActions>>
+  >;
+  type ScopeResolver = ReturnType<ActionsMod["useAtlasScopeResolver"]>;
+  let cachedResolver: ScopeResolver | null = null;
+
+  async function getActions() {
+    const actions = await loadLiveAtlasActions();
+    if (!actions) return null;
+    cachedResolver ??= actions.useAtlasScopeResolver();
+    return { actions, resolver: cachedResolver };
   }
 
-  async function loadLiveVisits(
-    study: string,
-    site: string
-  ): Promise<MappedMonitoringVisitRow[]> {
-    const atlas = await loadAtlasQueries();
-    if (!atlas) return [];
-    const siteKey = isUuidLike(site) ? site : undefined;
-    const atlasVisits = await atlas.atlasQueryClient.fetchQuery({
-      queryKey: [
-        atlas.ATLAS_QUERY_KEY_PREFIX,
-        "monitoring",
-        study,
-        siteKey ?? "",
-      ],
-      queryFn: () => atlas.atlasApi.listMonitoringVisits(study, siteKey),
-    });
-    return atlasVisits.map(mapVisit);
+  async function loadLiveVisits(study: string, site: string) {
+    const ctx = await getActions();
+    if (!ctx) return { visits: [] as MappedMonitoringVisitRow[], guidance: "" };
+    return ctx.actions.runLiveMonitoringLoad(ctx.resolver, study, site);
   }
 
   async function scheduleLiveVisit(input: {
@@ -76,45 +74,89 @@ export function useLiveMonitoringController(options: {
     scheduledDateUtc: string;
     reasonForChange: string;
   }) {
-    const atlas = await loadAtlasQueries();
-    if (!atlas) throw new Error("Atlas monitoring unavailable in demo mode.");
-    const result = await atlas.atlasApi.scheduleMonitoringVisit({
-      tenantKey: options.tenantId.value || input.study,
-      studyKey: input.study,
-      siteKey: input.site,
-      visitType: input.visitType,
-      monitorActorId: input.monitorActorId,
-      scheduledDateUtc: input.scheduledDateUtc,
-      findings: [],
-      reasonForChange: input.reasonForChange,
+    const ctx = await getActions();
+    if (!ctx) throw new Error("Atlas monitoring unavailable in demo mode.");
+    return ctx.actions.runLiveMonitoringSchedule(ctx.resolver, {
+      ...input,
+      tenantId: options.tenantId.value,
     });
-    atlas.invalidateAtlasMonitoring(input.study);
-    return result;
   }
 
-  async function fileLiveReport(input: {
-    visitId: string;
-    findings: Array<{ severity: string; text: string }>;
-    reasonForChange: string;
-  }) {
-    const atlas = await loadAtlasQueries();
-    if (!atlas) throw new Error("Atlas monitoring unavailable in demo mode.");
-    const studyKey = options.studyInput.value.trim();
-    const result = await atlas.atlasApi.fileMonitoringReport({
-      visitId: input.visitId,
-      studyKey,
-      findings: input.findings.map((f) => `${f.severity}: ${f.text}`),
-      reasonForChange: input.reasonForChange,
+  function queueLiveReport(pending: PendingAtlasMonitoringReport) {
+    atlasReportModalError.value = "";
+    atlasReportAttestation.value = null;
+    pendingAtlasReport.value = pending;
+    void loadAttestation().then((mod) => {
+      if (!mod || !pendingAtlasReport.value) return;
+      atlasReportAttestation.value = mod.buildWorkspaceAttestation({
+        username: signerUsername.value,
+        signerName: signerDisplayName.value,
+        verifiedRole: "CRA Monitor",
+        recordTitle: `File ${pending.visitType} monitoring visit report for ${pending.siteDisplayCode}`,
+        recordType: "Atlas Monitoring Visit Report",
+        recordVersion:
+          typeof pending.expectedVersionIndex === "number"
+            ? `v${pending.expectedVersionIndex}`
+            : "v1.0",
+        recordScope: pending.siteDisplayCode,
+        reasons: ["Monitoring Visit Report Filing"],
+      });
     });
-    atlas.invalidateAtlasMonitoring(studyKey);
-    return result;
+  }
+
+  function cancelLiveReport() {
+    pendingAtlasReport.value = null;
+    atlasReportModalError.value = "";
+    atlasReportAttestation.value = null;
+  }
+
+  async function submitAtlasReportSignature(
+    payload: ClinicalSignatureSubmitPayload
+  ) {
+    const pending = pendingAtlasReport.value;
+    if (!pending) return;
+    if (options.saving) options.saving.value = true;
+    atlasReportModalError.value = "";
+    try {
+      const ctx = await getActions();
+      if (!ctx) throw new Error("Atlas monitoring unavailable in demo mode.");
+      await ctx.actions.runLiveMonitoringReportFiling(ctx.resolver, {
+        payload,
+        studyInput: options.studyInput.value,
+        visitId: pending.visitId,
+        findings: pending.findings,
+        reasonForChange: pending.reasonForChange,
+        expectedVersionIndex: pending.expectedVersionIndex,
+      });
+      pendingAtlasReport.value = null;
+      atlasReportAttestation.value = null;
+      toasts.push({
+        tone: "success",
+        title: "Monitoring visit completed",
+        message: `${pending.visitType} report signed and filed for ${pending.siteDisplayCode}.`,
+      });
+      if (options.onReportFiled) await options.onReportFiled(pending);
+    } catch (err) {
+      atlasReportModalError.value =
+        err instanceof Error
+          ? err.message
+          : "Monitoring visit report could not be filed.";
+      toasts.apiError("Visit could not be completed", err);
+    } finally {
+      if (options.saving) options.saving.value = false;
+    }
   }
 
   return {
     isLiveAtlasMonitoringScope,
-    isUuidLike,
+    signerUsername,
+    pendingAtlasReport,
+    atlasReportModalError,
+    atlasReportAttestation,
     loadLiveVisits,
     scheduleLiveVisit,
-    fileLiveReport,
+    queueLiveReport,
+    cancelLiveReport,
+    submitAtlasReportSignature,
   };
 }

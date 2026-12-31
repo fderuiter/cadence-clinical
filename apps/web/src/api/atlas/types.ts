@@ -88,6 +88,8 @@ export interface FileAtlasMonitoringReportInput {
   studyKey?: string;
   findings: string[];
   reasonForChange: string;
+  sigToken: string;
+  expectedVersionIndex?: number | null;
   idempotencyKey?: string;
 }
 

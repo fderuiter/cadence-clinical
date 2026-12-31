@@ -3,15 +3,11 @@ import type {
   ClinicalSignatureSubmitPayload,
   Part11AttestationContext,
 } from "ui/components";
-import type { SiteGreenlightStatus } from "../useAtlasQueries";
 import { isDemoBuild } from "../../utils/demoMode";
 import { isUuidLike } from "../../utils/uuidScope";
-import {
-  mapAtlasStatusToGate,
-  notEvaluatedGate,
-  type GreenlightGateShape,
-} from "./greenlightGateModel";
-import { loadAtlasQueries, loadAttestation } from "./lazyLoaders";
+import type { GreenlightGateShape } from "./greenlightGateModel";
+import { loadAttestation } from "./lazyLoaders";
+import { loadLiveAtlasActions } from "./liveAtlasLoader";
 
 export {
   greenlightGateChanged,
@@ -30,16 +26,23 @@ export function useLiveGreenlightController(options: {
   signerDisplayName: Ref<string>;
   tenantId: Ref<string>;
 }) {
-  const isLiveAtlasScope = computed(
-    () =>
-      !isDemoBuild() &&
-      isUuidLike(options.studyInput.value.trim()) &&
-      isUuidLike(options.siteInput.value.trim())
-  );
-
+  const isLiveAtlasScope = computed(() => !isDemoBuild());
   const certifyModalOpen = ref(false);
   const certifyModalError = ref("");
   const certifyAttestation = ref<Part11AttestationContext | null>(null);
+
+  type ActionsMod = NonNullable<
+    Awaited<ReturnType<typeof loadLiveAtlasActions>>
+  >;
+  type ScopeResolver = ReturnType<ActionsMod["useAtlasScopeResolver"]>;
+  let cachedResolver: ScopeResolver | null = null;
+
+  async function getActions() {
+    const actions = await loadLiveAtlasActions();
+    if (!actions) return null;
+    cachedResolver ??= actions.useAtlasScopeResolver();
+    return { actions, resolver: cachedResolver };
+  }
 
   watch(
     certifyModalOpen,
@@ -49,11 +52,17 @@ export function useLiveGreenlightController(options: {
       void loadAttestation().then((mod) => {
         if (!mod || !certifyModalOpen.value) return;
         const gate = options.singleGate.value;
+        const rawSite = (gate?.site_id || options.siteInput.value).trim();
+        const siteDisplay = cachedResolver
+          ? cachedResolver.resolveSiteDisplayCode(rawSite)
+          : isUuidLike(rawSite)
+            ? "Selected site"
+            : rawSite;
         certifyAttestation.value = mod.buildWorkspaceAttestation({
           username: options.signerUsername.value,
           signerName: options.signerDisplayName.value,
           verifiedRole: "Sponsor Admin",
-          recordTitle: `Site ${gate?.site_id || options.siteInput.value.trim()} Greenlight Certification`,
+          recordTitle: `Site ${siteDisplay} Greenlight Certification`,
           recordType: "Atlas Startup Greenlight",
           recordVersion: gate?.readiness_revision || "v1.0",
           recordScope: gate?.country_code || options.countryCode.value,
@@ -67,64 +76,31 @@ export function useLiveGreenlightController(options: {
     { flush: "sync" }
   );
 
-  async function fetchGreenlightStatus(
-    study: string,
-    site: string,
-    fresh = false
-  ): Promise<SiteGreenlightStatus> {
-    const atlas = await loadAtlasQueries();
-    if (!atlas) throw new Error("Atlas greenlight unavailable in demo mode.");
-    return atlas.atlasQueryClient.fetchQuery({
-      queryKey: [atlas.ATLAS_QUERY_KEY_PREFIX, "greenlight", study, site],
-      queryFn: () => atlas.atlasApi.getSiteGreenlight(study, site),
-      ...(fresh ? { staleTime: 0 } : {}),
-    });
-  }
-
-  /** Loads greenlight status; writes an audited evaluation only when `evaluateIfMissing` is explicitly set. */
   async function loadLiveGreenlight(
     study: string,
     site: string,
     loadOptions: { evaluateIfMissing?: boolean } = {}
-  ): Promise<GreenlightGateShape> {
-    let atlasStatus: SiteGreenlightStatus;
-    try {
-      atlasStatus = await fetchGreenlightStatus(study, site);
-    } catch (err) {
-      if ((err as { status?: number })?.status !== 404) throw err;
-      const atlas = loadOptions.evaluateIfMissing
-        ? await loadAtlasQueries()
-        : null;
-      if (!atlas) {
-        return notEvaluatedGate(study, site, options.countryCode.value);
-      }
-      atlasStatus = await atlas.atlasApi.evaluateSiteGreenlight({
-        tenantKey: options.tenantId.value || study,
-        studyKey: study,
-        siteKey: site,
-        countryCode: options.countryCode.value,
-        regulatoryApproved: false,
-        contractExecuted: false,
-        essentialDocumentsFiled: false,
-        staffDelegated: false,
-        trainingComplete: false,
-        supplyReady: false,
-        reasonForChange: "Initial Atlas greenlight readiness evaluation",
-      });
-      atlas.invalidateAtlasGreenlight(study, site);
-    }
-    return mapAtlasStatusToGate(atlasStatus, study, site);
+  ) {
+    const ctx = await getActions();
+    if (!ctx) return { gate: null as GreenlightGateShape | null, guidance: "" };
+    return ctx.actions.runLiveGreenlightLoad(ctx.resolver, {
+      studyInput: study,
+      siteInput: site,
+      countryCode: options.countryCode.value,
+      tenantId: options.tenantId.value,
+      evaluateIfMissing: loadOptions.evaluateIfMissing,
+    });
   }
 
   async function certifyLiveGreenlight(
     payload: ClinicalSignatureSubmitPayload
   ): Promise<GreenlightGateShape> {
-    const atlas = await loadAtlasQueries();
-    if (!atlas) throw new Error("Atlas greenlight unavailable in demo mode.");
-    return atlas.runLiveGreenlightCertification({
+    const ctx = await getActions();
+    if (!ctx) throw new Error("Atlas greenlight unavailable in demo mode.");
+    return ctx.actions.runLiveGreenlightCertify(ctx.resolver, {
       payload,
-      study: options.studyInput.value.trim(),
-      site: options.siteInput.value.trim(),
+      studyInput: options.studyInput.value,
+      siteInput: options.siteInput.value,
       countryCode: options.countryCode.value,
       tenantId: options.tenantId.value,
       reason:
@@ -132,8 +108,6 @@ export function useLiveGreenlightController(options: {
         payload.customReason?.trim() ||
         payload.meaningLabel,
       singleGate: options.singleGate,
-      fetchFreshStatus: (study, site) =>
-        fetchGreenlightStatus(study, site, true),
     });
   }
 

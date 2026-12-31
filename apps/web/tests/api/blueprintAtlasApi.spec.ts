@@ -222,6 +222,7 @@ describe("atlasApi (18 Platform Atlas OpenAPI operations)", () => {
       visitId: VISIT_ID,
       findings: ["MINOR: Missing date"],
       reasonForChange: "File IMV report",
+      sigToken: "sig-mon-report-1",
       idempotencyKey: "idem-mon-2",
     });
     await atlasApi.listMonitoringVisits(STUDY_ID, SITE_ID);

@@ -214,6 +214,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
                 scheduledVisitId,
                 ["PostgreSQL durable finding verified"],
                 "File report from fresh scope",
+                piCallerA.ActorId,
+                "sig-monitoring-pg-001",
                 Ct);
             reported.Status.Should().Be("Reported");
             reported.Findings.Should().ContainSingle();

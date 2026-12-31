@@ -195,6 +195,8 @@ public sealed record MonitoringVisitRequest(
 /// <param name="CompletedAtUtc">UTC completion timestamp when reported; otherwise null.</param>
 /// <param name="Findings">Recorded monitoring findings.</param>
 /// <param name="AuditBlockHash">Merkle audit chain block hash for the latest visit mutation.</param>
+/// <param name="ReportedBy">Server-verified 21 CFR Part 11 signer who filed the monitoring report, if reported.</param>
+/// <param name="SignatureReceiptId">Verified single-use Part 11 signature token receipt identifier, if reported.</param>
 public sealed record MonitoringVisitSummary(
     Guid VisitId,
     ClinicalTenantId TenantKey,
@@ -206,7 +208,9 @@ public sealed record MonitoringVisitSummary(
     DateTimeOffset ScheduledDateUtc,
     DateTimeOffset? CompletedAtUtc,
     IReadOnlyList<string> Findings,
-    string AuditBlockHash);
+    string AuditBlockHash,
+    string? ReportedBy = null,
+    string? SignatureReceiptId = null);
 
 /// <summary>
 /// Request payload to file an eTMF/eISF essential clinical document through <see cref="IAtlasEssentialDocumentStoragePort"/>.

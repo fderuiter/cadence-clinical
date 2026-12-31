@@ -58,6 +58,9 @@ export const atlasMonitoringAndDocumentsApi = {
     const body: FileMonitoringReportRequest = {
       findings: input.findings,
       reason_for_change: input.reasonForChange.trim(),
+      ...(typeof input.expectedVersionIndex === "number"
+        ? { expected_version_index: input.expectedVersionIndex }
+        : {}),
     };
     return unwrapResponse<MonitoringVisitSummary>(
       atlasClient.POST("/api/v1/atlas/monitoring/visits/{visitId}/report", {
@@ -65,7 +68,8 @@ export const atlasMonitoringAndDocumentsApi = {
         body,
         headers: buildAtlasGovernanceHeaders(
           input.reasonForChange,
-          idempotencyKey
+          idempotencyKey,
+          input.sigToken
         ),
       })
     );

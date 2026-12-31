@@ -134,6 +134,10 @@ public sealed class AtlasMonitoringVisitRecord : IGxPAuditable
 
     public string FindingsJson { get; set; } = "[]";
 
+    public string? ReportedBy { get; set; }
+
+    public string? SignatureReceiptId { get; set; }
+
     public string AuditBlockHash { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; init; }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -7,6 +8,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Delegation;
+using Cadence.Products.Atlas.Monitoring;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -32,7 +34,22 @@ public static class AtlasEndpoints
         string expectedReadinessRevision) =>
         $"atlas.greenlight.certify:{studyKey.Value:D}:{siteKey.Value:D}:{expectedReadinessRevision.Trim()}";
 
-    public sealed record FileMonitoringReportRequest(IReadOnlyList<string> Findings, string ReasonForChange);
+    /// <summary>
+    /// Builds the canonical composite target action string for 21 CFR Part 11 <c>X-Sig-Token</c> binding
+    /// on monitoring visit report filing, cryptographically binding the signer's attestation to the target
+    /// visit and optional version index.
+    /// </summary>
+    public static string BuildMonitoringReportSignatureAction(
+        Guid visitId,
+        long? expectedVersionIndex = null) =>
+        expectedVersionIndex is { } version and > 0
+            ? $"atlas.monitoring.report.file:{visitId:D}:v{version}"
+            : $"atlas.monitoring.report.file:{visitId:D}";
+
+    public sealed record FileMonitoringReportRequest(
+        IReadOnlyList<string> Findings,
+        string ReasonForChange,
+        long? ExpectedVersionIndex = null);
 
     public sealed record FileEssentialDocumentBody(
         Guid StudyKey,
@@ -67,13 +84,19 @@ public static class AtlasEndpoints
         monitoring.MapPost("/visits", ScheduleVisitAsync)
             .RequireGxPCapability("atlas.monitoring.write")
             .Produces<MonitoringVisitSummary>(StatusCodes.Status201Created)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         monitoring.MapPost("/visits/{visitId:guid}/report", FileVisitReportAsync)
             .RequireGxPCapability("atlas.monitoring.write")
+            .RequireGxPRecordScope(new AtlasMonitoringVisitScopeFilter("atlas.monitoring.write"))
+            .RequireGxPProductBoundSignature("atlas.monitoring.report.file", ResolveMonitoringReportSignatureAction)
             .Produces<MonitoringVisitSummary>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         monitoring.MapGet("/studies/{studyKey:guid}/visits", ListVisitsAsync)
             .RequireGxPCapability("atlas.monitoring.read")
@@ -117,6 +140,18 @@ public static class AtlasEndpoints
         return endpoints;
     }
 
+    private static string? ResolveMonitoringReportSignatureAction(EndpointFilterInvocationContext context)
+    {
+        if (!Guid.TryParse(context.HttpContext.GetRouteValue("visitId")?.ToString(), out Guid visitId)
+            || visitId == Guid.Empty)
+        {
+            return null;
+        }
+
+        FileMonitoringReportRequest? request = context.Arguments.OfType<FileMonitoringReportRequest>().FirstOrDefault();
+        return BuildMonitoringReportSignatureAction(visitId, request?.ExpectedVersionIndex);
+    }
+
     private static async Task<IResult> ScheduleVisitAsync(
         [FromBody] MonitoringVisitRequest request,
         [FromServices] IAtlasMonitoringService monitoringService,
@@ -125,10 +160,36 @@ public static class AtlasEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        MonitoringVisitSummary summary = await monitoringService
-            .ScheduleVisitAsync(caller, request, cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Created($"/api/v1/atlas/monitoring/visits/{summary.VisitId:D}", summary);
+        if (!scopeGuard.CanAccessStudy(caller, request.StudyKey.Value.ToString("D"))
+            || !scopeGuard.CanAccessSite(caller, request.SiteKey.Value.ToString("D")))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "ATLAS.SCOPE_DENIED",
+                detail: "Caller does not hold scope for the target study or site.");
+        }
+
+        try
+        {
+            MonitoringVisitSummary summary = await monitoringService
+                .ScheduleVisitAsync(caller, request, cancellationToken)
+                .ConfigureAwait(false);
+            return TypedResults.Created($"/api/v1/atlas/monitoring/visits/{summary.VisitId:D}", summary);
+        }
+        catch (AtlasClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status423Locked,
+                title: "ATLAS.CLINICAL_SCOPE_LOCKED",
+                detail: ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "ATLAS.SCOPE_DENIED",
+                detail: ex.Message);
+        }
     }
 
     private static async Task<IResult> FileVisitReportAsync(
@@ -140,14 +201,50 @@ public static class AtlasEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? signatureReceiptId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
+        if (string.IsNullOrWhiteSpace(signatureReceiptId))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "REAUTHENTICATION_REQUIRED",
+                detail: "A verified single-use 21 CFR Part 11 X-Sig-Token is required to file a monitoring visit report.");
+        }
+
         try
         {
             MonitoringVisitSummary summary = await monitoringService
-                .FileVisitReportAsync(caller, caller.TenantId, visitId, request.Findings, request.ReasonForChange, cancellationToken)
+                .FileVisitReportAsync(
+                    caller,
+                    caller.TenantId,
+                    visitId,
+                    request.Findings,
+                    request.ReasonForChange,
+                    verifiedSigner,
+                    signatureReceiptId,
+                    cancellationToken)
                 .ConfigureAwait(false);
             return TypedResults.Ok(summary);
         }
+        catch (AtlasClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status423Locked,
+                title: "ATLAS.CLINICAL_SCOPE_LOCKED",
+                detail: ex.Message);
+        }
+        catch (AtlasMonitoringReportAlreadyFiledException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "ATLAS.MONITORING_REPORT_ALREADY_FILED",
+                detail: ex.Message);
+        }
         catch (KeyNotFoundException)
+        {
+            return TypedResults.NotFound();
+        }
+        catch (UnauthorizedAccessException)
         {
             return TypedResults.NotFound();
         }
@@ -162,6 +259,15 @@ public static class AtlasEndpoints
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (!scopeGuard.CanAccessStudy(caller, studyKey.ToString("D"))
+            || (siteKey.HasValue && !scopeGuard.CanAccessSite(caller, siteKey.Value.ToString("D"))))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "ATLAS.SCOPE_DENIED",
+                detail: "Caller does not hold scope for the target study or site.");
+        }
+
         IReadOnlyList<MonitoringVisitSummary> visits = await monitoringService
             .ListVisitsAsync(
                 caller.TenantId,

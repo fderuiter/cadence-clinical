@@ -10,6 +10,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Delegation;
 using Cadence.Products.Atlas.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +27,8 @@ public sealed class AtlasSiteStartupService(
     AtlasDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
-    IConfiguration configuration) : IAtlasSiteStartupService
+    IConfiguration configuration,
+    IGxPClinicalWriteLock writeLock) : IAtlasSiteStartupService
 {
     private const long TokenLifetimeSeconds = 86400L * 365L;
 
@@ -34,6 +36,7 @@ public sealed class AtlasSiteStartupService(
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IConfiguration _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public Task<SiteGreenlightStatus> EvaluateGreenlightAsync(
         GxPCallerContext caller,
@@ -129,6 +132,7 @@ public sealed class AtlasSiteStartupService(
 
         AtlasGreenlightReadinessEvaluator.EnsureValidCallerAndTenant(caller, request.TenantKey);
         AtlasGreenlightReadinessEvaluator.ValidateRequest(request, requireExpectedRevision: false);
+        await EnsureScopeWritableAsync(request.StudyKey, request.SiteKey, cancellationToken).ConfigureAwait(false);
 
         string normalizedCountry = request.CountryCode.Trim().ToUpperInvariant();
         string trimmedReason = request.ReasonForChange.Trim();
@@ -282,6 +286,7 @@ public sealed class AtlasSiteStartupService(
 
         AtlasGreenlightReadinessEvaluator.EnsureValidCallerAndTenant(caller, request.TenantKey);
         AtlasGreenlightReadinessEvaluator.ValidateRequest(request, requireExpectedRevision: true);
+        await EnsureScopeWritableAsync(request.StudyKey, request.SiteKey, cancellationToken).ConfigureAwait(false);
 
         string expectedRevision = request.ExpectedReadinessRevision!.Trim();
         string trimmedReason = request.ReasonForChange.Trim();
@@ -409,6 +414,21 @@ public sealed class AtlasSiteStartupService(
             string nextRevision = AtlasGreenlightReadinessEvaluator.ComputeReadinessRevision(existing, external);
             return AtlasGreenlightReadinessEvaluator.MapToStatus(existing, nextRevision, []);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task EnsureScopeWritableAsync(
+        ClinicalStudyId studyKey,
+        ClinicalSiteId siteKey,
+        CancellationToken cancellationToken)
+    {
+        bool writable = await _writeLock
+            .IsWritableAsync(studyKey.Value.ToString("D"), siteKey.Value.ToString("D"), subjectCode: null, cancellationToken)
+            .ConfigureAwait(false);
+        if (!writable)
+        {
+            throw new AtlasClinicalScopeLockedException(
+                $"Clinical scope for study '{studyKey}' / site '{siteKey}' is Frozen, Locked, or unavailable for site startup greenlight mutations.");
+        }
     }
 
     internal static IReadOnlyList<string> BuildUnfulfilledFacets(

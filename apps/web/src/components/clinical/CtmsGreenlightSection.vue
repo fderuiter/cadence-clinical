@@ -157,9 +157,14 @@
       </h4>
       <p v-if="!countryMatrix.length" class="muted-status">
         No sites with milestones, monitoring visits, or delegation records were
-        found in your assigned scope for {{ studyInput.trim() }} ({{
-          countryCode
-        }}).
+        found in your assigned scope for
+        {{
+          singleGate?.study_id ||
+          (isUuidLike(studyInput as string | undefined)
+            ? "the selected study"
+            : studyInput.trim())
+        }}
+        ({{ countryCode }}).
       </p>
       <template v-else>
         <CtmsGreenlightMatrixTable
@@ -230,6 +235,7 @@ import {
   useScopedWorkspaceSection,
 } from "../../composables/useScopedWorkspaceSection";
 import { useLiveGreenlightController } from "../../composables/atlas/useLiveGreenlightController";
+import { isUuidLike } from "../../utils/uuidScope";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import { LazyClinicalSignatureModal as ClinicalSignatureModal } from "../../composables/atlas/lazyLoaders";
@@ -399,9 +405,17 @@ async function loadReadiness(explicitEvaluate = false) {
 
   try {
     if (liveGreenlight.isLiveAtlasScope.value) {
-      const gate = (await liveGreenlight.loadLiveGreenlight(study, site, {
+      const liveResult = await liveGreenlight.loadLiveGreenlight(study, site, {
         evaluateIfMissing: explicitEvaluate,
-      })) as unknown as SiteGreenlightGate;
+      });
+      if (liveResult.guidance || !liveResult.gate) {
+        singleGate.value = null;
+        countryMatrix.value = [];
+        loaded.value = false;
+        scopeGuidance.value = liveResult.guidance;
+        return;
+      }
+      const gate = liveResult.gate as unknown as SiteGreenlightGate;
       singleGate.value = gate;
       countryMatrix.value = [gate];
       loaded.value = true;

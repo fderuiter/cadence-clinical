@@ -155,13 +155,16 @@ public interface IAtlasMonitoringService
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Files a monitoring visit completion report with clinical findings and Merkle audit evidence.
+    /// Files a monitoring visit completion report with clinical findings, verified 21 CFR Part 11 signer metadata,
+    /// and Merkle audit evidence.
     /// </summary>
     /// <param name="caller">Authenticated monitor caller context.</param>
     /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>
     /// <param name="visitId">Unique monitoring visit identifier.</param>
     /// <param name="findings">Recorded monitoring findings.</param>
     /// <param name="reasonForChange">Mandatory 21 CFR Part 11 reason for filing the report.</param>
+    /// <param name="verifiedSignerDisplayName">Server-verified Part 11 signer display name.</param>
+    /// <param name="signatureReceiptId">Server-verified single-use Part 11 signature receipt identifier (<c>jti</c>).</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     /// <returns>Updated monitoring visit summary.</returns>
     Task<MonitoringVisitSummary> FileVisitReportAsync(
@@ -170,6 +173,8 @@ public interface IAtlasMonitoringService
         Guid visitId,
         IReadOnlyList<string> findings,
         string reasonForChange,
+        string verifiedSignerDisplayName,
+        string signatureReceiptId,
         CancellationToken cancellationToken);
 
     /// <summary>
