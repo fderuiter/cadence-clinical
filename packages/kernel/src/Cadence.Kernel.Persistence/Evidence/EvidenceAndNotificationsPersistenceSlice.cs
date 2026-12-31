@@ -1,5 +1,6 @@
 using Cadence.Kernel.Application.Notifications;
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Exports;
 using Cadence.Kernel.Notifications;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Notifications;
@@ -21,6 +22,7 @@ internal sealed class EvidenceAndNotificationsPersistenceSlice : IKernelPersiste
         services.TryAddScoped<ICollectionInstanceRecords, KernelCollectionInstanceRecords>();
         services.TryAddSingleton<ILockRecords, KernelLockRecords>();
         services.TryAddSingleton<IKernelExportReader, KernelExportReader>();
+        services.TryAddSingleton<IExportSignatureSidecarStore, PostgresExportSignatureSidecarStore>();
         services.TryAddSingleton<INotificationChannelProfileProvider, DefaultNotificationChannelProfileProvider>();
         services.TryAddSingleton<IClinicalNotificationSubscriptionStore, KernelClinicalNotificationSubscriptionStore>();
         services.TryAddSingleton<IEligibleNotificationStore, KernelEligibleNotificationStore>();

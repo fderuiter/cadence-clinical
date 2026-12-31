@@ -754,7 +754,7 @@ export interface paths {
     put?: never;
     /**
      * Verifies a protected clinical export ZIP archive or detached payload against an ECDSA-P256-SHA256 signature envelope.
-     * @description Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (manifest.json + manifest.signature.json + every file SHA-256) or a detached payload + signature envelope using the host's configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).
+     * @description Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (with embedded manifest.signature.json or a companion detached signature envelope, validating manifest.json and every file SHA-256) or a detached payload + signature envelope using the host's configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).
      */
     post: operations["KernelVerifyProtectedExport"];
     delete?: never;

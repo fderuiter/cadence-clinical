@@ -3280,7 +3280,7 @@
           "Kernel"
         ],
         "summary": "Verifies a protected clinical export ZIP archive or detached payload against an ECDSA-P256-SHA256 signature envelope.",
-        "description": "Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (manifest.json \u002B manifest.signature.json \u002B every file SHA-256) or a detached payload \u002B signature envelope using the host\u0027s configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).",
+        "description": "Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (with embedded manifest.signature.json or a companion detached signature envelope, validating manifest.json and every file SHA-256) or a detached payload \u002B signature envelope using the host\u0027s configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).",
         "operationId": "KernelVerifyProtectedExport",
         "requestBody": {
           "content": {

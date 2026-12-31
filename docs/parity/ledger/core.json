@@ -3656,9 +3656,15 @@
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
       "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportSignatureSidecarStore.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.StudyBundle.cs"
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.StudyBundle.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/ExportSignatureSidecarRecord.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/PostgresExportSignatureSidecarStore.cs",
+      "packages/security/src/Exports/AsymmetricProtectedExportVerifier.Detached.cs",
+      "apps/web/src/components/canvas/ExportsSection.vue",
+      "apps/web/src/components/canvas/ExportsSection.css"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Kernel/ExportSignatureSidecarPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
@@ -3666,8 +3672,10 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+      "tests/Cadence.UnitTests/Kernel/ExportSignatureSidecarAndDualModeZipTests.cs",
       "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs",
-      "tests/Cadence.UnitTests/Platform/UnifiedLockAndDeterministicExportTests.cs"
+      "tests/Cadence.UnitTests/Platform/UnifiedLockAndDeterministicExportTests.cs",
+      "apps/web/tests/views/StudyCanvasLocksAndExports.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [

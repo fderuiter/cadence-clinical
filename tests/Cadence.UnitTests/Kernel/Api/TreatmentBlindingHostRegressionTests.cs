@@ -20,6 +20,7 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
+using Cadence.Kernel.Exports;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Navigation;
@@ -994,6 +995,8 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
 
                 services.RemoveAll<IKernelExportReader>();
                 services.AddSingleton<IKernelExportReader>(state);
+
+                services.RemoveAll<IExportSignatureSidecarStore>();
 
                 services.RemoveAll<IStandardsRegistry>();
                 services.AddSingleton<IStandardsRegistry>(state);

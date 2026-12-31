@@ -1,0 +1,149 @@
+.study-exports {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.study-exports-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.study-exports-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-body);
+}
+
+.exports-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--semantic-color-border-muted);
+  border-radius: 8px;
+  background: var(--semantic-color-surface-muted);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.exports-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-group label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--semantic-color-text-dark);
+}
+
+.field-group select,
+.field-group input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--semantic-color-border-control);
+  border-radius: 4px;
+  font-size: 0.85rem;
+  color: var(--semantic-color-text);
+  background: var(--semantic-color-surface);
+}
+
+.privacy-note {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--semantic-color-text-body);
+}
+
+.exports-card .status-line {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.exports-card .status-line code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.export-outcome-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.outcome-summary {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.digest-code {
+  font-family: var(--semantic-font-mono);
+}
+
+.generated-at-meta,
+.version-id-meta {
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.signature-download-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.signature-download-btn {
+  color: var(--semantic-color-text-dark);
+  background: var(--semantic-color-surface);
+  border: 1px solid var(--semantic-color-border-control);
+}
+
+.signature-feedback {
+  font-size: 0.82rem;
+  color: var(--semantic-color-text-dark);
+}
+
+.signature-feedback-error {
+  color: var(--semantic-color-error-text-dark);
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .field-group select,
+  .field-group input {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .signature-download-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+}
+
+.hidden-scope-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--semantic-color-border-muted);
+  background: var(--semantic-color-surface);
+  color: var(--semantic-color-text-body);
+  font-size: 0.82rem;
+}

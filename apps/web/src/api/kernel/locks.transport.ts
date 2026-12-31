@@ -118,6 +118,17 @@ export function executeStreamStudyExport({
   );
 }
 
+export function executeDownloadStudyExportSignature(
+  studyRef: string,
+  versionId: string
+): Promise<KernelStreamedArtifact> {
+  const cleanVersionId = versionId.trim();
+  return streamKernelDownload(
+    `/api/v1/kernel/studies/${encodeURIComponent(unversioned(studyRef))}/exports/${encodeURIComponent(cleanVersionId)}/signature`,
+    `export-${cleanVersionId}.sig.json`
+  );
+}
+
 export function executeStreamEnrollmentCasebook({
   enrollmentRef,
   format = "json",

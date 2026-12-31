@@ -232,6 +232,12 @@ export const kernelLocksApi = {
     "executeStreamStudyExport"
   ),
 
+  /** Downloads the detached ECDSA-P256-SHA256 `.sig.json` signature sidecar for a study export version (GET /api/v1/kernel/studies/{studyRef}/exports/{versionId}/signature). */
+  downloadStudyExportSignature: lazyKernelAction(
+    loadRouteTransport,
+    "executeDownloadStudyExportSignature"
+  ),
+
   /** Streams a participant casebook in JSON, CDISC ODM v1.3.2 XML, printable HTML, or certified PDF with `X-Content-Sha256` integrity digest (GET /api/v1/kernel/enrollments/{enrollmentRef}/casebook). */
   streamEnrollmentCasebook: lazyKernelAction(
     loadRouteTransport,

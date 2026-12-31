@@ -89,6 +89,10 @@ export interface KernelStreamedArtifact {
   contentType: string;
   contentSha256: string | null;
   generatedAt?: string | null;
+  exportVersionId?: string | null;
+  exportKeyId?: string | null;
+  exportSignatureAlg?: string | null;
+  exportCutSource?: string | null;
   hidden?: KernelHiddenContent;
   hiddenScopes?: KernelHiddenScopesHeader | null;
 }
@@ -204,14 +208,12 @@ function parseHiddenScopesHeader(
   let reasons: string[] = [];
   for (const part of raw.split(";")) {
     const [key, val] = part.split("=").map((s) => s.trim());
-    if (key === "more_exist") {
-      moreExist = val === "true";
-    } else if (key === "reasons" && val) {
+    if (key === "more_exist") moreExist = val === "true";
+    else if (key === "reasons" && val)
       reasons = val
         .split(",")
         .map((r) => r.trim())
         .filter(Boolean);
-    }
   }
   return { moreExist, reasons };
 }
@@ -225,17 +227,15 @@ export async function streamKernelDownload(
     fallbackFilename,
     { method: "GET" }
   );
-  const contentSha256 = headers.get("x-content-sha256");
-  const generatedAt = headers.get("x-generated-at");
+  const getHeader = (name: string) => headers.get(name);
   const parsedHiddenScopes = parseHiddenScopesHeader(
-    headers.get("x-cadence-hidden-scopes")
+    getHeader("x-cadence-hidden-scopes")
   );
-  const rawHiddenMoreExist = headers.get("x-hidden-more-exist");
+  const rawHiddenMoreExist = getHeader("x-hidden-more-exist");
   let hidden: KernelHiddenContent;
   if (rawHiddenMoreExist !== null) {
     const moreExist = rawHiddenMoreExist.toLowerCase() === "true";
-    const rawReasons = headers.get("x-hidden-reasons") ?? "";
-    const reasons = rawReasons
+    const reasons = (getHeader("x-hidden-reasons") ?? "")
       .split(",")
       .map((item) => item.trim())
       .filter((item) => item.length > 0);
@@ -244,10 +244,8 @@ export async function streamKernelDownload(
       reasons:
         reasons.length > 0 ? reasons : (parsedHiddenScopes?.reasons ?? []),
     };
-  } else if (parsedHiddenScopes !== null) {
-    hidden = parsedHiddenScopes;
   } else {
-    hidden = { moreExist: false, reasons: [] };
+    hidden = parsedHiddenScopes ?? { moreExist: false, reasons: [] };
   }
   const hiddenScopes =
     parsedHiddenScopes ?? (rawHiddenMoreExist !== null ? hidden : null);
@@ -255,8 +253,9 @@ export async function streamKernelDownload(
     blob,
     filename,
     contentType,
-    contentSha256,
-    generatedAt,
+    contentSha256: getHeader("x-content-sha256"),
+    generatedAt: getHeader("x-generated-at"),
+    exportVersionId: getHeader("x-export-version-id"),
     hidden,
     hiddenScopes,
   };
@@ -284,9 +283,7 @@ export function formatProblemExplanationSummary(
   problem: Record<string, unknown> | null | undefined
 ): string {
   const rawExp = problem?.explanation;
-  if (!rawExp || typeof rawExp !== "object") {
-    return "";
-  }
+  if (!rawExp || typeof rawExp !== "object") return "";
   const exp = rawExp as Record<string, unknown>;
   const claim = typeof exp.claim === "string" ? exp.claim.trim() : "";
   const conditions = Array.isArray(exp.conditions) ? exp.conditions : [];
