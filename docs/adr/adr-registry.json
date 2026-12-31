@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 675,
-    "active": 453,
+    "total": 676,
+    "active": 454,
     "byStatus": {
-      "Accepted": 195,
+      "Accepted": 196,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 323,
+    "activeWithConcreteEnforcement": 324,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.3
+    "enforcementCoveragePercent": 71.37
   },
   "adrs": [
     {
@@ -16819,6 +16819,36 @@
         ".github/workflows/qualify-release-candidate.yml",
         ".github/workflows/production-pipeline.yml",
         "tests/Cadence.UnitTests/Packages/LicenseComplianceServiceTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261230-durable-export-signature-sidecars-and-dual-mode-zip-verification",
+      "title": "Durable Export Signature Sidecars and Dual-Mode ZIP Archive Verification",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-30-durable-export-signature-sidecars-and-dual-mode-zip-verification.md",
+      "date": "2026-12-30",
+      "lastRevised": "2026-12-30",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2455",
+        "ADR-KERNEL-20261209-version-bound-signature-linkage-and-export-manifestation",
+        "ADR-SECURITY-20261212-asymmetric-audit-checkpoints-and-unified-legal-hold-guard"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/ExportSignatureSidecarAndDualModeZipTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/ExportSignatureSidecarPostgresTests.cs"
       ]
     },
     {
