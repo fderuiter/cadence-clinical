@@ -1,0 +1,74 @@
+{
+  "Steps": {
+    "dotnet-test-unit/Run Discovered .NET Unit & Architecture Tests": {
+      "CleanDirectories": ["TestResults/gxp-unit"],
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to execute dynamically discovered unit and architecture test projects",
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
+      }
+    },
+    "dotnet-test-unit/Verify .NET Unit TRX Evidence": {
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to verify unit/architecture/consumer TRX evidence"
+    },
+    "dotnet-test-postgres-shard/Run PostgreSQL Test Shard": {
+      "NeedsPostgres": true,
+      "CleanDirectories": ["{RTM_RESULTS_DIR}"],
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to execute deterministic PostgreSQL integration and E2E test shards",
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-0",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-1",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-2",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "e2e",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        }
+      ]
+    },
+    "dotnet-test-postgres/Fail the run when a PostgreSQL test did not execute": {
+      "NeedsPostgres": true,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to run the shell gate self-test; SyncGxPService.VerifyDatabaseEvidence checks TRX and *.database.txt reports",
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/test-check-database-test-results.sh"]
+        }
+      ],
+      "InProcessHandler": "verify-database-evidence",
+      "InProcessDisplay": "verify no PostgreSQL test in {RTM_RESULTS_DIR} was skipped and *.database.txt evidence was recorded",
+      "InProcessCiText": "bash scripts/check-database-test-results.sh"
+    }
+  }
+}

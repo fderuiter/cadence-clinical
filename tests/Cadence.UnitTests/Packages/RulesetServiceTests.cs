@@ -1424,8 +1424,9 @@ public sealed class RulesetServiceTests : IDisposable
             return;
         }
 
-        string ciPath = Path.Combine(FindRepositoryRoot(), ".github", "workflows", "ci.yml");
-        string ciGateScript = ExtractCiGateScript(File.ReadAllLines(ciPath));
+        string repoRoot = FindRepositoryRoot();
+        string ciPath = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
+        string ciGateScript = ExtractCiGateScript(File.ReadAllLines(ciPath), repoRoot);
         var psi = new ProcessStartInfo("bash")
         {
             WorkingDirectory = _root,
@@ -1463,13 +1464,115 @@ public sealed class RulesetServiceTests : IDisposable
             $"ci-gate must enforce repo-quality as required for event={eventName}, repo-quality={repoQualityResult}: {stdout}\n{stderr}");
     }
 
-    private static string ExtractCiGateScript(string[] lines)
+    [Fact]
+    public void Validate_WhenCiGateDelegatesToExtractedScript_ResolvesWorkspaceAndFailsClosedWhenMissing()
+    {
+        Write(".github/workflows/ci.yml", """
+            name: CI
+            on:
+              push:
+                branches: [main, release/*]
+              pull_request:
+                branches: [main, release/*]
+              merge_group:
+                branches: [main, release/*]
+            jobs:
+              unit-tests:
+                name: Frontend Unit Tests
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+              container-security:
+                name: Container Build & Vulnerability Scan
+                needs: [classify]
+                if: always() && !cancelled() && (github.event_name == 'push' || (github.event_name == 'merge_group' && needs.classify.outputs.container_scan == 'true') || (github.event_name == 'pull_request' && needs.classify.outputs.container_scan == 'true'))
+                runs-on: ubuntu-latest
+                strategy:
+                  matrix:
+                    target: [gateway]
+                steps:
+                  - run: echo ok
+              compliance:
+                name: GxP Compliance & Qualification Reporting
+                needs: [unit-tests]
+                if: always() && needs.unit-tests.result == 'success'
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+              ci-gate:
+                name: CI Gate
+                needs: [unit-tests, container-security, compliance]
+                if: always()
+                runs-on: ubuntu-latest
+                steps:
+                  - name: Verify validation job outcomes
+                    env:
+                      EVENT_NAME: ${{ github.event_name }}
+                      UNIT_RESULT: ${{ needs.unit-tests.result }}
+                      CONTAINER_RESULT: ${{ needs.container-security.result }}
+                      COMPLIANCE_RESULT: ${{ needs.compliance.result }}
+                    run: bash scripts/ci/evaluate-ci-gate.sh
+              classify:
+                name: Classify Change
+                if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+                runs-on: ubuntu-latest
+                steps:
+                  - run: echo ok
+            """);
+
+        // Missing scripts/ci/evaluate-ci-gate.sh must fail closed.
+        using (var missingWriter = new StringWriter())
+        {
+            RulesetService.Validate(_root, missingWriter).Should().Be(1);
+            missingWriter.ToString().Should().Contain("scripts/ci/evaluate-ci-gate.sh");
+        }
+
+        // Present scripts/ci/evaluate-ci-gate.sh passes workspace validation.
+        Write("scripts/ci/evaluate-ci-gate.sh", """
+            #!/usr/bin/env bash
+            set -euo pipefail
+            if [ "$UNIT_RESULT" != "success" ]; then exit 1; fi
+            if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+              if [ "$CONTAINER_RESULT" != "success" ] && [ "$CONTAINER_RESULT" != "skipped" ]; then exit 1; fi
+            elif [ "$CONTAINER_RESULT" != "success" ]; then
+              exit 1
+            fi
+            if [ "$COMPLIANCE_RESULT" != "success" ]; then exit 1; fi
+            """);
+        using (var validWriter = new StringWriter())
+        {
+            RulesetService.Validate(_root, validWriter).Should().Be(0, validWriter.ToString());
+        }
+
+        // Staged GitIndexReader validation inspects the staged copy of scripts/ci/evaluate-ci-gate.sh.
+        InitGitRepositoryAndCommitAll();
+        Write("scripts/ci/evaluate-ci-gate.sh", """
+            #!/usr/bin/env bash
+            set -euo pipefail
+            if [ "$UNIT_RESULT" != "success" ]; then exit 1; fi
+            """);
+        RunGit("add", "scripts/ci/evaluate-ci-gate.sh");
+        using var stagedWriter = new StringWriter();
+        using var indexReader = GitIndexReader.TryOpen(_root);
+        indexReader.Should().NotBeNull();
+        RulesetService.Validate(_root, stagedWriter, preCommit: true, indexReader: indexReader).Should().Be(1);
+        stagedWriter.ToString().Should().Contain("compliance");
+    }
+
+    private static string ExtractCiGateScript(string[] lines, string? repoRoot = null)
     {
         int jobIdx = Array.FindIndex(lines, l => l == "  ci-gate:");
-        int runStart = Array.FindIndex(lines, jobIdx, l => l == "        run: |");
         jobIdx.Should().BeGreaterThan(0);
-        runStart.Should().BeGreaterThan(jobIdx);
+        string jobBlock = string.Join('\n', lines[jobIdx..].TakeWhile((l, i) => i == 0 || l.Length == 0 || l.StartsWith("  ", StringComparison.Ordinal)));
+        if (jobBlock.Contains("scripts/ci/evaluate-ci-gate.sh", StringComparison.Ordinal))
+        {
+            string scriptPath = Path.Combine(repoRoot ?? FindRepositoryRoot(), "scripts", "ci", "evaluate-ci-gate.sh");
+            File.Exists(scriptPath).Should().BeTrue($"extracted ci-gate script must exist at {scriptPath}");
+            return File.ReadAllText(scriptPath);
+        }
 
+        int runStart = Array.FindIndex(lines, jobIdx, l => l == "        run: |");
+        runStart.Should().BeGreaterThan(jobIdx);
         var scriptLines = lines[(runStart + 1)..]
             .TakeWhile(l => l.Length == 0 || l.StartsWith("          ", StringComparison.Ordinal))
             .Select(l => l.Length >= 10 ? l[10..] : string.Empty);

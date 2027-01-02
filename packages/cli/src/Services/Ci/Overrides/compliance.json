@@ -1,0 +1,43 @@
+{
+  "Jobs": {
+    "compliance": {
+      "NeedsStep": {
+        "unit-tests": "unit-tests/Run frontend unit tests"
+      }
+    }
+  },
+  "Steps": {
+    "compliance/Verify Downloaded .NET TRX Evidence": {
+      "NeedsPostgres": true,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to verify .NET unit and PostgreSQL TRX evidence before compliance reporting",
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/check-dotnet-unit-test-results.sh",
+            "TestResults/gxp-unit"
+          ],
+          "CiText": "bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/check-database-test-results.sh"]
+        }
+      ]
+    },
+    "compliance/Generate Compliance Reports": {
+      "Commands": [],
+      "InProcessHandler": "generate-compliance-reports",
+      "InProcessDisplay": "generate the RTM and IQ/OQ/PQ report from {RTM_RESULTS_DIR} into {GXP_PREVIEW_DIR} (docs/SDLC with {GXP_SNAPSHOT_ENV}=1) and validate tags, results, and PostgreSQL evidence; nothing is staged",
+      "InProcessCiText": "node scripts/run-cli.js gxp sync --results-dir TestResults/gxp"
+    },
+    "compliance/Check GxP Snapshot Policy": {
+      "Commands": [],
+      "InProcessHandler": "check-gxp-snapshot-policy",
+      "InProcessDisplay": "refuse branch changes to the generated GxP snapshot ({GXP_SNAPSHOT_ENV}=1: compare the regenerated documents with it)",
+      "InProcessCiText": "node scripts/run-cli.js check gxp-snapshot",
+      "InProcessForwardsBaseRef": true
+    }
+  }
+}

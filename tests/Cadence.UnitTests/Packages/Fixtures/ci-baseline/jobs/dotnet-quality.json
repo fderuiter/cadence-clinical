@@ -1,0 +1,101 @@
+{
+  "Key": "dotnet-quality",
+  "Name": ".NET Quality & Sentinel Checks",
+  "Needs": ["classify", "dotnet-build"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "dotnet-quality",
+      "Name": "Run .NET quality sentinels",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "run",
+            "--no-build",
+            "--configuration",
+            "Release",
+            "--project",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "--",
+            "check",
+            "dotnet-format"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "run",
+            "--no-build",
+            "--configuration",
+            "Release",
+            "--project",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "--",
+            "check",
+            "dotnet-format-style"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "run",
+            "--no-build",
+            "--configuration",
+            "Release",
+            "--project",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "--",
+            "check",
+            "openapi"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "run",
+            "--no-build",
+            "--configuration",
+            "Release",
+            "--project",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "--",
+            "check",
+            "schema-doc"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

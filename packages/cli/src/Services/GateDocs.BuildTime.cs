@@ -25,6 +25,8 @@ public static partial class GateDocs
     [
         new("docs/cli.md", "quality-gates", "cli-quality-gates.md", BeginMarker, EndMarker, _ => RenderCliTable()),
         new("docs/cli.md", "check-ports", "cli-check-ports.md", CheckPortsBeginMarker, CheckPortsEndMarker, RenderCliCheckPortsRegion),
+        new("docs/CI.md", "ci-workflows", "ci-workflows.md", CiWorkflowsBeginMarker, CiWorkflowsEndMarker, RenderCiWorkflowsTable),
+        new("docs/CI.md", "ci-jobs", "ci-jobs.md", CiJobsBeginMarker, CiJobsEndMarker, RenderCiJobsTable),
         new("docs/CI.md", "quality-gates", "ci-quality-gates.md", BeginMarker, EndMarker, _ => RenderCiTable()),
     ];
 
@@ -97,6 +99,38 @@ public static partial class GateDocs
                 {
                     Console.WriteLine($"[ERROR] In-memory '{region.RegionId}' synthesis for {group.Key} omitted PortCheckerService.DefaultPorts ('{expectedPorts}').");
                     passed = false;
+                }
+                else if (string.Equals(region.RegionId, "ci-workflows", StringComparison.Ordinal))
+                {
+                    string workflowsDir = Path.Combine(repoRoot, ".github", "workflows");
+                    if (Directory.Exists(workflowsDir))
+                    {
+                        foreach (string workflowFile in Directory.EnumerateFiles(workflowsDir, "*.yml", SearchOption.TopDirectoryOnly)
+                                     .Concat(Directory.EnumerateFiles(workflowsDir, "*.yaml", SearchOption.TopDirectoryOnly)))
+                        {
+                            string fileName = Path.GetFileName(workflowFile);
+                            if (!rendered.Contains($"`{fileName}`", StringComparison.Ordinal))
+                            {
+                                Console.WriteLine($"[ERROR] In-memory '{region.RegionId}' synthesis for {group.Key} omitted workflow '{fileName}'.");
+                                passed = false;
+                            }
+                        }
+                    }
+                }
+                else if (string.Equals(region.RegionId, "ci-jobs", StringComparison.Ordinal))
+                {
+                    string ciPath = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
+                    if (File.Exists(ciPath))
+                    {
+                        foreach (var job in CiWorkflowParser.ParseWorkflow(File.ReadAllLines(ciPath)))
+                        {
+                            if (!rendered.Contains($"`{job.Key}`", StringComparison.Ordinal))
+                            {
+                                Console.WriteLine($"[ERROR] In-memory '{region.RegionId}' synthesis for {group.Key} omitted ci.yml job '{job.Key}'.");
+                                passed = false;
+                            }
+                        }
+                    }
                 }
             }
         }

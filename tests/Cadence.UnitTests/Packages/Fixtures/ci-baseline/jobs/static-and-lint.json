@@ -1,0 +1,511 @@
+{
+  "Key": "static-and-lint",
+  "Name": "Static and Lint Verification",
+  "Needs": ["classify", "native-aot-build"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "static-and-lint",
+      "Name": "Set up Node.js and pnpm",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["install", "--frozen-lockfile"],
+          "CiText": "pnpm install --frozen-lockfile",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run actionlint",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "actionlint",
+      "ToolHint": "provision actionlint 1.7.12 into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "actionlint"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Build frontend workspace",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["build"],
+          "CiText": "pnpm build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run frontend style and lint",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": [
+            "exec",
+            "prettier",
+            "--check",
+            "--ignore-path",
+            ".prettierignore",
+            "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}"
+          ],
+          "CiText": "pnpm exec prettier --check --ignore-path .prettierignore \"**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}\"",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "eslint"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "pnpm",
+          "Arguments": ["-r", "typecheck"],
+          "CiText": "pnpm -r typecheck",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run frontend constitution policy and dependency gates",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["frontend:policy"],
+          "CiText": "pnpm frontend:policy",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "pnpm",
+          "Arguments": ["frontend:dependencies"],
+          "CiText": "pnpm frontend:dependencies",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run frontend constitution RuleTester and component tests",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["frontend:test-rules"],
+          "CiText": "pnpm frontend:test-rules",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "pnpm",
+          "Arguments": [
+            "--filter",
+            "ui",
+            "exec",
+            "vitest",
+            "run",
+            "tests/clinical-primitives.test.ts",
+            "tests/clinical-workflows.test.ts"
+          ],
+          "CiText": "pnpm --filter ui exec vitest run tests/clinical-primitives.test.ts tests/clinical-workflows.test.ts",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "pnpm",
+          "Arguments": [
+            "--filter",
+            "web",
+            "exec",
+            "vitest",
+            "run",
+            "src/modules/_reference/pages/VisitNotesReferencePage.test.ts"
+          ],
+          "CiText": "pnpm --filter web exec vitest run src/modules/_reference/pages/VisitNotesReferencePage.test.ts",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Enforce initial JavaScript budget",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["frontend:bundle:check"],
+          "CiText": "pnpm frontend:bundle:check",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run Hadolint on Dockerfiles",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "hadolint",
+      "ToolHint": "provision hadolint 2.17.0 into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "hadolint"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Validate Docker Compose configuration",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "docker",
+      "ToolHint": "install Docker CLI to validate Docker Compose files (docs/LOCAL_DEV_ENVIRONMENT.md)",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "compose",
+            "-f",
+            "docker/docker-compose.yml",
+            "config",
+            "-q"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run ShellCheck on shell scripts",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "shellcheck",
+      "ToolHint": "provision shellcheck 0.12.0 into .cadence/bin via 'pnpm cadence doctor --auto-fix' (or pass --allow-missing-tools to skip)",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "shellcheck"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run installer checksum tests",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash (Git for Windows includes it)",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/test_installer_checksums.sh"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Run Markdown validation",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "markdown"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "static-and-lint",
+      "Name": "Validate web API clients against OpenAPI types",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "api-clients"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

@@ -251,18 +251,28 @@ public static partial class CiWorkflowParser
     }
 
     /// <summary>Parses the full ordered container scan target list from <c>classify</c>'s <c>ORDERED_TARGETS=(...)</c> array.</summary>
-    public static IReadOnlyList<WorkflowContainerScanTarget> ParseAllContainerScanTargets(string[] lines)
+    public static IReadOnlyList<WorkflowContainerScanTarget> ParseAllContainerScanTargets(string[] lines) =>
+        ParseAllContainerScanTargets(lines, auxiliaryFileResolver: null);
+
+    /// <summary>
+    /// Parses the full ordered container scan target list from <c>classify</c>'s <c>ORDERED_TARGETS=(...)</c> array,
+    /// resolving delegated <c>scripts/ci/*.sh</c> scripts via <paramref name="auxiliaryFileResolver"/> when present.
+    /// </summary>
+    public static IReadOnlyList<WorkflowContainerScanTarget> ParseAllContainerScanTargets(
+        string[] lines,
+        Func<string, string[]?>? auxiliaryFileResolver)
     {
-        int start = Array.FindIndex(lines, l => l.Trim() == "ORDERED_TARGETS=(");
+        string[] sourceLines = ResolveClassifySourceLines(lines, auxiliaryFileResolver);
+        int start = Array.FindIndex(sourceLines, l => l.Trim() == "ORDERED_TARGETS=(");
         if (start < 0)
         {
             return [];
         }
 
         var names = new List<string>();
-        for (int i = start + 1; i < lines.Length; i++)
+        for (int i = start + 1; i < sourceLines.Length; i++)
         {
-            string trimmed = lines[i].Trim();
+            string trimmed = sourceLines[i].Trim();
             if (trimmed == ")")
             {
                 break;
@@ -275,9 +285,19 @@ public static partial class CiWorkflowParser
     }
 
     /// <summary>Parses the <c>case "$file" in</c> glob list that explicitly excludes paths from <c>container_scan=true</c> in <c>classify</c>.</summary>
-    public static IReadOnlyList<string> ParseContainerScanExcludedGlobs(string[] lines)
+    public static IReadOnlyList<string> ParseContainerScanExcludedGlobs(string[] lines) =>
+        ParseContainerScanExcludedGlobs(lines, auxiliaryFileResolver: null);
+
+    /// <summary>
+    /// Parses the <c>case "$file" in</c> glob list that explicitly excludes paths from <c>container_scan=true</c> in
+    /// <c>classify</c>, resolving delegated <c>scripts/ci/*.sh</c> scripts via <paramref name="auxiliaryFileResolver"/> when present.
+    /// </summary>
+    public static IReadOnlyList<string> ParseContainerScanExcludedGlobs(
+        string[] lines,
+        Func<string, string[]?>? auxiliaryFileResolver)
     {
-        int marker = Array.FindIndex(lines, l => l.Contains("Container/dependency trigger file:", StringComparison.Ordinal));
+        string[] sourceLines = ResolveClassifySourceLines(lines, auxiliaryFileResolver);
+        int marker = Array.FindIndex(sourceLines, l => l.Contains("Container/dependency trigger file:", StringComparison.Ordinal));
         if (marker <= 2)
         {
             return [];
@@ -287,7 +307,7 @@ public static partial class CiWorkflowParser
         var excluded = new List<string>();
         for (int i = marker - 2; i >= 0; i--)
         {
-            string trimmed = lines[i].Trim();
+            string trimmed = sourceLines[i].Trim();
             if (trimmed == "case \"$file\" in")
             {
                 break;
@@ -295,7 +315,7 @@ public static partial class CiWorkflowParser
 
             if (trimmed == ";;" && i > 0)
             {
-                string arm = lines[i - 1].Trim();
+                string arm = sourceLines[i - 1].Trim();
                 if (arm.EndsWith(')'))
                 {
                     excluded.InsertRange(0, arm[..^1].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
@@ -307,21 +327,61 @@ public static partial class CiWorkflowParser
     }
 
     /// <summary>Parses the <c>case "$file" in</c> glob list that triggers <c>container_scan=true</c> in <c>classify</c>.</summary>
-    public static IReadOnlyList<string> ParseContainerScanTriggerGlobs(string[] lines)
+    public static IReadOnlyList<string> ParseContainerScanTriggerGlobs(string[] lines) =>
+        ParseContainerScanTriggerGlobs(lines, auxiliaryFileResolver: null);
+
+    /// <summary>
+    /// Parses the <c>case "$file" in</c> glob list that triggers <c>container_scan=true</c> in <c>classify</c>,
+    /// resolving delegated <c>scripts/ci/*.sh</c> scripts via <paramref name="auxiliaryFileResolver"/> when present.
+    /// </summary>
+    public static IReadOnlyList<string> ParseContainerScanTriggerGlobs(
+        string[] lines,
+        Func<string, string[]?>? auxiliaryFileResolver)
     {
-        int marker = Array.FindIndex(lines, l => l.Contains("Container/dependency trigger file:", StringComparison.Ordinal));
+        string[] sourceLines = ResolveClassifySourceLines(lines, auxiliaryFileResolver);
+        int marker = Array.FindIndex(sourceLines, l => l.Contains("Container/dependency trigger file:", StringComparison.Ordinal));
         if (marker <= 0)
         {
             return [];
         }
 
-        string patternLine = lines[marker - 1].Trim();
+        string patternLine = sourceLines[marker - 1].Trim();
         if (patternLine.EndsWith(')'))
         {
             patternLine = patternLine[..^1];
         }
 
         return [.. patternLine.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    }
+
+    private static string[] ResolveClassifySourceLines(string[] workflowLines, Func<string, string[]?>? auxiliaryFileResolver)
+    {
+        if (auxiliaryFileResolver is null)
+        {
+            return workflowLines;
+        }
+
+        if (Array.FindIndex(workflowLines, l => l.Trim() == "ORDERED_TARGETS=(" || l.Contains("Container/dependency trigger file:", StringComparison.Ordinal)) >= 0)
+        {
+            return workflowLines;
+        }
+
+        foreach (string line in workflowLines)
+        {
+            var match = DelegatedClassifyScriptRegex().Match(line);
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            string[]? resolved = auxiliaryFileResolver(match.Groups[1].Value);
+            if (resolved is not null)
+            {
+                return resolved;
+            }
+        }
+
+        return workflowLines;
     }
 
     private static WorkflowContainerScanTarget MapContainerScanTarget(string target) => target switch
@@ -450,4 +510,7 @@ public static partial class CiWorkflowParser
 
     [GeneratedRegex(@"^      -\s*(.+)$")]
     private static partial Regex NeedsListItemRegex();
+
+    [GeneratedRegex(@"\bbash\s+(scripts/ci/classify-[A-Za-z0-9._-]+\.sh)\b")]
+    private static partial Regex DelegatedClassifyScriptRegex();
 }

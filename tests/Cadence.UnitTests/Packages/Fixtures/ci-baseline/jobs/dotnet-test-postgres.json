@@ -1,0 +1,40 @@
+{
+  "Key": "dotnet-test-postgres",
+  "Name": ".NET 11 PostgreSQL Integration & E2E Tests",
+  "Needs": ["classify", "dotnet-build", "dotnet-test-postgres-shard"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "dotnet-test-postgres",
+      "Name": "Fail the run when a PostgreSQL test did not execute",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to run the shell gate self-test; SyncGxPService.VerifyDatabaseEvidence checks TRX and *.database.txt reports",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": true,
+      "InProcessDisplay": "verify no PostgreSQL test in TestResults/gxp was skipped and *.database.txt evidence was recorded",
+      "InProcessCiText": "bash scripts/check-database-test-results.sh",
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/test-check-database-test-results.sh"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

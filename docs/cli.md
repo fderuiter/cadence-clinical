@@ -308,7 +308,7 @@ Where it differs from CI:
 - **Clean checkouts required unless `--include-uncommitted` is passed.** `cadence ci` checks `GitRevisionScopeService.GetWorkingTreeChanges` before synthesizing the merged worktree and fails `merge-readiness` with exit `1` (listing dirty paths and instructing you to commit, stash, or pass `--include-uncommitted`) when staged, unstaged, or untracked edits exist. Passing `--include-uncommitted` copies `.git/index` to a temporary index file, stages all edits, and synthesizes an ephemeral snapshot commit pinned under `refs/cadence-ci/<runId>` (deleted when the worktree is disposed without running `git prune` or `git gc`), leaving your checkout untouched.
 - **Single Native AOT publish reused across CLI jobs.** `native-aot-build` targets this machine's runtime (`linux-x64` in CI), since AOT does not cross-compile, publishes into `./bin` (`<worktreeRoot>/bin/cadence`), and sets `CADENCE_CLI_CACHE_HIT=true` for downstream `node scripts/run-cli.js` steps in `lint-and-static`, `docs-build`, and `security` so the compiled binary is reused without rebuilding.
 
-`tests/Cadence.UnitTests/Packages/LocalCiPlanTests.cs` reads `ci.yml` and fails when a job or step is added, renamed or
+`tests/Cadence.UnitTests/Packages/LocalCiPlanTests.PlanParity.cs` (alongside the sibling `LocalCiPlanTests.*.cs` partials) reads `ci.yml` and fails when a job or step is added, renamed or
 removed, changes its command or `ForwardsBaseRef` flag, leaves `InProcess` null while declaring `InProcessCiText` or `InProcessDisplay`, or breaks `CoveredBy` gate coverage, until `packages/cli/src/Services/CiPlan.cs` follows.
 
 ### `cadence rulesets`

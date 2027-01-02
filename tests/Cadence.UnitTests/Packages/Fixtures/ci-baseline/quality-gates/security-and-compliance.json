@@ -1,0 +1,72 @@
+[
+  {
+    "Index": 23,
+    "Name": "workflow-security",
+    "Aliases": [
+      "validate-workflow-security",
+      "action-pinning",
+      "check-action-pinning"
+    ],
+    "Checks": "40-hex commit SHAs with version comments, `sha256:` digests on `docker://` refs, `persist-credentials: false` and no fork checkouts on `actions/checkout`, fork-guarded PR write permissions, typed non-interpolated `workflow_dispatch` inputs, no direct or nested `inputs.*` / untrusted `github.event.*` / `github.head_ref` interpolation in `run:` scripts, ref-guarded dispatch triggers, least-privilege permissions, and no masked shell errors across `.github/workflows` and `.github/actions`",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 24,
+    "Name": "rulesets",
+    "Aliases": ["validate-rulesets"],
+    "Checks": "Branch and signed `v*` tag rulesets in `.github/rulesets/*.json`, `pull_request`-only branch bypasses, release-admin-only tag bypasses, `merge_queue` policy, strict status checks, `CI Gate` upstream job coverage, `edited` / `merge_group` / `git merge-tree` conflict-check parity, and no `GITHUB_TOKEN` workflow merges",
+    "PreCommit": "Quick",
+    "PreCommitNote": "validates staged `.github/rulesets` and `.github/workflows` blobs",
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 25,
+    "Name": "imports",
+    "Aliases": ["validate-imports"],
+    "Checks": "No cross-service direct imports, qualified namespace references, or reflection string lookups across `apps/<service>` (ratcheted by `cross-service-isolation.baseline.txt`)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "validates staged `apps/<service>` C# blobs and `cross-service-isolation.baseline.txt` against cross-service imports and reflection lookups",
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 26,
+    "Name": "permission-matrix",
+    "Aliases": ["validate-permission-matrix", "rbac-matrix"],
+    "Checks": "Static role-to-permission grants in `PermissionMatrix` and repository RBAC sources do not exceed the shrink-only `permission-matrix/` shards",
+    "PreCommit": "Quick",
+    "PreCommitNote": "checks staged RBAC sources and `permission-matrix/` shards against the shrink-only grant inventory",
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 27,
+    "Name": "security",
+    "Aliases": ["audit-security", "detect-secrets", "secrets-scan"],
+    "Checks": "Scans changed or tracked files for hard-coded secrets, high-entropy strings, credentials, and tokens against sharded `baselines/secrets/` SHA-1 hashes",
+    "PreCommit": "Quick",
+    "PreCommitNote": "scans staged blobs against sharded `baselines/secrets/` SHA-1 hashes without touching unstaged working-tree edits",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 28,
+    "Name": "deid",
+    "Aliases": ["deid-compliance-scan"],
+    "Checks": "PHI/PII in changed or tracked files including authored `docs/`, root portal docs, `.vue` templates and `stores/` (vendored `docs/CDISC/`, `docs/NCI/`, `docs/SDLC/runs/` and `baselines/` excluded), ratcheted by per-unit `baselines/deid/<unit>.baseline.txt` shards; a line that is not PHI takes a `deid-ignore` comment",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  }
+]

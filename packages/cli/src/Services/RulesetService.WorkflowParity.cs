@@ -27,6 +27,9 @@ public static partial class RulesetService
     [GeneratedRegex(@"\bgh\s+pr\s+merge\b", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex GhPrMergeRegex();
 
+    [GeneratedRegex(@"\bbash\s+(scripts/ci/[A-Za-z0-9._-]+\.sh)\b", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex DelegatedCiScriptRegex();
+
     private static List<WorkflowJobInfo> LoadAndValidateWorkflows(
         string repoRoot,
         GitIndexReader? reader,
@@ -175,7 +178,11 @@ public static partial class RulesetService
     private static bool IsEligibleMergeGroupStatusCheckJob(WorkflowJobInfo job) =>
         job.OnMergeGroup && IsEligibleBranchStatusCheckJob(job) && !IsPullRequestOnlyJob(job);
 
-    private static void ValidateCiGateCoverage(IReadOnlyList<WorkflowJobInfo> workflowJobs, List<string> errors)
+    private static void ValidateCiGateCoverage(
+        string repoRoot,
+        GitIndexReader? reader,
+        IReadOnlyList<WorkflowJobInfo> workflowJobs,
+        List<string> errors)
     {
         var ciJobs = workflowJobs.Where(j => j.WorkflowFile == "ci.yml").ToList();
         if (ciJobs.Count == 0)
@@ -225,16 +232,24 @@ public static partial class RulesetService
             errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}.needs' includes non-validation or unknown job '{unexpected}'.");
         }
 
-        ValidateCiGateResultEvaluations(ciGate, expectedValidationJobs, errors);
+        ValidateCiGateResultEvaluations(repoRoot, reader, ciGate, expectedValidationJobs, errors);
         ValidateMergeGroupClassifyParity(ciGate, ciJobs, expectedValidationJobs, errors);
     }
 
     private static void ValidateCiGateResultEvaluations(
+        string repoRoot,
+        GitIndexReader? reader,
         WorkflowJobInfo ciGate,
         IReadOnlyList<WorkflowJobInfo> validationJobs,
         List<string> errors)
     {
-        if (!ciGate.StepRun.Contains("exit 1", StringComparison.Ordinal))
+        string? evaluationScript = ResolveCiGateEvaluationScript(repoRoot, reader, ciGate, errors);
+        if (evaluationScript is null)
+        {
+            return;
+        }
+
+        if (!evaluationScript.Contains("exit 1", StringComparison.Ordinal))
         {
             errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}' step script must exit non-zero ('exit 1') when validation jobs do not pass.");
         }
@@ -247,9 +262,9 @@ public static partial class RulesetService
                 .Select(kv => kv.Key)
                 .ToList();
 
-            bool checkedDirectly = ciGate.StepRun.Contains(resultExpr, StringComparison.Ordinal);
-            bool checkedViaEnv = matchingEnv.Any(envVar => ciGate.StepRun.Contains($"${envVar}", StringComparison.Ordinal)
-                || ciGate.StepRun.Contains($"${{{envVar}}}", StringComparison.Ordinal));
+            bool checkedDirectly = evaluationScript.Contains(resultExpr, StringComparison.Ordinal);
+            bool checkedViaEnv = matchingEnv.Any(envVar => evaluationScript.Contains($"${envVar}", StringComparison.Ordinal)
+                || evaluationScript.Contains($"${{{envVar}}}", StringComparison.Ordinal));
 
             if (!checkedDirectly && !checkedViaEnv)
             {
@@ -258,15 +273,50 @@ public static partial class RulesetService
             }
 
             bool isPathConditional = job.IfCondition?.Contains("needs.classify.outputs.", StringComparison.Ordinal) is true;
-            if (!isPathConditional && matchingEnv.Any(envVar => AllowsSkippedForEnvVar(ciGate.StepRun, envVar)))
+            if (!isPathConditional && matchingEnv.Any(envVar => AllowsSkippedForEnvVar(evaluationScript, envVar)))
             {
                 errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}' must fail when required job '{job.Key}' is skipped.");
             }
-            else if (isPathConditional && ciGate.OnMergeGroup && !HasPullRequestAndMergeGroupOnlySkipAllowance(ciGate.StepRun, matchingEnv))
+            else if (isPathConditional && ciGate.OnMergeGroup && !HasPullRequestAndMergeGroupOnlySkipAllowance(evaluationScript, matchingEnv))
             {
                 errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}' must allow 'skipped' for conditional job '{job.Key}' on both 'pull_request' and 'merge_group' while failing skipped 'push'/'workflow_dispatch' runs.");
             }
         }
+    }
+
+    private static string? ResolveCiGateEvaluationScript(
+        string repoRoot,
+        GitIndexReader? reader,
+        WorkflowJobInfo ciGate,
+        List<string> errors)
+    {
+        var match = DelegatedCiScriptRegex().Match(ciGate.StepRun);
+        if (!match.Success)
+        {
+            return ciGate.StepRun;
+        }
+
+        string scriptRelPath = match.Groups[1].Value;
+        bool useIndex = reader is { HasAuthoritativeIndex: true };
+        if (useIndex)
+        {
+            if (!reader!.TryReadLines(scriptRelPath, out string[] stagedLines))
+            {
+                errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}' invokes '{scriptRelPath}', which is missing from the staged Git index.");
+                return null;
+            }
+
+            return string.Join('\n', stagedLines);
+        }
+
+        string fullPath = Path.Combine(repoRoot, scriptRelPath.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(fullPath))
+        {
+            errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}' invokes '{scriptRelPath}', which does not exist in the repository.");
+            return null;
+        }
+
+        return File.ReadAllText(fullPath).ReplaceLineEndings("\n");
     }
 
     private static void ValidateMergeGroupClassifyParity(

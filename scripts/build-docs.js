@@ -782,6 +782,20 @@ const BUILD_TIME_CLI_DOC_REGIONS = [
   },
   {
     relativePath: "docs/CI.md",
+    fragmentFile: "ci-workflows.md",
+    beginMarker:
+      "<!-- ci-workflows:begin (generated from .github/workflows/*.yml by `pnpm cadence generate-cli-docs`; do not edit) -->",
+    endMarker: "<!-- ci-workflows:end -->",
+  },
+  {
+    relativePath: "docs/CI.md",
+    fragmentFile: "ci-jobs.md",
+    beginMarker:
+      "<!-- ci-jobs:begin (generated from .github/workflows/ci.yml and CiPlan by `pnpm cadence generate-cli-docs`; do not edit) -->",
+    endMarker: "<!-- ci-jobs:end -->",
+  },
+  {
+    relativePath: "docs/CI.md",
     fragmentFile: "ci-quality-gates.md",
     beginMarker:
       "<!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->",

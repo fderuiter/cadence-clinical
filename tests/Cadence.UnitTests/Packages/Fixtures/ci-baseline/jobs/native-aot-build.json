@@ -1,0 +1,49 @@
+{
+  "Key": "native-aot-build",
+  "Name": "Native AOT Compilation",
+  "Needs": [],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "native-aot-build",
+      "Name": "Publish the CLI as Native AOT",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "publish",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "-c",
+            "Release",
+            "-r",
+            "{AOT_RID}",
+            "-o",
+            "./bin"
+          ],
+          "CiText": "dotnet publish packages/cli/src/Cadence.Cli.csproj -c Release -r linux-x64 -o ./bin",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

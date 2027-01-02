@@ -752,8 +752,8 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             return;
         }
 
-        string ciPath = Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml");
-        string classifyLoop = ExtractClassifyLoopFromCiWorkflow(File.ReadAllLines(ciPath));
+        string classifyScriptPath = Path.Combine(RepoRoot(), "scripts", "ci", "classify-changes.sh");
+        File.Exists(classifyScriptPath).Should().BeTrue();
 
         string workDir = Directory.CreateDirectory(Path.Combine(_root, Guid.NewGuid().ToString("N"))).FullName;
         string changedFilesPath = Path.Combine(workDir, "changed_files.txt");
@@ -769,10 +769,8 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             UseShellExecute = false,
         };
         psi.Environment["GITHUB_OUTPUT"] = githubOutputPath;
-        psi.ArgumentList.Add("-eo");
-        psi.ArgumentList.Add("pipefail");
-        psi.ArgumentList.Add("-c");
-        psi.ArgumentList.Add(classifyLoop);
+        psi.Environment["CLASSIFY_CHANGED_FILES_FILE"] = changedFilesPath;
+        psi.ArgumentList.Add(classifyScriptPath);
 
         using var proc = Process.Start(psi)!;
         string stderr = proc.StandardError.ReadToEnd();
@@ -1100,17 +1098,19 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             return;
         }
 
-        string ciPath = Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml");
+        string repoRoot = RepoRoot();
+        string ciPath = Path.Combine(repoRoot, ".github", "workflows", "ci.yml");
         string[] ciLines = File.ReadAllLines(ciPath);
         string classifySection = ExtractClassifyJobSection(ciLines);
         classifySection.Should().Contain("if: github.event_name == 'pull_request' || github.event_name == 'merge_group'")
             .And.Contain("if: github.event_name == 'merge_group'")
             .And.Contain("persist-credentials: false")
             .And.Contain("fetch-depth: 0")
-            .And.Contain("git diff --name-only \"origin/${BASE_BRANCH}...HEAD\"")
+            .And.Contain("bash scripts/ci/classify-changes.sh")
             .And.Contain("if: github.event_name == 'pull_request' && steps.classify.outputs.is_safe == 'true' && github.event.pull_request.head.repo.full_name == github.repository");
 
-        string classifyScript = ExtractFullClassifyStepScript(ciLines);
+        string classifyScript = File.ReadAllText(Path.Combine(repoRoot, "scripts", "ci", "classify-changes.sh"));
+        classifyScript.Should().Contain("git diff --name-only \"origin/${BASE_BRANCH}...HEAD\"");
         string originPath = Directory.CreateDirectory(Path.Combine(_root, "classify-origin.git")).FullName;
         string authorPath = Directory.CreateDirectory(Path.Combine(_root, "classify-author")).FullName;
         string mergeQueueClone = Path.Combine(_root, "classify-runner");
