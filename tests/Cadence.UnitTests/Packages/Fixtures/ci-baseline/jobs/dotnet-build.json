@@ -1,0 +1,86 @@
+{
+  "Key": "dotnet-build",
+  "Name": ".NET 11 Solution Build",
+  "Needs": ["classify"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "dotnet-build",
+      "Name": "Restore NuGet Packages",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": ["restore", "Cadence.slnx"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "dotnet-build",
+      "Name": "Build .NET 11 Solution",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "build",
+            "Cadence.slnx",
+            "--configuration",
+            "Release",
+            "--no-restore",
+            "-m",
+            "-p:BuildInParallel=true"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "dotnet",
+          "Arguments": ["build-server", "shutdown"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

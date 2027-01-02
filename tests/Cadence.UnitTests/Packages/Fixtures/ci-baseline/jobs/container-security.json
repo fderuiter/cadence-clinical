@@ -1,0 +1,702 @@
+{
+  "Key": "container-security",
+  "Name": "Container Build & Vulnerability Scan",
+  "Needs": ["classify", "container-security-preflight"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "container-security",
+      "Name": "Build container image for security scan",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": true,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-gateway:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=gateway",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-designer:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=designer",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-platform-host:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=platform-host",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-beacon-portal:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=beacon-portal",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-etmf:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=etmf",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-interop:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=interop",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-notifications:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=notifications",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-ctms:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=ctms",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-safety:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=safety",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-tickets:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=tickets",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-econsent:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=econsent",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-fileshare:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=fileshare",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-imaging:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=imaging",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-knowledge:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=knowledge",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-payments:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=payments",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-kernel-api:latest",
+            "-f",
+            "docker/Dockerfile.dotnet",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "APP_NAME=kernel-api",
+            "."
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-sce-python:latest",
+            "-f",
+            "docker/sce/python/Dockerfile",
+            "docker/sce/python"
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "docker",
+          "Arguments": [
+            "build",
+            "-t",
+            "cadence-sce-r:latest",
+            "-f",
+            "docker/sce/r/Dockerfile",
+            "docker/sce/r"
+          ],
+          "CiText": "docker build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "container-security",
+      "Name": "Run container vulnerability scan",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "trivy",
+      "ToolHint": "install Trivy on PATH (for example 'brew install trivy' or your system package manager)",
+      "NotRunLocally": null,
+      "NeedsDocker": true,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-gateway:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-designer:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-platform-host:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-beacon-portal:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-etmf:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-interop:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-notifications:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-ctms:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-safety:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-tickets:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-econsent:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-fileshare:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-imaging:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-knowledge:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-payments:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-kernel-api:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-sce-python:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "trivy",
+          "Arguments": [
+            "image",
+            "--exit-code",
+            "1",
+            "--ignore-unfixed",
+            "--pkg-types",
+            "os,library",
+            "--severity",
+            "CRITICAL,HIGH",
+            "cadence-sce-r:latest"
+          ],
+          "CiText": "trivy image",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "container-security",
+      "Name": "Upload Trivy scan results to GitHub Security tab",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": "uploads Trivy SARIF files to GitHub Code Scanning",
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": []
+    }
+  ]
+}

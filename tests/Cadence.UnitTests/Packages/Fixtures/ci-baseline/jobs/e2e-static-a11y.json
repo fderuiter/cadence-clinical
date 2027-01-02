@@ -1,0 +1,194 @@
+{
+  "Key": "e2e-static-a11y",
+  "Name": "Static & Accessibility E2E Testing",
+  "Needs": ["classify", "docs-build"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "e2e-static-a11y",
+      "Name": "Set up Node.js and pnpm",
+      "Always": false,
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["install", "--frozen-lockfile"],
+          "CiText": "pnpm install --frozen-lockfile",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "e2e-static-a11y",
+      "Name": "Install Playwright Browsers",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": []
+    },
+    {
+      "Job": "e2e-static-a11y",
+      "Name": "Build UI package",
+      "Always": false,
+      "CoveredBy": "static-and-lint/Build frontend workspace",
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["--filter", "ui", "build"],
+          "CiText": "pnpm --filter ui build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "e2e-static-a11y",
+      "Name": "Run Documentation Portal E2E Accessibility Tests",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp"
+      },
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["--filter", "subject-portal", "test:e2e:docs-portal"],
+          "CiText": "pnpm --filter subject-portal test:e2e:docs-portal",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "e2e-static-a11y",
+      "Name": "Run Subject Portal E2E Accessibility Tests",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp"
+      },
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["--filter", "subject-portal", "test:e2e"],
+          "CiText": "pnpm --filter subject-portal test:e2e",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "e2e-static-a11y",
+      "Name": "Run Web Application E2E Accessibility Tests",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1",
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp"
+      },
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["--filter", "web", "test:e2e"],
+          "CiText": "pnpm --filter web test:e2e",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

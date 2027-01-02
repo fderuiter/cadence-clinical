@@ -1,0 +1,77 @@
+{
+  "Key": "dotnet-test-postgres-shard",
+  "Name": ".NET 11 PostgreSQL Tests (${{ matrix.shard }})",
+  "Needs": ["classify", "dotnet-build"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "dotnet-test-postgres-shard",
+      "Name": "Run PostgreSQL Test Shard",
+      "Always": true,
+      "CoveredBy": null,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to execute deterministic PostgreSQL integration and E2E test shards",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": ["TestResults/gxp"],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-0",
+            "TestResults/gxp"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-1",
+            "TestResults/gxp"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-2",
+            "TestResults/gxp"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "e2e",
+            "TestResults/gxp"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

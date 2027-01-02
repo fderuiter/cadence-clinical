@@ -435,6 +435,28 @@ public static partial class CadenceTelemetryExtensions
         }
 
         app.UseExceptionHandler();
+
+        string contentSecurityPolicy = CadenceHttpHardening.BuildContentSecurityPolicy(
+            app.Environment,
+            app.Configuration[CadenceHttpHardening.CspOidcOriginKey]);
+
+        app.Use((context, next) =>
+        {
+            bool skipSecurityHeaders = CadenceHttpHardening.IsHealthProbePath(context.Request.Path)
+                || (app.Environment.IsDevelopment() && CadenceHttpHardening.IsScalarDocumentationPath(context.Request.Path));
+            if (!skipSecurityHeaders)
+            {
+                context.Response.OnStarting(static state =>
+                {
+                    var (httpContext, csp) = ((HttpContext, string))state;
+                    CadenceSecurityHeaders.ApplyTo(httpContext.Response.Headers, csp);
+                    return Task.CompletedTask;
+                }, (context, contentSecurityPolicy));
+            }
+
+            return next(context);
+        });
+
         app.UseCadenceTraceparent();
         app.UseWhen(
             context => context.RequestServices.GetService<IOptions<CadenceCorsOptions>>()?.Value.AllowedOrigins is { Count: > 0 },

@@ -1,0 +1,123 @@
+{
+  "Steps": {
+    "docs-build/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "docs-build/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "docs-build/Verify public bundles": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "unit-tests/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "unit-tests/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "unit-tests/Run frontend unit tests": {
+      "CleanDirectories": ["TestResults/gxp-frontend"],
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-frontend"
+      }
+    },
+    "e2e-static-a11y/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "e2e-static-a11y/Install Playwright Browsers": {
+      "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+      "Commands": []
+    },
+    "e2e-static-a11y/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "e2e-static-a11y/Run Documentation Portal E2E Accessibility Tests": {
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "{RTM_RESULTS_DIR}"
+      }
+    },
+    "e2e-static-a11y/Run Subject Portal E2E Accessibility Tests": {
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "{RTM_RESULTS_DIR}"
+      }
+    },
+    "e2e-static-a11y/Run Web Application E2E Accessibility Tests": {
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1",
+        "CADENCE_TEST_EVIDENCE_DIR": "{RTM_RESULTS_DIR}"
+      }
+    },
+    "e2e-live-stack/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "e2e-live-stack/Install Playwright Browsers": {
+      "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+      "Commands": []
+    },
+    "e2e-live-stack/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "e2e-live-stack/Run Browser-to-Database Correction Integration Test": {
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": true,
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1"
+      },
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj",
+            "--configuration",
+            "Release",
+            "--no-build",
+            "--blame-hang-timeout",
+            "3m",
+            "--filter",
+            "FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason",
+            "--results-directory",
+            "{RTM_RESULTS_DIR}",
+            "--logger",
+            "trx;LogFilePrefix=gxp_browser"
+          ],
+          "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\""
+        }
+      ]
+    },
+    "e2e-live-stack/Run Live Postgres SigningProxy E2E Workflow Tests": {
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": true,
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1"
+      },
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.E2ETests/Cadence.E2ETests.csproj",
+            "--configuration",
+            "Release",
+            "--no-build",
+            "--blame-hang-timeout",
+            "5m",
+            "--filter",
+            "FullyQualifiedName~LiveStackBrowserE2ETests",
+            "--results-directory",
+            "{RTM_RESULTS_DIR}",
+            "--logger",
+            "trx;LogFilePrefix=gxp_live_browser"
+          ],
+          "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\""
+        }
+      ]
+    }
+  }
+}

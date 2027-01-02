@@ -36,6 +36,16 @@ public interface IKernelScopeGraph
     Task<ScopeNode?> FindAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Resolves the canonical physical <see cref="SiteId"/> linked to <paramref name="studySiteId"/> within
+    /// <paramref name="tenant"/>, or <c>null</c> when unavailable.
+    /// </summary>
+    Task<SiteId?> FindSiteIdForStudySiteAsync(
+        TenantId tenant,
+        StudySiteId studySiteId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<SiteId?>(null);
+
+    /// <summary>
     /// Resolves <paramref name="nodes"/> in one batch, keyed by unversioned <see cref="NodeRef"/>; unknown objects are omitted.
     /// </summary>
     async Task<IReadOnlyDictionary<NodeRef, ScopeNode>> FindManyAsync(

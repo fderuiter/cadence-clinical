@@ -5,6 +5,9 @@ import {
 import { isStepUpAuthFailure } from "ui/session";
 import { useAuthStore } from "../stores/auth";
 import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
+import { notifyScopeRevokedIfNeeded } from "./revocationBridge";
+
+export { notifyScopeRevokedIfNeeded };
 
 /** Seconds of remaining validity below which the token is refreshed first. */
 export const TOKEN_MIN_VALIDITY_SECONDS = 30;
@@ -399,16 +402,15 @@ export function buildNormalizedGatewayHeaders(rawHeaders, changeReasonOption) {
 
 async function handleGatewayResponsePolicy(response, url) {
   const status = response.status;
-  if (isDemoBuild()) {
-    if (status === 403) {
-      notifySubscriptionExpiredIfNeeded(
-        403,
-        await response
-          .clone()
-          .json()
-          .catch(() => null)
-      );
-    }
+  if (status === 403) {
+    const errBody = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    notifySubscriptionExpiredIfNeeded(403, errBody);
+    notifyScopeRevokedIfNeeded(403, errBody, url);
+    if (isDemoBuild()) return;
+  } else if (isDemoBuild()) {
     return;
   }
   if (status === 401 || status === 403 || status === 503) {
@@ -422,10 +424,7 @@ async function handleGatewayResponsePolicy(response, url) {
   }
 }
 
-/**
- * Wraps `target.fetch` so gateway-bound requests carry the bearer token and
- * RFC 8187-encoded `X-Change-Reason` header. Idempotent.
- */
+/** Wraps target.fetch with bearer auth and X-Change-Reason (idempotent). */
 export function installAuthorizedFetch(target = globalThis) {
   const original = target.fetch;
   if (typeof original !== "function" || original.__cadenceAuthorized) {

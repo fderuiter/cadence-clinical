@@ -10,6 +10,8 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database.Audit;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Folio.Contracts;
 using Cadence.Products.Folio.Persistence;
 using Cadence.Testing;
@@ -117,7 +119,7 @@ public sealed class FolioAuditAtomicityPostgresTests(FolioPostgresFixture fixtur
             caller,
             new FolioESourceAttestationRequest(
                 caller.TenantId,
-                ClinicalStudyId.New(),
+                AtomicityStudyId,
                 Guid.CreateVersion7(),
                 "EHR-FHIR-R4",
                 "OBS-ATOMIC-001",
@@ -156,12 +158,15 @@ public sealed class FolioAuditAtomicityPostgresTests(FolioPostgresFixture fixtur
         services.AddSingleton<IGxPClock>(new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
         services.AddSingleton(configuration);
         services.AddSingleton<IGxPClinicalWriteLock, UnlockedClinicalScope>();
+        services.AddSingleton<IClinicalFormScopeResolver, AtomicityFormScopeResolver>();
         services.AddCadenceCoreGxP();
         services.AddCoreGxPDurableSignatureTokens(configuration);
         services.AddCoreGxPDurableAudit(configuration);
         services.AddCadenceProductModule<FolioModule>(configuration);
         return services.BuildServiceProvider();
     }
+
+    private static readonly ClinicalStudyId AtomicityStudyId = ClinicalStudyId.New();
 
     /// <summary>These tests host no kernel to read a database lock from, so the study is always writable.</summary>
     private sealed class UnlockedClinicalScope : IGxPClinicalWriteLock
@@ -171,5 +176,15 @@ public sealed class FolioAuditAtomicityPostgresTests(FolioPostgresFixture fixtur
             string? siteCode,
             string? subjectCode,
             CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    private sealed class AtomicityFormScopeResolver : IClinicalFormScopeResolver
+    {
+        public Task<ClinicalFormScope?> ResolveAsync(
+            TenantId tenantId,
+            Guid formId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<ClinicalFormScope?>(
+                new ClinicalFormScope(formId, tenantId.Value, AtomicityStudyId.Value, Guid.CreateVersion7(), "SITE-ATOMIC", "SUBJ-ATOMIC"));
     }
 }

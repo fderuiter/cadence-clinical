@@ -2,6 +2,7 @@
  * Shared mode-aware Content-Security-Policy profile builder and <head> hoisting
  * helpers for Vite single-page applications (ADR-2498).
  */
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -50,7 +51,7 @@ export function resolveViteOidcOrigin({
  * and optional `blob:` media/worker/frame capabilities.
  *
  * @param {{ mode?: string, isProduction?: boolean, env?: Record<string, string | undefined> }} [options]
- * @param {{ allowBlobMedia?: boolean, allowBlobWorker?: boolean, allowBlobFrame?: boolean }} [capabilities]
+ * @param {{ allowBlobMedia?: boolean, allowBlobWorker?: boolean, allowBlobFrame?: boolean, allowUnsafeInlineStyles?: boolean }} [capabilities]
  * @returns {string}
  */
 export function buildModeAwareCspContent(
@@ -59,9 +60,15 @@ export function buildModeAwareCspContent(
     allowBlobMedia = false,
     allowBlobWorker = false,
     allowBlobFrame = false,
+    allowUnsafeInlineStyles = true,
   } = {}
 ) {
+  const isProduction = options.isProduction !== false;
   const oidcOrigin = resolveViteOidcOrigin(options);
+  const styleSrc =
+    isProduction && !allowUnsafeInlineStyles
+      ? "'self'"
+      : "'self' 'unsafe-inline'";
   const mediaSrc = allowBlobMedia ? "'self' blob:" : "'self'";
   const workerSrc = allowBlobWorker ? "'self' blob:" : "'self'";
   const connectSrc = oidcOrigin ? `'self' ${oidcOrigin}` : "'self'";
@@ -71,7 +78,7 @@ export function buildModeAwareCspContent(
   return [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
+    `style-src ${styleSrc}`,
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     `media-src ${mediaSrc}`,
@@ -83,6 +90,128 @@ export function buildModeAwareCspContent(
     "base-uri 'self'",
     "form-action 'self'",
   ].join("; ");
+}
+
+/**
+ * Computes a W3C Subresource Integrity `sha384-<base64>` digest for a Buffer or string.
+ *
+ * @param {Buffer | string} content
+ * @returns {string}
+ */
+export function computeSha384Sri(content) {
+  const hash = crypto.createHash("sha384").update(content).digest("base64");
+  return `sha384-${hash}`;
+}
+
+/**
+ * Resolves and reads a local emitted asset URL from `index.html` inside `outDir`
+ * via a single file descriptor open to avoid TOCTOU file system races.
+ *
+ * @param {string} rawUrl
+ * @param {string} outDir
+ * @param {string} base
+ * @returns {Buffer | null}
+ */
+function readEmittedAssetBytes(rawUrl, outDir, base) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed || /^(?:https?:|\/\/|data:|blob:|javascript:)/i.test(trimmed)) {
+    return null;
+  }
+  const cleanUrl = trimmed.split(/[?#]/, 1)[0];
+  const normalizedBase = base.endsWith("/") ? base : `${base}/`;
+  let relPath = cleanUrl;
+  if (normalizedBase !== "/" && relPath.startsWith(normalizedBase)) {
+    relPath = relPath.slice(normalizedBase.length);
+  } else if (relPath.startsWith("/")) {
+    relPath = relPath.slice(1);
+  }
+  if (!relPath) return null;
+  const resolvedRoot = path.resolve(outDir);
+  const candidate = path.resolve(resolvedRoot, relPath);
+  if (
+    !candidate.startsWith(`${resolvedRoot}${path.sep}`) &&
+    candidate !== resolvedRoot
+  ) {
+    return null;
+  }
+  let fd;
+  try {
+    fd = fs.openSync(candidate, "r");
+    if (!fs.fstatSync(fd).isFile()) {
+      return null;
+    }
+    return fs.readFileSync(fd);
+  } catch (err) {
+    if (err?.code === "ENOENT" || err?.code === "EISDIR") {
+      return null;
+    }
+    throw err;
+  } finally {
+    if (fd !== undefined) {
+      fs.closeSync(fd);
+    }
+  }
+}
+
+/**
+ * Strips any existing `integrity` / `crossorigin` attributes from an opening tag's
+ * attribute string and appends fresh `integrity="sha384-..." crossorigin="anonymous"`.
+ *
+ * @param {string} attrs
+ * @param {string} integrity
+ * @returns {string}
+ */
+function withSriAttributes(attrs, integrity) {
+  const cleaned = attrs
+    .replace(/\s+\bintegrity\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s+\bcrossorigin(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, "")
+    .replace(/\s*\/$/, "");
+  return `${cleaned} integrity="${integrity}" crossorigin="anonymous"`;
+}
+
+/**
+ * Computes and injects `sha384` Subresource Integrity attributes (`integrity` and
+ * `crossorigin="anonymous"`) onto every emitted `<script src="...">` and
+ * `<link rel="stylesheet|modulepreload" href="...">` tag in `html` whose target
+ * exists in `outDir` (WORK-NFR-715 / WORK-ADR-703).
+ *
+ * @param {string} html
+ * @param {string} outDir
+ * @param {string} [base="/"]
+ * @returns {string}
+ */
+export function injectSubresourceIntegrity(html, outDir, base = "/") {
+  const withScriptSri = html.replace(
+    /<script\b([^>]*?)\bsrc=(["'])([^"']+)\2([^>]*)>/gi,
+    (fullMatch, beforeSrc, quote, src, afterSrc) => {
+      const assetBytes = readEmittedAssetBytes(src, outDir, base);
+      if (!assetBytes) return fullMatch;
+      const sri = computeSha384Sri(assetBytes);
+      const combinedAttrs = `${beforeSrc}src=${quote}${src}${quote}${afterSrc}`;
+      return `<script${withSriAttributes(combinedAttrs, sri)}>`;
+    }
+  );
+
+  return withScriptSri.replace(/<link\b([^>]*)>/gi, (fullMatch, attrs) => {
+    const relMatch = attrs.match(
+      /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i
+    );
+    const relValue = (relMatch?.[1] || relMatch?.[2] || relMatch?.[3] || "")
+      .trim()
+      .toLowerCase();
+    if (relValue !== "stylesheet" && relValue !== "modulepreload") {
+      return fullMatch;
+    }
+    const hrefMatch = attrs.match(
+      /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i
+    );
+    const hrefValue = hrefMatch?.[1] || hrefMatch?.[2] || hrefMatch?.[3] || "";
+    const assetBytes = readEmittedAssetBytes(hrefValue, outDir, base);
+    if (!assetBytes) return fullMatch;
+    const sri = computeSha384Sri(assetBytes);
+    const selfClosing = /\/\s*$/.test(attrs.trim());
+    return `<link${withSriAttributes(attrs, sri)}${selfClosing ? " />" : ">"}`;
+  });
 }
 
 /**

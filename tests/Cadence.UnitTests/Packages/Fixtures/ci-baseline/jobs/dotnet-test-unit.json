@@ -1,0 +1,87 @@
+{
+  "Key": "dotnet-test-unit",
+  "Name": ".NET 11 Unit & Architecture xUnit Tests",
+  "Needs": ["classify", "dotnet-build"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "dotnet-test-unit",
+      "Name": "Run Discovered .NET Unit & Architecture Tests",
+      "Always": true,
+      "CoveredBy": null,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to execute dynamically discovered unit and architecture test projects",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": ["TestResults/gxp-unit"],
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
+      },
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-dotnet-test-tier.sh",
+            "unit",
+            "TestResults/gxp-unit"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "dotnet-test-unit",
+      "Name": "Verify .NET Unit TRX Evidence",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to verify unit/architecture/consumer TRX evidence",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/test-check-dotnet-unit-test-results.sh"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/check-dotnet-unit-test-results.sh",
+            "TestResults/gxp-unit"
+          ],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

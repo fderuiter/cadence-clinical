@@ -1,0 +1,106 @@
+{
+  "Key": "compliance",
+  "Name": "GxP Compliance & Qualification Reporting",
+  "Needs": [
+    "classify",
+    "native-aot-build",
+    "unit-tests",
+    "dotnet-test-unit",
+    "dotnet-test-postgres",
+    "e2e-static-a11y",
+    "e2e-live-stack"
+  ],
+  "NeedsStep": {
+    "unit-tests": "unit-tests/Run frontend unit tests"
+  },
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "compliance",
+      "Name": "Verify Downloaded .NET TRX Evidence",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to verify .NET unit and PostgreSQL TRX evidence before compliance reporting",
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/check-dotnet-unit-test-results.sh",
+            "TestResults/gxp-unit"
+          ],
+          "CiText": "bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/check-database-test-results.sh"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "compliance",
+      "Name": "Generate Compliance Reports",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": true,
+      "InProcessDisplay": "generate the RTM and IQ/OQ/PQ report from TestResults/gxp into TestResults/gxp/preview (docs/SDLC with CADENCE_GXP_SNAPSHOT=1) and validate tags, results, and PostgreSQL evidence; nothing is staged",
+      "InProcessCiText": "node scripts/run-cli.js gxp sync --results-dir TestResults/gxp",
+      "InProcessForwardsBaseRef": false,
+      "Commands": []
+    },
+    {
+      "Job": "compliance",
+      "Name": "Check GxP Snapshot Policy",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": true,
+      "InProcessDisplay": "refuse branch changes to the generated GxP snapshot (CADENCE_GXP_SNAPSHOT=1: compare the regenerated documents with it)",
+      "InProcessCiText": "node scripts/run-cli.js check gxp-snapshot",
+      "InProcessForwardsBaseRef": true,
+      "Commands": []
+    }
+  ]
+}

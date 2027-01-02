@@ -50,8 +50,22 @@ public static class CadenceHttpHardening
     /// </summary>
     public const string HttpsPortKey = "CADENCE_HTTPS_PORT";
 
+    /// <summary>
+    /// Optional absolute <c>http(s)</c> OIDC origin (for example <c>https://sso.example.org</c>) permitted in
+    /// HTTP <c>Content-Security-Policy</c> <c>connect-src</c> and <c>frame-src</c> directives.
+    /// </summary>
+    public const string CspOidcOriginKey = "CADENCE_CSP_OIDC_ORIGIN";
+
     /// <summary>The <c>Strict-Transport-Security</c> max-age sent on HTTPS responses outside Development.</summary>
     public static readonly TimeSpan HstsMaxAge = TimeSpan.FromDays(365);
+
+    /// <summary>Validates and normalizes <see cref="CspOidcOriginKey"/>.</summary>
+    public static string? NormalizeCspOidcOrigin(string? configuredOrigin) =>
+        CadenceSecurityHeaders.NormalizeCspOidcOrigin(configuredOrigin);
+
+    /// <summary>Builds the HTTP <c>Content-Security-Policy</c> header for <paramref name="environment"/>.</summary>
+    public static string BuildContentSecurityPolicy(IHostEnvironment environment, string? oidcOrigin = null) =>
+        CadenceSecurityHeaders.BuildContentSecurityPolicy(environment, oidcOrigin);
 
     /// <summary>
     /// Applies <paramref name="trustedProxies"/> (<see cref="TrustedProxiesKey"/>) and optional
@@ -381,6 +395,13 @@ public static class CadenceHttpHardening
         path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/healthz/live", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/healthz/ready", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Returns <see langword="true"/> for the Development-only Scalar API reference routes (<c>/scalar</c> and
+    /// <c>/scalar/*</c>), which bootstrap with an inline script and external assets incompatible with strict <c>script-src 'self'</c>.
+    /// </summary>
+    public static bool IsScalarDocumentationPath(PathString path) =>
+        path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBareOfflineExportRequest(HttpRequest request) =>
         string.Equals(request.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)

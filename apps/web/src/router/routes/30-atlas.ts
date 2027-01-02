@@ -5,6 +5,7 @@ import {
   CTMS_ROUTE_ROLES,
   ETMF_ROUTE_ROLES,
   SSU_ROUTE_ROLES,
+  STAFF_HUB_ROLES,
 } from "../workspaceRoles";
 
 export const routes: readonly RouteRecordRaw[] = [
@@ -48,13 +49,21 @@ export const routes: readonly RouteRecordRaw[] = [
     path: "/atlas/tickets",
     name: "atlas-tickets",
     component: () => import("../../views/TicketsView.vue"),
-    meta: { requiresAuth: true, product: "atlas" },
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: STAFF_HUB_ROLES,
+    },
   },
   {
     path: "/atlas/training",
     name: "atlas-training",
     component: () => import("../../views/StudyTrainingView.vue"),
-    meta: { requiresAuth: true, product: "atlas" },
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: STAFF_HUB_ROLES,
+    },
   },
 ];
 
@@ -62,6 +71,6 @@ export const destinationSeeds: readonly DeclSeed[] = [
   [30, "atlas-ctms", "/atlas/ctms", "atlas", CTMS_ROUTE_ROLES],
   [31, "atlas-ssu", "/atlas/ssu", "atlas", SSU_ROUTE_ROLES],
   [32, "atlas-etmf", "/atlas/etmf", "atlas", ETMF_ROUTE_ROLES],
-  [33, "atlas-tickets", "/atlas/tickets", "atlas"],
-  [34, "atlas-training", "/atlas/training", "atlas"],
+  [33, "atlas-tickets", "/atlas/tickets", "atlas", STAFF_HUB_ROLES],
+  [34, "atlas-training", "/atlas/training", "atlas", STAFF_HUB_ROLES],
 ];

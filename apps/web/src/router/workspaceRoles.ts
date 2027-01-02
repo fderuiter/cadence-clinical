@@ -31,6 +31,9 @@ export interface AdmittedDestinationDeclaration {
   readonly routeName: string;
   readonly requiredRoles: readonly string[];
   readonly requiresI18n?: boolean;
+  readonly allowAuthenticatedBase?: boolean;
+  readonly origin?: string;
+  readonly integrity?: string;
   readonly department?: string;
   readonly siteId?: string;
   readonly admitted: boolean;
@@ -216,10 +219,22 @@ export const ATLAS_SITE_ONLY_ROLES: readonly string[] = Object.freeze([
   "trial_coordinator",
   "pharmacist",
 ]);
-export const ATLAS_AUDITOR_ROLES: readonly string[] = Object.freeze([
-  "auditor",
-  "tmf_auditor",
+const uniqRoles = (...lists: (readonly string[])[]): readonly string[] =>
+  Object.freeze([...new Set(lists.flat())]);
+
+export const ATLAS_AUDITOR_ROLES = Object.freeze(["auditor", "tmf_auditor"]);
+export const STAFF_HUB_ROLES = uniqRoles(STUDY_CLOSEOUT_READ_ROLES, [
+  "safety_physician",
+  "qppv",
+  "qppv_officer",
+  "qualified_person_pv",
+  "sponsor_pv_officer",
+  "sponsor_medical_monitor",
 ]);
+export const BEACON_ADMIN_ROLES = uniqRoles(
+  DESIGNER_ADMIN_ROLES,
+  CLINICAL_OPERATIONS_ROLES
+);
 
 export const STAFF_PRODUCT_DEFINITIONS: readonly StaffProductDefinition[] =
   Object.freeze([
@@ -232,7 +247,7 @@ export const STAFF_PRODUCT_DEFINITIONS: readonly StaffProductDefinition[] =
       accentToken: "--color-cadence-blueprint",
       description:
         "Protocol and study design, USDM compilation, and amendments",
-      requiredRoles: Object.freeze([]),
+      requiredRoles: STAFF_HUB_ROLES,
     }),
     Object.freeze({
       id: "folio" as const,
@@ -242,9 +257,7 @@ export const STAFF_PRODUCT_DEFINITIONS: readonly StaffProductDefinition[] =
       defaultRouteName: "folio-ecrf",
       accentToken: "--color-cadence-folio",
       description: "Electronic data capture, eCRF, queries, SDV, and coding",
-      requiredRoles: Object.freeze([
-        ...new Set([...ECRF_ROUTE_ROLES, ...DESIGNER_ADMIN_ROLES]),
-      ]),
+      requiredRoles: uniqRoles(ECRF_ROUTE_ROLES, DESIGNER_ADMIN_ROLES),
     }),
     Object.freeze({
       id: "atlas" as const,
@@ -255,13 +268,11 @@ export const STAFF_PRODUCT_DEFINITIONS: readonly StaffProductDefinition[] =
       accentToken: "--color-cadence-atlas",
       description:
         "Site activation, greenlight, monitoring, trial documents, and tickets",
-      requiredRoles: Object.freeze([
-        ...new Set([
-          ...CTMS_ROUTE_ROLES,
-          ...SSU_ROUTE_ROLES,
-          ...ETMF_ROUTE_ROLES,
-        ]),
-      ]),
+      requiredRoles: uniqRoles(
+        CTMS_ROUTE_ROLES,
+        SSU_ROUTE_ROLES,
+        ETMF_ROUTE_ROLES
+      ),
     }),
     Object.freeze({
       id: "beacon" as const,
@@ -272,7 +283,7 @@ export const STAFF_PRODUCT_DEFINITIONS: readonly StaffProductDefinition[] =
       accentToken: "--color-cadence-beacon",
       description:
         "Informed consent authoring, decentralized visits, and lay summaries",
-      requiredRoles: Object.freeze([]),
+      requiredRoles: BEACON_ADMIN_ROLES,
     }),
     Object.freeze({
       id: "assure" as const,
@@ -283,6 +294,6 @@ export const STAFF_PRODUCT_DEFINITIONS: readonly StaffProductDefinition[] =
       accentToken: "--color-cadence-assure",
       description:
         "Quality management, CAPA, SOP knowledge, and inspection readiness",
-      requiredRoles: Object.freeze([]),
+      requiredRoles: uniqRoles(QUALITY_ROLES, AUDIT_ROLES, STAFF_HUB_ROLES),
     }),
   ]);

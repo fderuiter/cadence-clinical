@@ -241,7 +241,7 @@ public static partial class RulesetService
                 ValidateWorkflowParity(definitions, workflowJobs, errors);
             }
 
-            ValidateCiGateCoverage(workflowJobs, errors);
+            ValidateCiGateCoverage(repoRoot, reader, workflowJobs, errors);
             ValidateConflictCheckAndMergePolicy(workflowJobs, errors);
         }
         else

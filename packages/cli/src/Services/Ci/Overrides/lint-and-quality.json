@@ -1,0 +1,107 @@
+{
+  "Steps": {
+    "native-aot-build/Publish the CLI as Native AOT": {
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "publish",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "-c",
+            "Release",
+            "-r",
+            "{AOT_RID}",
+            "-o",
+            "./bin"
+          ],
+          "CiText": "dotnet publish packages/cli/src/Cadence.Cli.csproj -c Release -r linux-x64 -o ./bin"
+        }
+      ]
+    },
+    "static-and-lint/Run actionlint": {
+      "RequiredTool": "actionlint",
+      "ToolHint": "provision actionlint {ACTIONLINT_VERSION} into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Run frontend style and lint": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "CommandCiTextOverrides": {
+        "0": "pnpm exec prettier --check --ignore-path .prettierignore \"**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}\""
+      }
+    },
+    "static-and-lint/Run Hadolint on Dockerfiles": {
+      "RequiredTool": "hadolint",
+      "ToolHint": "provision hadolint {HADOLINT_VERSION} into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Validate Docker Compose configuration": {
+      "RequiredTool": "docker",
+      "NeedsDocker": false,
+      "ToolHint": "install Docker CLI to validate Docker Compose files (docs/LOCAL_DEV_ENVIRONMENT.md)"
+    },
+    "static-and-lint/Run ShellCheck on shell scripts": {
+      "RequiredTool": "shellcheck",
+      "ToolHint": "provision shellcheck {SHELLCHECK_VERSION} into .cadence/bin via 'pnpm cadence doctor --auto-fix' (or pass --allow-missing-tools to skip)",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Run installer checksum tests": {
+      "RequiredTool": "bash",
+      "ToolHint": "install bash (Git for Windows includes it)"
+    },
+    "static-and-lint/Run Markdown validation": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Validate web API clients against OpenAPI types": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "repo-quality/Guard against dirty derived governance artifacts": {
+      "NotRunLocally": "pull_request-only GitHub guard inspects github.base_ref and github.head_ref against derived governance outputs",
+      "Commands": []
+    },
+    "repo-quality/Run repository quality sentinels": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,209 @@
+{
+  "ActiveContainerScanTargets": [
+    {
+      "Target": "gateway",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "gateway",
+      "ImageTag": "cadence-gateway:latest"
+    },
+    {
+      "Target": "platform-host",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "platform-host",
+      "ImageTag": "cadence-platform-host:latest"
+    },
+    {
+      "Target": "beacon-portal",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "beacon-portal",
+      "ImageTag": "cadence-beacon-portal:latest"
+    },
+    {
+      "Target": "kernel-api",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "kernel-api",
+      "ImageTag": "cadence-kernel-api:latest"
+    },
+    {
+      "Target": "sce-python",
+      "Context": "docker/sce/python",
+      "Dockerfile": "docker/sce/python/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-python:latest"
+    },
+    {
+      "Target": "sce-r",
+      "Context": "docker/sce/r",
+      "Dockerfile": "docker/sce/r/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-r:latest"
+    }
+  ],
+  "ContainerScanTargets": [
+    {
+      "Target": "gateway",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "gateway",
+      "ImageTag": "cadence-gateway:latest"
+    },
+    {
+      "Target": "designer",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "designer",
+      "ImageTag": "cadence-designer:latest"
+    },
+    {
+      "Target": "platform-host",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "platform-host",
+      "ImageTag": "cadence-platform-host:latest"
+    },
+    {
+      "Target": "beacon-portal",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "beacon-portal",
+      "ImageTag": "cadence-beacon-portal:latest"
+    },
+    {
+      "Target": "etmf",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "etmf",
+      "ImageTag": "cadence-etmf:latest"
+    },
+    {
+      "Target": "interop",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "interop",
+      "ImageTag": "cadence-interop:latest"
+    },
+    {
+      "Target": "notifications",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "notifications",
+      "ImageTag": "cadence-notifications:latest"
+    },
+    {
+      "Target": "ctms",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "ctms",
+      "ImageTag": "cadence-ctms:latest"
+    },
+    {
+      "Target": "safety",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "safety",
+      "ImageTag": "cadence-safety:latest"
+    },
+    {
+      "Target": "tickets",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "tickets",
+      "ImageTag": "cadence-tickets:latest"
+    },
+    {
+      "Target": "econsent",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "econsent",
+      "ImageTag": "cadence-econsent:latest"
+    },
+    {
+      "Target": "fileshare",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "fileshare",
+      "ImageTag": "cadence-fileshare:latest"
+    },
+    {
+      "Target": "imaging",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "imaging",
+      "ImageTag": "cadence-imaging:latest"
+    },
+    {
+      "Target": "knowledge",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "knowledge",
+      "ImageTag": "cadence-knowledge:latest"
+    },
+    {
+      "Target": "payments",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "payments",
+      "ImageTag": "cadence-payments:latest"
+    },
+    {
+      "Target": "kernel-api",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "kernel-api",
+      "ImageTag": "cadence-kernel-api:latest"
+    },
+    {
+      "Target": "sce-python",
+      "Context": "docker/sce/python",
+      "Dockerfile": "docker/sce/python/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-python:latest"
+    },
+    {
+      "Target": "sce-r",
+      "Context": "docker/sce/r",
+      "Dockerfile": "docker/sce/r/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-r:latest"
+    }
+  ],
+  "ContainerScanExcludedGlobs": ["packages/cli/**/*.cs"],
+  "ContainerScanTriggerGlobs": [
+    "docker/Dockerfile.dotnet",
+    "docker/sce/python/*",
+    "docker/sce/r/*",
+    "Dockerfile*",
+    "*/Dockerfile*",
+    ".dockerignore",
+    ".github/workflows/ci.yml",
+    ".github/actions/docker-buildx-cached/*",
+    "scripts/release-container-targets.json",
+    ".config/dotnet-tools.json",
+    "Cadence.slnx",
+    "global.json",
+    ".editorconfig",
+    "BannedSymbols.txt",
+    "tests/architecture/BannedSymbols.Http.txt",
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "Directory.Packages.props",
+    "NuGet.Config",
+    "*.csproj",
+    "apps/**/*.cs",
+    "packages/**/*.cs",
+    "platform/**/*.cs",
+    "products/**/*.cs",
+    "packages/demo-fixtures/demo-seed.json",
+    "apps/intelligence/src/Inference/Suppliers/*.json",
+    "apps/intelligence/src/Tasks/Starter/*.evalset.json",
+    "packages/ddf/Templates/*.liquid",
+    "packages/kernel/src/Cadence.Standards/Seed/*.json",
+    "packages/kernel/src/Cadence.Standards/Blocks/*.json",
+    "apps/safety/Templates/e2b_r3_icsr.xml.liquid",
+    "apps/safety/Schemas/ich-e2b-r3/*.xsd"
+  ]
+}
