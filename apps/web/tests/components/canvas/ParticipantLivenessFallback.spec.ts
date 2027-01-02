@@ -3,13 +3,11 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { defineComponent, h } from "vue";
 import InspectorParticipantDetails from "../../../src/components/canvas/InspectorParticipantDetails.vue";
-import { executionApi } from "../../../src/api/executionApi";
+import { issueCoordinatorLivenessFallback } from "../../../src/api/execution/livenessFallback";
 import { useAuthStore } from "../../../src/stores/auth";
 
-vi.mock("../../../src/api/executionApi", () => ({
-  executionApi: {
-    issueCoordinatorLivenessFallback: vi.fn(),
-  },
+vi.mock("../../../src/api/execution/livenessFallback", () => ({
+  issueCoordinatorLivenessFallback: vi.fn(),
 }));
 
 const SignatureModalStub = defineComponent({
@@ -57,7 +55,7 @@ describe("InspectorParticipantDetails: Coordinator Liveness Verification", () =>
   });
 
   it("opens Part 11 SignatureCaptureModal for beacon.consent.liveness_fallback, posts with X-Sig-Token, and shows IANA expiry without exposing raw token", async () => {
-    vi.mocked(executionApi.issueCoordinatorLivenessFallback).mockResolvedValue({
+    vi.mocked(issueCoordinatorLivenessFallback).mockResolvedValue({
       issued: true,
       fallback_id: "01950000-0000-7000-8000-000000000901",
       liveness_jti: "jti-01950000-0000-7000-8000-000000000902",
@@ -105,7 +103,7 @@ describe("InspectorParticipantDetails: Coordinator Liveness Verification", () =>
     await wrapper.get("#btn-stub-complete-sign").trigger("click");
     await flushPromises();
 
-    expect(executionApi.issueCoordinatorLivenessFallback).toHaveBeenCalledWith({
+    expect(issueCoordinatorLivenessFallback).toHaveBeenCalledWith({
       studyKey: STUDY_ID,
       participantKey: PARTICIPANT_ID,
       siteKey: SITE_ID,

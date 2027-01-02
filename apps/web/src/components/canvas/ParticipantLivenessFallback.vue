@@ -12,7 +12,7 @@
         id="btn-toggle-liveness-fallback"
         type="button"
         class="btn btn-secondary btn-sm"
-        :disabled="!canIssue || issueMutation.isPending.value"
+        :disabled="!canIssue || issuing"
         @click="formOpen = !formOpen"
       >
         {{ formOpen ? "Cancel" : "Issue verification" }}
@@ -48,13 +48,9 @@
         id="btn-issue-liveness-fallback"
         type="submit"
         class="btn btn-primary"
-        :disabled="issueMutation.isPending.value || !reason.trim()"
+        :disabled="issuing || !reason.trim()"
       >
-        {{
-          issueMutation.isPending.value
-            ? "Staging verification..."
-            : "Sign & issue verification"
-        }}
+        {{ issuing ? "Staging verification..." : "Sign & issue verification" }}
       </button>
     </form>
 
@@ -96,7 +92,6 @@
 </template>
 
 <script setup lang="ts">
-import { QueryClient, useMutation } from "@tanstack/vue-query";
 import { computed, ref, watch } from "vue";
 import { formatClinicalInstant } from "ui/clinical";
 import { buildWorkspaceAttestation } from "../../features/signatures/attestation";
@@ -108,9 +103,6 @@ import { defineLazyOverlay } from "../../utils/lazyOverlay";
 const SignatureCaptureModal = defineLazyOverlay(
   () => import("../SignatureCaptureModal.vue")
 );
-const fallbackQueryClient = new QueryClient({
-  defaultOptions: { mutations: { retry: false } },
-});
 
 const SEMANTIC_ACTION = "beacon.consent.liveness_fallback";
 const SIGNING_REASONS = [
@@ -127,6 +119,7 @@ const props = defineProps<{
 const authStore = useAuthStore();
 const formOpen = ref(false);
 const signatureOpen = ref(false);
+const issuing = ref(false);
 const reason = ref("");
 const errorMessage = ref("");
 const stagedConfirmation = ref<{ expiresDisplay: string } | null>(null);
@@ -171,20 +164,6 @@ const attestation = computed(() => {
   });
 });
 
-const issueMutation = useMutation(
-  {
-    mutationFn: (input: { sigToken: string; reasonText: string }) =>
-      issueCoordinatorLivenessFallbackAction({
-        studyKey: studyKey.value,
-        participantKey: props.participant.id,
-        siteKey: props.participant.site_id || "",
-        reasonText: input.reasonText,
-        sigToken: input.sigToken,
-      }),
-  },
-  fallbackQueryClient
-);
-
 watch(
   () => props.participant.id,
   () => {
@@ -208,8 +187,15 @@ async function handleSignatureCompleted(
 ) {
   const reasonText = reason.value.trim() || signingReason;
   errorMessage.value = "";
+  issuing.value = true;
   try {
-    const response = await issueMutation.mutateAsync({ sigToken, reasonText });
+    const response = await issueCoordinatorLivenessFallbackAction({
+      studyKey: studyKey.value,
+      participantKey: props.participant.id,
+      siteKey: props.participant.site_id || "",
+      reasonText,
+      sigToken,
+    });
     const rawExpiry =
       response?.expires_at_utc ||
       new Date(Date.now() + 15 * 60 * 1000).toISOString();
@@ -227,6 +213,8 @@ async function handleSignatureCompleted(
         : "Could not issue coordinator liveness verification.";
     errorMessage.value = message;
     return { status: "FAILED" as const, message };
+  } finally {
+    issuing.value = false;
   }
 }
 </script>

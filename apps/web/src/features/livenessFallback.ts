@@ -1,11 +1,11 @@
 import {
-  executionApi,
+  issueCoordinatorLivenessFallback,
   type CoordinatorLivenessFallbackParams,
   type CoordinatorLivenessFallbackResponse,
-} from "../api/executionApi";
+} from "../api/execution/livenessFallback";
 
 export function issueCoordinatorLivenessFallbackAction(
   params: CoordinatorLivenessFallbackParams
 ): Promise<CoordinatorLivenessFallbackResponse> {
-  return executionApi.issueCoordinatorLivenessFallback(params);
+  return issueCoordinatorLivenessFallback(params);
 }
