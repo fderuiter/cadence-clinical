@@ -4,10 +4,21 @@
     aria-label="Regulatory Auditor and Inspection Portal"
   >
     <!-- Page Header -->
-    <div class="auditor-portal__header">
+    <div v-if="!embedded" class="auditor-portal__header">
       <h1 class="auditor-portal__title">
         Regulatory Auditor &amp; Inspection Portal
       </h1>
+      <button
+        type="button"
+        class="auditor-portal__cta"
+        @click="showAssembleModal = true"
+      >
+        <ClinicalIcon name="file-signature" :size="16" />
+        <span>Assemble Inspection Binder</span>
+      </button>
+    </div>
+    <div v-else class="auditor-portal__header">
+      <h2 class="auditor-portal__title">Persisted Inspection Binders</h2>
       <button
         type="button"
         class="auditor-portal__cta"
@@ -26,6 +37,7 @@
       <!-- Primary Column: Chain Verification Strip + Inspection Binders Table -->
       <div class="auditor-portal__main">
         <AuditChainVerificationBanner
+          v-if="!embedded"
           :integrity="integrityData"
           :loading="integrityQuery.isFetching.value"
           @verify="handleVerifyLedgerChain"
@@ -37,8 +49,10 @@
             <h2 class="binders-card__title">Assembled Inspection Binders</h2>
             <span class="binders-card__meta tabular-nums">
               {{ binders.length }} Sealed
-              {{ binders.length === 1 ? "Binder" : "Binders" }} · Study
-              {{ activeStudyCode }}
+              {{ binders.length === 1 ? "Binder" : "Binders"
+              }}<template v-if="activeStudyCode">
+                · Study {{ activeStudyCode }}</template
+              >
             </span>
           </div>
 
@@ -148,6 +162,17 @@ import AuditorExportModal from "./AuditorExportModal.vue";
 import BinderVerificationDrawer from "./BinderVerificationDrawer.vue";
 import "./auditorPortal.css";
 
+const props = withDefaults(
+  defineProps<{
+    embedded?: boolean;
+    studyCode?: string;
+  }>(),
+  {
+    embedded: false,
+    studyCode: "",
+  }
+);
+
 const binderColumns = [
   { key: "binder_code", label: "Binder Code", cardRole: "identifier" as const },
   { key: "format", label: "Format" },
@@ -182,7 +207,7 @@ const integrityData = computed(() => integrityQuery.data.value ?? null);
 const binders = computed(() => bindersQuery.data.value?.items ?? []);
 
 const activeStudyCode = computed(
-  () => binders.value[0]?.study_code || "ONC-2026-041"
+  () => props.studyCode?.trim() || binders.value[0]?.study_code || ""
 );
 
 const verificationErrorMessage = computed(() => {

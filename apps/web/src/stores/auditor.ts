@@ -14,21 +14,14 @@ export interface AuditorFilters {
   documentId?: string;
 }
 
-export interface InspectionSession {
-  expiresAt: string;
-}
-
 /**
  * Ephemeral UI-only store for the Regulatory Auditor & Inspection workspace.
  * Clinical server state (Kernel audit evidence, per-schema integrity verification,
- * and Core signature receipts) lives exclusively in TanStack Query (`useAuditorQueries.ts`).
+ * Core signature receipts, and persisted inspection binders) lives exclusively in
+ * TanStack Query (`useAuditorQueries.ts`). Live session expiry comes from `authStore.tokenExpiresAt`.
  */
 export const useAuditorStore = defineStore("auditor", {
   state: () => ({
-    inspectionSession: {
-      expiresAt: "2026-12-31T23:59:59Z",
-    } as InspectionSession | null,
-    selectedStudyId: "ONC-2026-041",
     filters: {
       dateRange: {
         start: "",

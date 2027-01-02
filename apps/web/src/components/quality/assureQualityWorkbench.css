@@ -269,3 +269,146 @@
   justify-content: flex-end;
   gap: var(--spacing-xs);
 }
+
+.assure-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.assure-tabs {
+  margin-bottom: var(--spacing-md);
+}
+
+.assure-field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.assure-inline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xs);
+}
+
+.assure-field-label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--semantic-color-text);
+}
+
+.assure-obs-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1.2fr 0.7fr 0.7fr auto;
+  gap: var(--spacing-2xs);
+  align-items: center;
+}
+
+.assure-textarea {
+  min-height: 76px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.assure-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  color: var(--semantic-color-text);
+}
+
+.assure-signal-severe {
+  color: var(--semantic-color-error-text-dark);
+  font-weight: 600;
+}
+
+.assure-signal-warning {
+  color: var(--semantic-color-warning-text-dark);
+  font-weight: 600;
+}
+
+.assure-signal-normal {
+  color: var(--semantic-color-text-muted);
+  font-weight: 500;
+}
+
+.assure-kri-drawer {
+  width: min(420px, 100vw);
+}
+
+.assure-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.assure-drawer-section-title {
+  margin: 0 0 var(--spacing-xs);
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--semantic-color-text-muted);
+}
+
+.assure-site-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--semantic-color-border);
+  border-bottom: 1px solid var(--semantic-color-border);
+  font-size: var(--font-size-xs);
+}
+
+.assure-site-table th,
+.assure-site-table td {
+  padding: var(--spacing-xs) 0;
+  border-bottom: 1px solid var(--semantic-color-border);
+  text-align: left;
+}
+
+.assure-site-table tr:last-child td {
+  border-bottom: none;
+}
+
+.assure-site-table .assure-num {
+  text-align: right;
+  padding-left: var(--spacing-sm);
+}
+
+.assure-site-name {
+  font-weight: 500;
+  color: var(--semantic-color-text);
+}
+
+.assure-btn-full {
+  width: 100%;
+}
+
+.assure-review-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.assure-review-history li {
+  padding-top: var(--spacing-xs);
+  border-top: 1px solid var(--semantic-color-border);
+}
+
+.assure-review-meta {
+  font-size: var(--font-size-xs);
+  color: var(--semantic-color-text);
+}
+
+.assure-review-rationale {
+  margin: 4px 0;
+  font-size: var(--font-size-xs);
+  color: var(--semantic-color-text-muted);
+}

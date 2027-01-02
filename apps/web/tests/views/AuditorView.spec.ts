@@ -12,6 +12,7 @@ import {
   serializeAttributedAuditExport,
 } from "../../src/composables/useAuditorQueries";
 import { useAuditorStore } from "../../src/stores/auditor";
+import { useAuthStore } from "../../src/stores/auth";
 
 const SAMPLE_KERNEL_ENTRY = {
   id: "01944c8a-0000-7000-8000-00000000a001",
@@ -118,6 +119,12 @@ describe("AuditorView.vue & Assure Evidence / Part 11 Receipts (WORK-NFR-709, WO
       total_count: 1,
       limit: 100,
     });
+    vi.spyOn(auditorService, "listInspectionBinders").mockResolvedValue({
+      items: [],
+      total_count: 0,
+      page: 1,
+      page_size: 25,
+    });
   });
 
   afterEach(() => {
@@ -125,10 +132,15 @@ describe("AuditorView.vue & Assure Evidence / Part 11 Receipts (WORK-NFR-709, WO
     clearAuditorQueryCache();
   });
 
-  it("renders live Kernel audit evidence and correlated Part 11 receipt via TanStack Query with zero Pinia server state and zero edit/delete controls", async () => {
-    // Pinia store holds only ephemeral UI filter state (no clinical server arrays)
+  it("renders live Kernel audit evidence, live authStore session expiry, and zero Pinia server state or hardcoded literals", async () => {
+    // Pinia store holds only ephemeral UI filter state (no clinical server arrays or hardcoded session/study literals)
     expect("auditEvents" in auditorStore).toBe(false);
     expect("fetchAuditLogs" in auditorStore).toBe(false);
+    expect("inspectionSession" in auditorStore).toBe(false);
+    expect("selectedStudyId" in auditorStore).toBe(false);
+
+    const authStore = useAuthStore();
+    authStore.tokenExpiresAt = Date.parse("2027-03-15T18:45:00Z");
 
     const wrapper = mount(AuditorView, {
       global: {
@@ -144,7 +156,24 @@ describe("AuditorView.vue & Assure Evidence / Part 11 Receipts (WORK-NFR-709, WO
     const banner = wrapper.find(".inspection-banner");
     expect(banner.exists()).toBe(true);
     expect(banner.text()).toContain("Regulatory Inspection Mode");
-    expect(banner.text()).toContain("2026-12-31 23:59 UTC");
+    expect(banner.text()).toContain("2027-03-15 18:45 UTC");
+    expect(banner.text()).not.toContain("2026-12-31 23:59 UTC");
+
+    // When tokenExpiresAt is unavailable, expiry suffix is omitted cleanly
+    authStore.tokenExpiresAt = null;
+    await flushPromises();
+    expect(banner.text()).toContain("Regulatory Inspection Mode");
+    expect(banner.text()).not.toContain("Session Expires");
+
+    // Switch to Persisted Inspection Binders tab
+    await wrapper.find('[data-testid="tab-auditor-binders"]').trigger("click");
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Assembled Inspection Binders");
+
+    // Switch back to trail tab and verify content
+    await wrapper.find('[data-testid="tab-auditor-trail"]').trigger("click");
+    await flushPromises();
 
     expect(wrapper.text()).toContain("Regulatory Audit & Inspection Trail");
     expect(wrapper.text()).toContain("dr.elena.vance@sponsor.org");

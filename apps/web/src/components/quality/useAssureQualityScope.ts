@@ -79,33 +79,53 @@ export function useAssureQualityScope() {
   const canExportInspectionBinder = computed<boolean>(
     () => capabilities.value.canExportInspectionBinder
   );
+  const canReadKri = computed<boolean>(() => capabilities.value.canReadKri);
+  const canWriteKri = computed<boolean>(() => capabilities.value.canWriteKri);
+  const canEvaluateKri = computed<boolean>(
+    () => capabilities.value.canEvaluateKri
+  );
+  const canReviewKri = computed<boolean>(() => capabilities.value.canReviewKri);
+  const canReadDisposition = computed<boolean>(
+    () => capabilities.value.canReadDisposition
+  );
+  const canWriteDisposition = computed<boolean>(
+    () => capabilities.value.canWriteDisposition
+  );
 
   function buildQualityAttestation(
-    action: "lock" | "binder" | null,
+    action: "lock" | "binder" | "disposition" | null,
     versionHint?: string,
     digestHint?: string
   ) {
-    const isLock = action === "lock";
+    const config =
+      action === "lock"
+        ? {
+            title: `${studyDisplayLabel.value} Study Database Lock`,
+            type: "Study Database Lock",
+            reason: "Approval — Approve Study Database Lock",
+          }
+        : action === "disposition"
+          ? {
+              title: `${studyDisplayLabel.value} Release Disposition`,
+              type: "Release Disposition",
+              reason: "Approval — Attest Study Release Disposition",
+            }
+          : {
+              title: `${studyDisplayLabel.value} Regulatory Inspection Binder`,
+              type: "Inspection Binder",
+              reason: "Approval — Approve Regulatory Inspection Binder",
+            };
     return buildWorkspaceAttestation({
       authStore,
       fallbackRole: "Sponsor Admin",
-      recordTitle: isLock
-        ? `${studyDisplayLabel.value} Study Database Lock`
-        : `${studyDisplayLabel.value} Regulatory Inspection Binder`,
-      recordType: isLock ? "Study Database Lock" : "Inspection Binder",
+      recordTitle: config.title,
+      recordType: config.type,
       recordVersion: formatShortRevisionLabel(
         versionHint || "Current Governance State",
         digestHint
       ),
       recordScope: `${studyDisplayLabel.value} · ${siteDisplayLabel.value}`,
-      reasons: [
-        {
-          code: "APPROVAL",
-          label: isLock
-            ? "Approval — Approve Study Database Lock"
-            : "Approval — Approve Regulatory Inspection Binder",
-        },
-      ],
+      reasons: [{ code: "APPROVAL", label: config.reason }],
     });
   }
 
@@ -122,6 +142,12 @@ export function useAssureQualityScope() {
     canEvaluateLockReadiness,
     canEnforceLock,
     canExportInspectionBinder,
+    canReadKri,
+    canWriteKri,
+    canEvaluateKri,
+    canReviewKri,
+    canReadDisposition,
+    canWriteDisposition,
     buildQualityAttestation,
     timezoneLabel: getLocalTimezoneLabel(),
   };
