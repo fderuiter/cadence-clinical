@@ -90,6 +90,7 @@ public static class Program
         AddCommand(gxp, "validate", "Validates requirement tags and integrity stamps without running tests", Services.GxPComplianceService.ValidateCompliance);
         AddCommand(gxp, "diff", "Compares the regenerated RTM and IQ/OQ/PQ report with the committed copies, ignoring the evidence block",
             () => Services.GxpDocsDiffService.Compare(Services.QualityGateOrchestrator.FindRepoRoot()));
+        AddCommand(gxp, "sbom", "Generates a deterministic, Native AOT-safe CycloneDX 1.6 source SBOM from restored dependency graphs", GxPSbomCommands.Configure);
 
         var recovery = AddBranch(gxp, "recovery", "GxP logical snapshot backup capture, isolated candidate reconciliation, and epoch activation");
         AddCommand(recovery, "capture", "Captures a consistent PostgreSQL 18 logical snapshot backup and signed manifest", GxPRecoveryCommands.ConfigureCapture);

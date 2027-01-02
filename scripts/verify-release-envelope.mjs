@@ -7,10 +7,12 @@
  * Usage:
  *   node scripts/verify-release-envelope.mjs --manifest <path> --qualified <path> --owner <owner> [--rollback-target <semver>]
  *   node scripts/verify-release-envelope.mjs --verify-release-assets <sha256sums-path> <asset-path...>
+ *   node scripts/verify-release-envelope.mjs --verify-sboms <dir> [--packages-props <path>]
  *   node scripts/verify-release-envelope.mjs --self-test
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -18,6 +20,21 @@ import { fileURLToPath } from "node:url";
 const SHA256_HEX = /^(?:sha256:)?[0-9a-f]{64}$/i;
 const GIT_COMMIT_SHA = /^[0-9a-f]{40}$/i;
 const SHA256SUMS_LINE = /^[0-9a-f]{64}\s+[* ]?(.+)$/i;
+const UNRESOLVED_MSBUILD_VAR = /\$\([^)]+\)/;
+export const REQUIRED_SOURCE_SBOM_FILES = [
+  "sbom-source-dotnet.cdx.json",
+  "sbom-source-pnpm.cdx.json",
+];
+export const REQUIRED_LICENSE_COMPLIANCE_REPORT =
+  "LICENSE_COMPLIANCE_REPORT.txt";
+export const REQUIRED_DOTNET_COHORT_PACKAGES = [
+  "Npgsql",
+  "Microsoft.EntityFrameworkCore",
+  "MassTransit",
+  "Microsoft.AspNetCore.Authentication.JwtBearer",
+  "OpenTelemetry.Extensions.Hosting",
+  "System.Security.Cryptography.Pkcs",
+];
 const RELEASE_TARGETS_CATALOG_PATH = fileURLToPath(
   new URL("./release-container-targets.json", import.meta.url)
 );
@@ -333,6 +350,33 @@ export function verifyReleaseEnvelope(
     }
   }
 
+  if (
+    Object.prototype.hasOwnProperty.call(manifest, "sbom_artifacts") ||
+    Object.prototype.hasOwnProperty.call(manifest, "license_compliance_report")
+  ) {
+    if (!Array.isArray(manifest.sbom_artifacts)) {
+      errors.push(
+        "Production release manifest sbom_artifacts must be a JSON array listing both source CycloneDX SBOMs."
+      );
+    } else {
+      for (const requiredSbom of REQUIRED_SOURCE_SBOM_FILES) {
+        if (!manifest.sbom_artifacts.includes(requiredSbom)) {
+          errors.push(
+            `Production release manifest sbom_artifacts is missing required artifact '${requiredSbom}'.`
+          );
+        }
+      }
+    }
+
+    if (
+      manifest.license_compliance_report !== REQUIRED_LICENSE_COMPLIANCE_REPORT
+    ) {
+      errors.push(
+        `Production release manifest license_compliance_report must equal '${REQUIRED_LICENSE_COMPLIANCE_REPORT}' (got '${manifest.license_compliance_report ?? ""}').`
+      );
+    }
+  }
+
   if (rollbackTarget && minReader) {
     const target = parseSemVer(rollbackTarget);
     if (!target) {
@@ -404,6 +448,206 @@ export function verifyReleaseAssets(
   }
 
   return { ok: errors.length === 0, errors, checksummedFiles };
+}
+
+function countDirectPackageVersions(packagesPropsPath) {
+  const resolved = path.resolve(packagesPropsPath);
+  if (!fs.existsSync(resolved)) {
+    return {
+      ok: false,
+      count: 0,
+      error: `Directory.Packages.props file not found: '${packagesPropsPath}'.`,
+    };
+  }
+  const xml = fs.readFileSync(resolved, "utf8");
+  const matches = xml.match(/<PackageVersion\s+[^>]*Include="[^"]+"/gi) ?? [];
+  if (matches.length === 0) {
+    return {
+      ok: false,
+      count: 0,
+      error: `No <PackageVersion> declarations found in '${packagesPropsPath}'.`,
+    };
+  }
+  return { ok: true, count: matches.length, error: null };
+}
+
+function loadSbomJson(filePath, label, errors) {
+  if (!fs.existsSync(filePath)) {
+    errors.push(`Missing required SBOM file '${label}' at '${filePath}'.`);
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch (err) {
+    errors.push(
+      `Invalid JSON in '${label}': ${err instanceof Error ? err.message : String(err)}.`
+    );
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    errors.push(`'${label}' must be a JSON object.`);
+    return null;
+  }
+  if (parsed.bomFormat !== "CycloneDX") {
+    errors.push(
+      `'${label}' must declare bomFormat === "CycloneDX" (got '${parsed.bomFormat ?? ""}').`
+    );
+  }
+  if (parsed.specVersion !== "1.6") {
+    errors.push(
+      `'${label}' must declare specVersion === "1.6" (got '${parsed.specVersion ?? ""}').`
+    );
+  }
+  if (!Array.isArray(parsed.components) || parsed.components.length === 0) {
+    errors.push(`'${label}' must declare a non-empty components array.`);
+  }
+  return parsed;
+}
+
+export function verifySbomBundle(sbomDir, options = {}) {
+  const errors = [];
+  const resolvedDir = path.resolve(sbomDir);
+  const packagesPropsPath = options.packagesPropsPath ?? null;
+  const requiredCohortPackages =
+    options.requiredCohortPackages ?? REQUIRED_DOTNET_COHORT_PACKAGES;
+
+  const dotnetPath = path.join(resolvedDir, "sbom-source-dotnet.cdx.json");
+  const pnpmPath = path.join(resolvedDir, "sbom-source-pnpm.cdx.json");
+
+  const dotnetDoc = loadSbomJson(
+    dotnetPath,
+    "sbom-source-dotnet.cdx.json",
+    errors
+  );
+  const pnpmDoc = loadSbomJson(pnpmPath, "sbom-source-pnpm.cdx.json", errors);
+
+  let dotnetComponentCount = 0;
+  let pnpmComponentCount = 0;
+
+  if (dotnetDoc && Array.isArray(dotnetDoc.components)) {
+    const libraryComponents = dotnetDoc.components.filter(
+      (c) => c && typeof c === "object" && c.type === "library"
+    );
+    dotnetComponentCount = libraryComponents.length;
+
+    if (libraryComponents.length === 0) {
+      errors.push(
+        "sbom-source-dotnet.cdx.json must contain at least one library component."
+      );
+    }
+
+    const versionByPackage = new Map();
+    for (const comp of dotnetDoc.components) {
+      if (!comp || typeof comp !== "object") continue;
+      const purl = typeof comp.purl === "string" ? comp.purl : "";
+      const version = typeof comp.version === "string" ? comp.version : "";
+      const name = typeof comp.name === "string" ? comp.name : "";
+
+      if (purl.startsWith("pkg:npm/")) {
+        errors.push(
+          `sbom-source-dotnet.cdx.json is contaminated with npm component '${purl}'.`
+        );
+      }
+      if (
+        UNRESOLVED_MSBUILD_VAR.test(version) ||
+        UNRESOLVED_MSBUILD_VAR.test(purl)
+      ) {
+        errors.push(
+          `sbom-source-dotnet.cdx.json contains unresolved MSBuild variable in '${name || purl}' (version='${version}').`
+        );
+      }
+      if (comp.type === "library") {
+        if (!purl.startsWith("pkg:nuget/")) {
+          errors.push(
+            `sbom-source-dotnet.cdx.json library component '${name}' must use a pkg:nuget/ PURL (got '${purl}').`
+          );
+        }
+        if (name && version && !UNRESOLVED_MSBUILD_VAR.test(version)) {
+          versionByPackage.set(name.toLowerCase(), version);
+        }
+      }
+    }
+
+    if (
+      !Array.isArray(dotnetDoc.dependencies) ||
+      dotnetDoc.dependencies.length === 0
+    ) {
+      errors.push(
+        "sbom-source-dotnet.cdx.json must contain a non-empty dependencies array."
+      );
+    } else {
+      const hasTransitiveEdge = dotnetDoc.dependencies.some(
+        (dep) =>
+          dep &&
+          typeof dep === "object" &&
+          typeof dep.ref === "string" &&
+          dep.ref.startsWith("pkg:nuget/") &&
+          Array.isArray(dep.dependsOn) &&
+          dep.dependsOn.length > 0
+      );
+      if (!hasTransitiveEdge) {
+        errors.push(
+          "sbom-source-dotnet.cdx.json dependencies graph must include transitive NuGet package-to-package edges."
+        );
+      }
+    }
+
+    if (packagesPropsPath) {
+      const directResult = countDirectPackageVersions(packagesPropsPath);
+      if (!directResult.ok) {
+        errors.push(directResult.error);
+      } else if (libraryComponents.length <= directResult.count) {
+        errors.push(
+          `sbom-source-dotnet.cdx.json library count (${libraryComponents.length}) must exceed direct Directory.Packages.props declarations (${directResult.count}) to include transitive dependencies.`
+        );
+      }
+    }
+
+    for (const pkgName of requiredCohortPackages) {
+      if (!versionByPackage.has(pkgName.toLowerCase())) {
+        errors.push(
+          `sbom-source-dotnet.cdx.json is missing required cohort-variable package '${pkgName}' with a resolved version.`
+        );
+      }
+    }
+  }
+
+  if (pnpmDoc && Array.isArray(pnpmDoc.components)) {
+    let npmPurlCount = 0;
+    for (const comp of pnpmDoc.components) {
+      if (!comp || typeof comp !== "object") continue;
+      const purl = typeof comp.purl === "string" ? comp.purl : "";
+      const name = typeof comp.name === "string" ? comp.name : "";
+
+      if (purl.startsWith("pkg:nuget/")) {
+        errors.push(
+          `sbom-source-pnpm.cdx.json is contaminated with NuGet component '${purl}'.`
+        );
+      }
+      if (purl.startsWith("pkg:npm/")) {
+        npmPurlCount += 1;
+      } else if (comp.type === "library") {
+        errors.push(
+          `sbom-source-pnpm.cdx.json library component '${name}' must use a pkg:npm/ PURL (got '${purl}').`
+        );
+      }
+    }
+
+    pnpmComponentCount = npmPurlCount;
+    if (npmPurlCount === 0) {
+      errors.push(
+        "sbom-source-pnpm.cdx.json must contain at least one pkg:npm/ component."
+      );
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    dotnetComponentCount,
+    pnpmComponentCount,
+  };
 }
 
 function runSelfTest() {
@@ -604,7 +848,188 @@ function runSelfTest() {
       `Expected complete release assets to pass, got: ${completeAssets.errors.join("; ")}`
     );
 
-  console.log("verify-release-envelope self-test PASSED (17/17 scenarios).");
+  const prodManifestValid = {
+    ...base,
+    sbom_artifacts: [
+      "sbom-source-dotnet.cdx.json",
+      "sbom-source-pnpm.cdx.json",
+    ],
+    license_compliance_report: "LICENSE_COMPLIANCE_REPORT.txt",
+  };
+  const prodManifestValidResult = verifyReleaseEnvelope(
+    prodManifestValid,
+    base,
+    "2.3.0",
+    { owner: "fderuiter" }
+  );
+  if (!prodManifestValidResult.ok)
+    throw new Error(
+      `Expected production manifest with SBOMs to pass, got: ${prodManifestValidResult.errors.join("; ")}`
+    );
+
+  const prodManifestMissingSbom = {
+    ...base,
+    sbom_artifacts: ["sbom-source-pnpm.cdx.json"],
+    license_compliance_report: "LICENSE_COMPLIANCE_REPORT.txt",
+  };
+  if (verifyReleaseEnvelope(prodManifestMissingSbom, base).ok)
+    throw new Error(
+      "Expected production manifest missing sbom-source-dotnet.cdx.json to fail closed."
+    );
+
+  const prodManifestBadLicenseReport = {
+    ...base,
+    sbom_artifacts: [
+      "sbom-source-dotnet.cdx.json",
+      "sbom-source-pnpm.cdx.json",
+    ],
+    license_compliance_report: "WRONG_REPORT.txt",
+  };
+  if (verifyReleaseEnvelope(prodManifestBadLicenseReport, base).ok)
+    throw new Error(
+      "Expected production manifest with wrong license_compliance_report to fail closed."
+    );
+
+  const sbomTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cadence-sbom-st-"));
+  try {
+    const propsPath = path.join(sbomTmpDir, "Directory.Packages.props");
+    fs.writeFileSync(
+      propsPath,
+      `<Project><ItemGroup>
+        <PackageVersion Include="Npgsql" Version="$(NpgsqlVersion)" />
+        <PackageVersion Include="MassTransit" Version="$(MassTransitVersion)" />
+      </ItemGroup></Project>\n`
+    );
+
+    const makeValidDotnetSbom = () => ({
+      bomFormat: "CycloneDX",
+      specVersion: "1.6",
+      serialNumber: "urn:uuid:00000000-0000-5000-8000-000000000001",
+      version: 1,
+      components: [
+        ...REQUIRED_DOTNET_COHORT_PACKAGES.map((name) => ({
+          type: "library",
+          "bom-ref": `pkg:nuget/${name}@11.0.1`,
+          name,
+          version: "11.0.1",
+          purl: `pkg:nuget/${name}@11.0.1`,
+        })),
+        {
+          type: "library",
+          "bom-ref": "pkg:nuget/Transitive.Dep@1.2.3",
+          name: "Transitive.Dep",
+          version: "1.2.3",
+          purl: "pkg:nuget/Transitive.Dep@1.2.3",
+        },
+      ],
+      dependencies: [
+        {
+          ref: "cadence-slnx",
+          dependsOn: REQUIRED_DOTNET_COHORT_PACKAGES.map(
+            (name) => `pkg:nuget/${name}@11.0.1`
+          ),
+        },
+        {
+          ref: "pkg:nuget/Npgsql@11.0.1",
+          dependsOn: ["pkg:nuget/Transitive.Dep@1.2.3"],
+        },
+      ],
+    });
+
+    const makeValidPnpmSbom = () => ({
+      bomFormat: "CycloneDX",
+      specVersion: "1.6",
+      serialNumber: "urn:uuid:00000000-0000-5000-8000-000000000002",
+      version: 1,
+      components: [
+        {
+          type: "library",
+          "bom-ref": "pkg:npm/vue@3.5.13",
+          name: "vue",
+          version: "3.5.13",
+          purl: "pkg:npm/vue@3.5.13",
+        },
+      ],
+    });
+
+    const writeBundle = (dotnetObj, pnpmObj) => {
+      fs.writeFileSync(
+        path.join(sbomTmpDir, "sbom-source-dotnet.cdx.json"),
+        JSON.stringify(dotnetObj)
+      );
+      fs.writeFileSync(
+        path.join(sbomTmpDir, "sbom-source-pnpm.cdx.json"),
+        JSON.stringify(pnpmObj)
+      );
+    };
+
+    writeBundle(makeValidDotnetSbom(), makeValidPnpmSbom());
+    const validBundleResult = verifySbomBundle(sbomTmpDir, {
+      packagesPropsPath: propsPath,
+    });
+    if (!validBundleResult.ok)
+      throw new Error(
+        `Expected valid SBOM bundle to pass, got: ${validBundleResult.errors.join("; ")}`
+      );
+
+    const missingCohort = makeValidDotnetSbom();
+    missingCohort.components = missingCohort.components.filter(
+      (c) => c.name !== "Npgsql"
+    );
+    writeBundle(missingCohort, makeValidPnpmSbom());
+    if (verifySbomBundle(sbomTmpDir, { packagesPropsPath: propsPath }).ok)
+      throw new Error("Expected missing cohort package Npgsql to fail closed.");
+
+    const unresolvedVar = makeValidDotnetSbom();
+    unresolvedVar.components[0].version = "$(NpgsqlVersion)";
+    writeBundle(unresolvedVar, makeValidPnpmSbom());
+    if (verifySbomBundle(sbomTmpDir, { packagesPropsPath: propsPath }).ok)
+      throw new Error("Expected unresolved $(...) version to fail closed.");
+
+    const npmContaminated = makeValidDotnetSbom();
+    npmContaminated.components.push({
+      type: "library",
+      "bom-ref": "pkg:npm/lodash@4.17.21",
+      name: "lodash",
+      version: "4.17.21",
+      purl: "pkg:npm/lodash@4.17.21",
+    });
+    writeBundle(npmContaminated, makeValidPnpmSbom());
+    if (verifySbomBundle(sbomTmpDir, { packagesPropsPath: propsPath }).ok)
+      throw new Error(
+        "Expected pkg:npm/ contamination in .NET SBOM to fail closed."
+      );
+
+    const emptyDeps = makeValidDotnetSbom();
+    emptyDeps.dependencies = [];
+    writeBundle(emptyDeps, makeValidPnpmSbom());
+    if (verifySbomBundle(sbomTmpDir, { packagesPropsPath: propsPath }).ok)
+      throw new Error("Expected empty dependencies graph to fail closed.");
+
+    const badSpecVersion = makeValidDotnetSbom();
+    badSpecVersion.specVersion = "1.5";
+    writeBundle(badSpecVersion, makeValidPnpmSbom());
+    if (verifySbomBundle(sbomTmpDir, { packagesPropsPath: propsPath }).ok)
+      throw new Error("Expected invalid specVersion 1.5 to fail closed.");
+
+    const nugetContaminatedPnpm = makeValidPnpmSbom();
+    nugetContaminatedPnpm.components.push({
+      type: "library",
+      "bom-ref": "pkg:nuget/Npgsql@11.0.1",
+      name: "Npgsql",
+      version: "11.0.1",
+      purl: "pkg:nuget/Npgsql@11.0.1",
+    });
+    writeBundle(makeValidDotnetSbom(), nugetContaminatedPnpm);
+    if (verifySbomBundle(sbomTmpDir, { packagesPropsPath: propsPath }).ok)
+      throw new Error(
+        "Expected pkg:nuget/ contamination in pnpm SBOM to fail closed."
+      );
+  } finally {
+    fs.rmSync(sbomTmpDir, { recursive: true, force: true });
+  }
+
+  console.log("verify-release-envelope self-test PASSED (27/27 scenarios).");
 }
 
 function readJsonFile(filePath, label) {
@@ -665,6 +1090,30 @@ function main() {
     const idx = args.indexOf(flag);
     return idx >= 0 ? args[idx + 1] : null;
   };
+
+  const verifySbomsDir = getArg("--verify-sboms");
+  if (args.includes("--verify-sboms")) {
+    if (!verifySbomsDir || verifySbomsDir.startsWith("--")) {
+      console.error(
+        "Usage: node scripts/verify-release-envelope.mjs --verify-sboms <dir> [--packages-props <path>]"
+      );
+      process.exit(2);
+    }
+    const packagesPropsPath = getArg("--packages-props");
+    const sbomResult = verifySbomBundle(verifySbomsDir, {
+      packagesPropsPath,
+    });
+    if (!sbomResult.ok) {
+      for (const err of sbomResult.errors) {
+        console.error(`::error::${err}`);
+      }
+      process.exit(1);
+    }
+    console.log(
+      `Verified CycloneDX 1.6 SBOM bundle in ${verifySbomsDir} (dotnet=${sbomResult.dotnetComponentCount} libraries, pnpm=${sbomResult.pnpmComponentCount} libraries).`
+    );
+    return;
+  }
 
   const manifestPath = getArg("--manifest");
   const qualifiedPath = getArg("--qualified");

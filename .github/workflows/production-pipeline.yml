@@ -113,14 +113,11 @@ jobs:
           node scripts/run-cli.js check licenses | tee tmp_etmf/LICENSE_COMPLIANCE_REPORT.txt
 
       - name: Generate CycloneDX 1.6 Source SBOM (.NET)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: "fs"
-          scan-ref: "."
-          scanners: "vuln"
-          format: "cyclonedx"
-          output: "tmp_etmf/sbom-source-dotnet.cdx.json"
-          exit-code: "0"
+        env:
+          CADENCE_CLI_CACHE_HIT: ${{ steps.cadence-cli-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          node scripts/run-cli.js gxp sbom --ecosystem dotnet --output tmp_etmf/sbom-source-dotnet.cdx.json
 
       - name: Generate CycloneDX 1.6 Source SBOM (pnpm)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -208,6 +205,7 @@ jobs:
               exit 1
             fi
           done
+          node scripts/verify-release-envelope.mjs --verify-sboms tmp_etmf --packages-props Directory.Packages.props
           (cd tmp_etmf && sha256sum -- *.md LICENSE_COMPLIANCE_REPORT.txt sbom-source-dotnet.cdx.json sbom-source-pnpm.cdx.json > SHA256SUMS && sha256sum -c SHA256SUMS)
           cat tmp_etmf/SHA256SUMS
 
@@ -718,6 +716,7 @@ jobs:
             --manifest tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json \
             --qualified release-staging/qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json \
             --owner "$OWNER_LC"
+          node scripts/verify-release-envelope.mjs --verify-sboms tmp_etmf --packages-props Directory.Packages.props
 
           (
             cd tmp_etmf
