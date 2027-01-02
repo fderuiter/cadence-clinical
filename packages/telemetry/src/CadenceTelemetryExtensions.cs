@@ -442,7 +442,9 @@ public static partial class CadenceTelemetryExtensions
 
         app.Use((context, next) =>
         {
-            if (!CadenceHttpHardening.IsHealthProbePath(context.Request.Path))
+            bool skipSecurityHeaders = CadenceHttpHardening.IsHealthProbePath(context.Request.Path)
+                || (app.Environment.IsDevelopment() && CadenceHttpHardening.IsScalarDocumentationPath(context.Request.Path));
+            if (!skipSecurityHeaders)
             {
                 context.Response.OnStarting(static state =>
                 {

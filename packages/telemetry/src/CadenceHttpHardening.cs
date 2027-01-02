@@ -396,6 +396,13 @@ public static class CadenceHttpHardening
         || path.Equals("/healthz/live", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/healthz/ready", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Returns <see langword="true"/> for the Development-only Scalar API reference routes (<c>/scalar</c> and
+    /// <c>/scalar/*</c>), which bootstrap with an inline script and external assets incompatible with strict <c>script-src 'self'</c>.
+    /// </summary>
+    public static bool IsScalarDocumentationPath(PathString path) =>
+        path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsBareOfflineExportRequest(HttpRequest request) =>
         string.Equals(request.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
         && string.Equals(request.Host.Value, "localhost", StringComparison.OrdinalIgnoreCase)

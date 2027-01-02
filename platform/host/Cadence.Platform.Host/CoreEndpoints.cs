@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -5,6 +6,7 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
+using Cadence.Security.DependencyInjection;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -102,7 +104,22 @@ internal static class CoreEndpoints
                 CancellationToken cancellationToken) =>
             {
                 GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-                var results = new System.Collections.Generic.Dictionary<string, bool>(System.StringComparer.Ordinal);
+                if (string.IsNullOrWhiteSpace(caller.ActorId))
+                {
+                    return Results.StatusCode(StatusCodes.Status401Unauthorized);
+                }
+
+                if (caller.TenantId.IsEmpty)
+                {
+                    return Results.Problem(
+                        statusCode: StatusCodes.Status403Forbidden,
+                        title: "Forbidden",
+                        detail: "Caller does not carry an active tenant scope.");
+                }
+
+                List<GxPScopeReference> scopes = BuildEvaluationScopes(request);
+                string? effectiveScopeKey = ResolveEffectiveScopeKey(request);
+                var results = new Dictionary<string, bool>(System.StringComparer.Ordinal);
                 if (request.Capabilities is not null)
                 {
                     int evaluatedCount = 0;
@@ -125,21 +142,23 @@ internal static class CoreEndpoints
                         }
 
                         bool permitted = await evaluator
-                            .IsAuthorizedAsync(caller, capability, request.ScopeKey, cancellationToken)
+                            .IsAuthorizedForAllAsync(caller, capability, scopes, cancellationToken)
                             .ConfigureAwait(false);
                         results[capability] = permitted;
                     }
                 }
 
-                return TypedResults.Ok(new CoreAuthorityBatchEvaluateResponse(
+                return Results.Ok(new CoreAuthorityBatchEvaluateResponse(
                     caller.ActorId,
                     caller.TenantId.ToString(),
-                    request.ScopeKey,
+                    effectiveScopeKey,
                     results));
             })
             .WithName("EvaluateCoreAuthorityBatch")
-            .WithSummary("Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional scope.")
-            .RequireGxPCapability("core.authority.read");
+            .WithSummary("Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional study, site, or scope key.")
+            .Produces<CoreAuthorityBatchEvaluateResponse>(StatusCodes.Status200OK)
+            .RequireSignedInCaller("Evaluates only the authenticated caller's own GxP capabilities within their active tenant scope without reading or mutating clinical records.")
+            .RequireTenantScope();
 
         endpoints.MapCoreEnrollmentEndpoints();
         endpoints.MapCoreOperationsEndpoints();
@@ -147,6 +166,45 @@ internal static class CoreEndpoints
         endpoints.MapCoreTelemetryEndpoints();
 
         return endpoints;
+    }
+
+    private static List<GxPScopeReference> BuildEvaluationScopes(CoreAuthorityBatchEvaluateRequest request)
+    {
+        var scopes = new List<GxPScopeReference>(capacity: 3);
+        if (GxPScopeReference.Create(GxPScopeKind.Study, request.StudyCode) is { } studyScope)
+        {
+            scopes.Add(studyScope);
+        }
+
+        if (GxPScopeReference.Create(GxPScopeKind.Site, request.SiteId) is { } siteScope)
+        {
+            scopes.Add(siteScope);
+        }
+
+        if (GxPScopeReference.Create(GxPScopeKind.Any, request.ScopeKey) is { } genericScope)
+        {
+            scopes.Add(genericScope);
+        }
+
+        return scopes;
+    }
+
+    private static string? ResolveEffectiveScopeKey(CoreAuthorityBatchEvaluateRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.ScopeKey))
+        {
+            return request.ScopeKey.Trim();
+        }
+
+        string? study = string.IsNullOrWhiteSpace(request.StudyCode) ? null : request.StudyCode.Trim();
+        string? site = string.IsNullOrWhiteSpace(request.SiteId) ? null : request.SiteId.Trim();
+        return (study, site) switch
+        {
+            ({ } s, { } st) => $"study:{s}/site:{st}",
+            ({ } s, null) => s,
+            (null, { } st) => st,
+            _ => null,
+        };
     }
 
     private sealed record CoreModulesResponse(System.Collections.Generic.IReadOnlyList<GxPModuleDescriptor> Modules);
@@ -174,7 +232,9 @@ internal static class CoreEndpoints
 
     private sealed record CoreAuthorityBatchEvaluateRequest(
         System.Collections.Generic.IReadOnlyList<string> Capabilities,
-        string? ScopeKey = null);
+        string? ScopeKey = null,
+        string? StudyCode = null,
+        string? SiteId = null);
 
     private sealed record CoreAuthorityBatchEvaluateResponse(
         string ActorId,

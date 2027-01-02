@@ -147,6 +147,26 @@ public sealed class WorkspaceHttpSecurityHeadersTests
             .Should().BeFalse();
     }
 
+    [Fact]
+    [GxPRequirement("WORK-NFR-715")]
+    public async Task ScalarApiReference_InDevelopment_Returns200WithoutStrictScriptCsp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var service = CreateStatelessService("Development");
+
+        var context = await service.Server.SendAsync(http =>
+        {
+            http.Request.Method = HttpMethods.Get;
+            http.Request.Scheme = "http";
+            http.Request.Host = new HostString("localhost");
+            http.Request.Path = "/scalar/v1";
+        }, ct);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        context.Response.Headers.ContainsKey(CadenceSecurityHeaders.ContentSecurityPolicyHeader)
+            .Should().BeFalse();
+    }
+
     private static WebApplicationFactory<Cadence.Apps.Designer.Program> CreateStatelessService(
         string environment, params (string Key, string Value)[] settings) =>
         new WebApplicationFactory<Cadence.Apps.Designer.Program>().WithWebHostBuilder(host =>

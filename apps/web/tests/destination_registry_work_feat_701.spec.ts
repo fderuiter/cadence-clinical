@@ -382,7 +382,7 @@ describe("2+8 Canonical Namespaces, Scope-Forwarding Legacy Redirects & Product 
     ).toThrow(/sealed production admission policy/i);
   });
 
-  it("WORK-NFR-701: propagates HTTP 403 revocations into workspaceDestinationRegistry and ignores K.Subscription.Expired", async () => {
+  it("WORK-NFR-701: ignores ordinary HTTP 403 refusals (FOLIO.SCOPE_DENIED, K.Subscription.Expired), revokes on explicit revocation signals, and restores scope after a passing re-check", async () => {
     workspaceDestinationRegistry.clearRevocations();
     workspaceDestinationRegistry.setActiveContext({
       tenantId: "tenant-1",
@@ -406,16 +406,33 @@ describe("2+8 Canonical Namespaces, Scope-Forwarding Legacy Redirects & Product 
     });
 
     try {
-      // K.Subscription.Expired must NOT revoke destination grants
-      const subResult = await notifyScopeRevokedIfNeeded(403, {
+      // 1. K.Subscription.Expired must NOT revoke destination grants
+      const subResult = notifyScopeRevokedIfNeeded(403, {
         code: "K.Subscription.Expired",
         detail: "Trial expired",
       });
       expect(subResult).toBe(false);
       expect(events).toHaveLength(0);
 
-      // Standard HTTP 403 authority revocation MUST revoke and notify subscribers
-      const revResult = await notifyScopeRevokedIfNeeded(403, {
+      // 2. Ordinary permission refusal (e.g. FOLIO.SCOPE_DENIED or bare 403) must NOT revoke workspace scope
+      const plainDeniedResult = notifyScopeRevokedIfNeeded(403, {
+        code: "FOLIO.SCOPE_DENIED",
+        detail: "Caller is not permitted for this action",
+      });
+      expect(plainDeniedResult).toBe(false);
+      expect(notifyScopeRevokedIfNeeded(403, { detail: "Forbidden" })).toBe(
+        false
+      );
+      expect(events).toHaveLength(0);
+      expect(
+        workspaceDestinationRegistry.isScopeRevoked({
+          department: "assure",
+          siteId: "SITE-101",
+        })
+      ).toBe(false);
+
+      // 3. Explicit HTTP 403 authority revocation MUST revoke and notify subscribers
+      const revResult = notifyScopeRevokedIfNeeded(403, {
         code: "K.Authority.Revoked",
         detail: "Site grant revoked",
       });
@@ -432,6 +449,20 @@ describe("2+8 Canonical Namespaces, Scope-Forwarding Legacy Redirects & Product 
           siteId: "SITE-101",
         })
       ).toBe(true);
+
+      // 4. Passing re-check restores the scope so the user can return without a full page reload
+      expect(
+        workspaceDestinationRegistry.clearScopeRevocation({
+          department: "assure",
+          siteId: "SITE-101",
+        })
+      ).toBe(true);
+      expect(
+        workspaceDestinationRegistry.isScopeRevoked({
+          department: "assure",
+          siteId: "SITE-101",
+        })
+      ).toBe(false);
     } finally {
       unsub();
       workspaceDestinationRegistry.clearRevocations();

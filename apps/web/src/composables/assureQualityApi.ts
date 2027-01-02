@@ -6,9 +6,9 @@ import {
 import type { components, paths } from "../api/generated/assure";
 
 export interface CoreAuthorityBatchEvaluateResponse {
-  actorId?: string;
-  tenantCode?: string;
-  scopeKey?: string | null;
+  actor_id?: string;
+  tenant_code?: string;
+  scope_key?: string | null;
   capabilities?: Record<string, boolean>;
 }
 
@@ -131,7 +131,7 @@ export const assureQualityApi = {
           method: "POST",
           body: {
             capabilities: [...capabilities],
-            scopeKey: scopeKey ?? null,
+            scope_key: scopeKey ?? null,
           },
         }
       );

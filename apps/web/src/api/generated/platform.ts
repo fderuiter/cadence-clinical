@@ -115,7 +115,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional scope. */
+    /** Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional study, site, or scope key. */
     post: operations["EvaluateCoreAuthorityBatch"];
     delete?: never;
     options?: never;
@@ -279,6 +279,8 @@ export interface components {
     Platform_CoreAuthorityBatchEvaluateRequest: {
       capabilities: string[];
       scope_key?: null | string;
+      study_code?: null | string;
+      site_id?: null | string;
     };
     Platform_CoreAuthorityBatchEvaluateResponse: {
       actor_id: string;

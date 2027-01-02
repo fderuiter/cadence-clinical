@@ -16,7 +16,6 @@ import { buildProductSwitcherItemsFromRegistry } from "./productSwitcher";
 import { registerProductLandingResolver } from "./redirectHelpers";
 import {
   buildContextIdentityKey,
-  computeCanonicalAdmissionDigest,
   firstAuthorizedKey,
   getAtlasPriorityKeys,
   isAuthorizedForDeclaration,
@@ -90,6 +89,9 @@ export function createDestinationRegistry(
   };
   const getActiveContext = () => activeContext;
   const clearRevocations = () => revocations.clear();
+  const clearScopeRevocation = (
+    context: Pick<DestinationContextIdentity, "department" | "siteId">
+  ) => revocations.delete(scopeRevocationKey(context));
   const subscribeRevocations = (listener: RevocationListener) => {
     revocationListeners.add(listener);
     return () => revocationListeners.delete(listener);
@@ -252,6 +254,7 @@ export function createDestinationRegistry(
     revokeGrant,
     subscribeRevocations,
     clearRevocations,
+    clearScopeRevocation,
     isScopeRevoked,
     resolve,
     resolveProductLanding,

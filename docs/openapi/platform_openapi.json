@@ -176,7 +176,7 @@
         "tags": [
           "Core Platform"
         ],
-        "summary": "Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional scope.",
+        "summary": "Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional study, site, or scope key.",
         "operationId": "EvaluateCoreAuthorityBatch",
         "requestBody": {
           "content": {
@@ -685,6 +685,18 @@
             }
           },
           "scope_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_id": {
             "type": [
               "null",
               "string"
