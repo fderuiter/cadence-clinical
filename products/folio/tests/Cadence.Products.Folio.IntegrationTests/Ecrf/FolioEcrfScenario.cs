@@ -121,7 +121,7 @@ internal sealed class FolioEcrfScenario(FolioEcrfPostgresFixture fixture)
         OrganizationId sponsor = await db.Studies.AsNoTracking().Where(s => s.Id == study).Select(s => s.SponsorId).SingleAsync(ct).ConfigureAwait(false);
         string suffix = Guid.NewGuid().ToString("N")[..10];
         var site = new Site(SiteId.New(), tenant, sponsor, $"SITE-{suffix}", "Memorial Hospital", "US", FolioEcrfPostgresFixture.ActorId, "Seeded for test");
-        var studySite = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Selected", FolioEcrfPostgresFixture.ActorId, "Seeded for test");
+        var studySite = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Active", FolioEcrfPostgresFixture.ActorId, "Seeded for test");
         await fixture.SeedAsync(site, studySite).ConfigureAwait(false);
         return studySite.Id;
     }

@@ -33,6 +33,7 @@ namespace Cadence.Kernel.Commands;
     nameof(CollectionErrors.SpecUnknown),
     nameof(CollectionErrors.DuplicateSingletonInstance))]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked), nameof(ObservationErrors.ParticipantWithdrawn))]
+[RaisesKernelErrors(typeof(ExecutionErrors), nameof(ExecutionErrors.StudySiteNotActive))]
 public sealed record OpenCollectionInstance(
     TenantId TenantId,
     CollectionInstanceId CollectionInstanceId,
@@ -64,6 +65,7 @@ public sealed record OpenCollectionInstance(
 [RaisesKernelErrors(typeof(CollectionErrors), nameof(CollectionErrors.ValuesInvalid), nameof(CollectionErrors.RevisionStale))]
 [RaisesKernelErrors(
     typeof(ObservationErrors), nameof(ObservationErrors.Locked), nameof(ObservationErrors.ObservedAtInvalid), nameof(ObservationErrors.ParticipantWithdrawn))]
+[RaisesKernelErrors(typeof(ExecutionErrors), nameof(ExecutionErrors.StudySiteNotActive))]
 public sealed record RecordCollectedValues(
     TenantId TenantId,
     CollectionInstanceId CollectionInstanceId,

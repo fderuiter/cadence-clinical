@@ -11,11 +11,15 @@ using Cadence.Core.GxP.Commands;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Database.Tenancy;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Core.GxP.Execution;
 
@@ -162,15 +166,45 @@ public interface IGxPEnrollmentService
     Task<int> CountScreeningEnrollmentsAsync(ClinicalTenantId tenantId, ClinicalStudyId studyId, CancellationToken cancellationToken = default);
 }
 
-internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAuditService auditService) : IGxPEnrollmentService
+/// <summary>Thrown when screening or enrollment is attempted at a study site that is not active.</summary>
+public sealed class GxPSiteNotActiveException(string message) : InvalidOperationException(message)
 {
-    private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    /// <summary>Canonical Kernel refusal error code for inactive study sites.</summary>
+    public const string SiteNotActiveCode = "K.Execution.StudySiteNotActive";
+}
+
+internal sealed class InMemoryGxPEnrollmentService : IGxPEnrollmentService
+{
+    private readonly IGxPClock _clock;
+    private readonly IGxPMerkleAuditService _auditService;
+    private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly ISiteActivationGate? _siteActivationGate;
     private readonly ConcurrentDictionary<string, object> _studyGates = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GxPEnrollmentRecord> _enrollments = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _studyEnrollmentSequences = new(StringComparer.Ordinal);
 
-    public Task<GxPEnrollmentRecord> ScreenAsync(GxPCallerContext caller, GxPScreenEnrollmentRequest request, CancellationToken cancellationToken = default)
+    [ActivatorUtilitiesConstructor]
+    public InMemoryGxPEnrollmentService(
+        IGxPClock clock,
+        IGxPMerkleAuditService auditService,
+        IServiceScopeFactory? scopeFactory = null)
+    {
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+        _scopeFactory = scopeFactory;
+    }
+
+    internal InMemoryGxPEnrollmentService(
+        IGxPClock clock,
+        IGxPMerkleAuditService auditService,
+        ISiteActivationGate? siteActivationGate)
+    {
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+        _siteActivationGate = siteActivationGate;
+    }
+
+    public async Task<GxPEnrollmentRecord> ScreenAsync(GxPCallerContext caller, GxPScreenEnrollmentRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
@@ -179,6 +213,8 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
         if (request.SiteId.IsEmpty) throw new ArgumentException("SiteId must be non-empty.", nameof(request));
         if (request.ParticipantId.IsEmpty) throw new ArgumentException("ParticipantId must be non-empty.", nameof(request));
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SubjectCode);
+
+        await EnsureSiteActivatedAsync(request.TenantId, request.StudyId, request.SiteId, cancellationToken).ConfigureAwait(false);
 
         string studyKey = StudyKey(request.TenantId, request.StudyId);
         lock (_studyGates.GetOrAdd(studyKey, static _ => new object()))
@@ -216,11 +252,11 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
                 throw new InvalidOperationException($"Enrollment '{enrollmentId:D}' already exists.");
             }
 
-            return Task.FromResult(record);
+            return record;
         }
     }
 
-    public Task<GxPEnrollmentRecord> ChangeStatusAsync(GxPCallerContext caller, GxPChangeEnrollmentStatusRequest request, CancellationToken cancellationToken = default)
+    public async Task<GxPEnrollmentRecord> ChangeStatusAsync(GxPCallerContext caller, GxPChangeEnrollmentStatusRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
@@ -231,6 +267,11 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
         if (!_enrollments.TryGetValue(enrollmentKey, out GxPEnrollmentRecord? current))
         {
             throw new KeyNotFoundException($"Enrollment '{request.EnrollmentId:D}' was not found for tenant '{request.TenantId}'.");
+        }
+
+        if (request.TargetStatus == GxPEnrollmentStatus.Enrolled)
+        {
+            await EnsureSiteActivatedAsync(current.TenantId, current.StudyId, current.SiteId, cancellationToken).ConfigureAwait(false);
         }
 
         string studyKey = StudyKey(current.TenantId, current.StudyId);
@@ -281,7 +322,48 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
             };
 
             _enrollments[enrollmentKey] = updated;
-            return Task.FromResult(updated);
+            return updated;
+        }
+    }
+
+    private async Task EnsureSiteActivatedAsync(
+        ClinicalTenantId tenantId,
+        ClinicalStudyId studyId,
+        ClinicalSiteId siteId,
+        CancellationToken cancellationToken)
+    {
+        if (_siteActivationGate is not null)
+        {
+            SiteActivationStatus status = await _siteActivationGate
+                .IsSiteActivatedAsync(TenantId.FromGuid(tenantId.Value), studyId.ToString(), siteId.ToString(), cancellationToken)
+                .ConfigureAwait(false);
+            if (!status.IsActivated)
+            {
+                throw new GxPSiteNotActiveException(status.Reason ?? $"Study site '{siteId}' in study '{studyId}' is not active.");
+            }
+
+            return;
+        }
+
+        if (_scopeFactory is null)
+        {
+            return;
+        }
+
+        await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+        using IDisposable? tenantBinding = scope.ServiceProvider.GetService<ITenantScope>()?.Bind(tenantId.Value);
+        ISiteActivationGate? gate = scope.ServiceProvider.GetService<ISiteActivationGate>();
+        if (gate is null)
+        {
+            return;
+        }
+
+        SiteActivationStatus scopedStatus = await gate
+            .IsSiteActivatedAsync(TenantId.FromGuid(tenantId.Value), studyId.ToString(), siteId.ToString(), cancellationToken)
+            .ConfigureAwait(false);
+        if (!scopedStatus.IsActivated)
+        {
+            throw new GxPSiteNotActiveException(scopedStatus.Reason ?? $"Study site '{siteId}' in study '{studyId}' is not active.");
         }
     }
 

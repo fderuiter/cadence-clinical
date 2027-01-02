@@ -107,4 +107,7 @@ public static class EffectivityErrors
 
     public static readonly KernelError NoEffectiveVersion =
         new("K.Effectivity.NoEffectiveVersion", 409, "A study site is activated only when a protocol version is effective there (K-TIME-4).");
+
+    public static readonly KernelError GreenlightNotSatisfied =
+        new("K.Effectivity.GreenlightNotSatisfied", 409, "A study site cannot be activated without Atlas eTMF completeness and certified 6-facet Part 11 greenlight.");
 }

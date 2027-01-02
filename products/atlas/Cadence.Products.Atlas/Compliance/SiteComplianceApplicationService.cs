@@ -12,6 +12,8 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Atlas.Startup;
@@ -31,7 +33,8 @@ public sealed partial class SiteComplianceApplicationService(
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
     IConfiguration? configuration = null,
-    IGxPClinicalWriteLock? writeLock = null) : IAtlasSiteComplianceService
+    IGxPClinicalWriteLock? writeLock = null,
+    ISiteActivationPropagator? activationPropagator = null) : IAtlasSiteComplianceService
 {
     private const string SiteComplianceEntityName = nameof(SiteComplianceCache);
     private const string SiteActivationMilestone = "SITE_ACTIVATION";
@@ -256,7 +259,7 @@ public sealed partial class SiteComplianceApplicationService(
         string trimmedReason = reasonForChange.Trim();
         DateTimeOffset now = clock.UtcNow;
 
-        return await db.ExecuteGxPProductWriteAsync<Result<bool>>(async ct =>
+        Result<DateTimeOffset> atlasCommit = await db.ExecuteGxPProductWriteAsync<Result<DateTimeOffset>>(async ct =>
         {
             SiteComplianceCache? gate = await db.SiteComplianceCaches
                 .FirstOrDefaultAsync(
@@ -325,7 +328,7 @@ public sealed partial class SiteComplianceApplicationService(
 
             if (!gate.MarkActivated(now, caller.ActorId))
             {
-                return true;
+                return gate.ActivatedAt ?? now;
             }
 
             gate.ReasonForChange = trimmedReason;
@@ -348,8 +351,38 @@ public sealed partial class SiteComplianceApplicationService(
                 now,
                 ct).ConfigureAwait(false);
 
-            return true;
+            return gate.ActivatedAt ?? now;
         }, cancellationToken).ConfigureAwait(false);
+
+        if (atlasCommit.IsFailure)
+        {
+            return atlasCommit.Error!;
+        }
+
+        if (activationPropagator is not null)
+        {
+            DateTimeOffset activationEpoch = atlasCommit.Value;
+            string idempotencyKey =
+                $"atlas-site-activate:{caller.TenantId.Value:D}:{studyCode.Value.Trim().ToUpperInvariant()}:{siteCode.Value.Trim().ToUpperInvariant()}:{activationEpoch.UtcTicks}";
+            SiteActivationPropagationResult propagation = await activationPropagator.PropagateActivationAsync(
+                new SiteActivationPropagationRequest(
+                    TenantId.FromGuid(caller.TenantId.Value),
+                    studyCode.Value,
+                    siteCode.Value,
+                    caller.ActorId,
+                    idempotencyKey,
+                    trimmedReason),
+                cancellationToken).ConfigureAwait(false);
+            if (!propagation.Succeeded)
+            {
+                return await db.ExecuteGxPProductWriteAsync(
+                    ct => RecordPropagationBlockedAsync(
+                        caller, siteKey, request.StudyKey, trimmedReason, propagation, now, ct),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return true;
     }
 
     public async Task<ComplianceStatusResponse> GetComplianceStatusAsync(

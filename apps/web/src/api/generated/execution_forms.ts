@@ -1149,7 +1149,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Collection.DuplicateSingletonInstance`, `K.Collection.NoGoverningVersion`, `K.Command.IdempotencyConflict`, `K.Observation.ParticipantWithdrawn`, `K.Recovery.WriteAuthorityFenced`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Collection.DuplicateSingletonInstance`, `K.Collection.NoGoverningVersion`, `K.Command.IdempotencyConflict`, `K.Execution.StudySiteNotActive`, `K.Observation.ParticipantWithdrawn`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -1278,7 +1278,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["ExecutionForms_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Collection.RevisionStale`, `K.Command.IdempotencyConflict`, `K.Observation.ParticipantWithdrawn`, `K.Recovery.WriteAuthorityFenced`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Collection.RevisionStale`, `K.Command.IdempotencyConflict`, `K.Execution.StudySiteNotActive`, `K.Observation.ParticipantWithdrawn`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;

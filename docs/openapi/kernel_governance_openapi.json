@@ -1664,7 +1664,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Effectivity.NoEffectiveVersion\u0060, \u0060K.Effectivity.StudySiteAlreadyActive\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Effectivity.GreenlightNotSatisfied\u0060, \u0060K.Effectivity.NoEffectiveVersion\u0060, \u0060K.Effectivity.StudySiteAlreadyActive\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1707,6 +1707,10 @@
           },
           {
             "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Effectivity.GreenlightNotSatisfied",
             "status": 409
           },
           {

@@ -387,7 +387,12 @@ public sealed class AtlasDelegationAndIsolationTests
         [
             "Cadence.Products.Allocate",
             "Cadence.Apps.",
-            "Cadence.Kernel.",
+            "Cadence.Kernel.Domain",
+            "Cadence.Kernel.Application",
+            "Cadence.Kernel.Persistence",
+            "Cadence.Kernel.Api",
+            "Cadence.Kernel.Host",
+            "Cadence.Kernel.Modules",
             "Cadence.Database",
             "Cadence.Security",
             "Cadence.Compliance",

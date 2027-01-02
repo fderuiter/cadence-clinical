@@ -1285,7 +1285,7 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
 
         string siteCode = $"SITE-{Guid.NewGuid().ToString("N")[..6]}";
         var site = new Site(SiteId.New(), tenant, sponsor, siteCode, "Site 728", "US", KernelPostgresFixture.ActorId, "Seed site");
-        var studySite = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Selected", KernelPostgresFixture.ActorId, "Seed study site");
+        var studySite = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Active", KernelPostgresFixture.ActorId, "Seed study site");
         await fixture.SeedAsync(site, studySite);
         return (tenant, study, studySite.Id, studyCode, siteCode);
     }

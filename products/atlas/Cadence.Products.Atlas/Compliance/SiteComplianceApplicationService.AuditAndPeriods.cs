@@ -5,10 +5,13 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Kernel.Execution;
+using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Atlas.Startup;
 
@@ -271,6 +274,148 @@ public sealed partial class SiteComplianceApplicationService
         }
 
         return facets;
+    }
+
+    public async Task<SiteActivationReadinessResponse> VerifyActivationReadinessAsync(
+        ClinicalTenantId tenantKey,
+        string studyKey,
+        string siteKey,
+        string? studyCode,
+        string? siteCode,
+        CancellationToken cancellationToken)
+    {
+        if (tenantKey.IsEmpty || string.IsNullOrWhiteSpace(studyKey) || string.IsNullOrWhiteSpace(siteKey))
+        {
+            return new SiteActivationReadinessResponse(
+                IsEligible: false,
+                EtmfComplete: false,
+                GreenlightCertified: false,
+                UnfulfilledFacets: ["Scope: Tenant, study, and site identifiers are required."],
+                Reason: "Tenant, study, and site identifiers are required to verify site activation readiness.");
+        }
+
+        string primaryStudy = !string.IsNullOrWhiteSpace(studyCode) ? studyCode.Trim() : studyKey.Trim();
+        string primarySite = !string.IsNullOrWhiteSpace(siteCode) ? siteCode.Trim() : siteKey.Trim();
+
+        SiteComplianceCache? gate = await FindComplianceCacheAsync(
+            tenantKey, primaryStudy, primarySite, studyKey.Trim(), siteKey.Trim(), cancellationToken).ConfigureAwait(false);
+        AtlasSiteGreenlightRecord? greenlight = await FindGreenlightRecordAsync(
+            tenantKey, primaryStudy, primarySite, cancellationToken).ConfigureAwait(false);
+        if (greenlight is null
+            && (!string.Equals(primaryStudy, studyKey.Trim(), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(primarySite, siteKey.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            greenlight = await FindGreenlightRecordAsync(
+                tenantKey, studyKey.Trim(), siteKey.Trim(), cancellationToken).ConfigureAwait(false);
+        }
+
+        DateTimeOffset now = clock.UtcNow;
+        bool etmfComplete = gate is { IsComplete: true };
+        bool greenlightCertified = IsGreenlightCertifiedWithValidToken(greenlight, primaryStudy, primarySite, now);
+        if (etmfComplete && greenlightCertified)
+        {
+            return new SiteActivationReadinessResponse(
+                IsEligible: true,
+                EtmfComplete: true,
+                GreenlightCertified: true,
+                UnfulfilledFacets: []);
+        }
+
+        IReadOnlyList<string> missingDocuments = gate?.MissingDocuments ?? Array.Empty<string>();
+        IReadOnlyList<string> unfulfilledFacets = BuildBlockedActivationFacets(
+            etmfComplete, missingDocuments, greenlight, greenlightCertified);
+        string reason = (etmfComplete, greenlightCertified) switch
+        {
+            (false, false) => $"Site {primarySite} is missing both required eTMF compliance documents and certified 6-facet greenlight approval.",
+            (false, true) => $"Site {primarySite} is missing required eTMF compliance documents and cannot be activated.",
+            _ => $"Site {primarySite} does not hold a valid Part 11 certified 6-facet greenlight record and cannot be activated.",
+        };
+        return new SiteActivationReadinessResponse(
+            IsEligible: false,
+            EtmfComplete: etmfComplete,
+            GreenlightCertified: greenlightCertified,
+            UnfulfilledFacets: unfulfilledFacets,
+            Reason: reason);
+    }
+
+    private async Task<SiteComplianceCache?> FindComplianceCacheAsync(
+        ClinicalTenantId tenantId,
+        string primaryStudy,
+        string primarySite,
+        string fallbackStudy,
+        string fallbackSite,
+        CancellationToken cancellationToken)
+    {
+        var primaryStudyCode = new AtlasStudyCode(primaryStudy);
+        var primarySiteCode = new AtlasSiteCode(primarySite);
+        SiteComplianceCache? found = await db.SiteComplianceCaches
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                c => c.TenantId == tenantId
+                    && c.StudyCode == primaryStudyCode
+                    && c.SiteCode == primarySiteCode
+                    && c.Milestone == SiteActivationMilestone,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (found is not null
+            || (string.Equals(primaryStudy, fallbackStudy, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(primarySite, fallbackSite, StringComparison.OrdinalIgnoreCase)))
+        {
+            return found;
+        }
+
+        var fallbackStudyCode = new AtlasStudyCode(fallbackStudy);
+        var fallbackSiteCode = new AtlasSiteCode(fallbackSite);
+        return await db.SiteComplianceCaches
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                c => c.TenantId == tenantId
+                    && c.StudyCode == fallbackStudyCode
+                    && c.SiteCode == fallbackSiteCode
+                    && c.Milestone == SiteActivationMilestone,
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<Result<bool>> RecordPropagationBlockedAsync(
+        GxPCallerContext caller,
+        string siteKey,
+        string studyKey,
+        string trimmedReason,
+        SiteActivationPropagationResult propagation,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        string errorCode = string.IsNullOrWhiteSpace(propagation.ErrorCode)
+            ? "KERNEL_ACTIVATION_REJECTED"
+            : propagation.ErrorCode;
+        string errorDetail = string.IsNullOrWhiteSpace(propagation.ErrorMessage)
+            ? $"Core Kernel rejected activation for site '{siteKey}' in study '{studyKey}'."
+            : propagation.ErrorMessage;
+        string blockedJson = JsonSerializer.Serialize(new
+        {
+            site_key = siteKey,
+            study_key = studyKey,
+            kernel_error_code = errorCode,
+            kernel_error_detail = errorDetail,
+        });
+
+        await RecordMerkleAuditAsync(
+            caller,
+            "BLOCKED_ACTIVATION",
+            siteKey,
+            trimmedReason,
+            blockedJson,
+            now,
+            cancellationToken).ConfigureAwait(false);
+
+        return propagation.StatusCode switch
+        {
+            404 => DomainError.NotFound(errorCode, errorDetail),
+            403 => DomainError.Forbidden(errorCode, errorDetail),
+            422 => DomainError.Validation(errorCode, errorDetail),
+            _ => DomainError.Conflict(errorCode, errorDetail),
+        };
     }
 
     private static void ValidateCaller(GxPCallerContext caller, string reasonForChange)

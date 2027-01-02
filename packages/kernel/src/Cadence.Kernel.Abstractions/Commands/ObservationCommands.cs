@@ -31,6 +31,7 @@ namespace Cadence.Kernel.Commands;
     nameof(ObservationErrors.ObservedAtInvalid),
     nameof(ObservationErrors.Locked),
     nameof(ObservationErrors.ParticipantWithdrawn))]
+[RaisesKernelErrors(typeof(ExecutionErrors), nameof(ExecutionErrors.StudySiteNotActive))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RecordObservation(
     TenantId TenantId,

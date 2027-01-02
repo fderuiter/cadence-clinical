@@ -14,7 +14,8 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
-using Cadence.Products.Atlas.Contracts;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
@@ -34,7 +35,7 @@ public sealed partial class BeaconSubjectService(
     IGxPMerkleAuditService<BeaconDbContext> auditService,
     IDemographicsEncryptionService encryption,
     IGxPEnrollmentService? enrollmentService = null,
-    IAtlasSiteComplianceService? atlasCompliance = null,
+    ISiteActivationGate? siteActivationGate = null,
     IGxPClinicalWriteLock? writeLock = null,
     IGxPIdentityResidencyPort? residencyPort = null) : IBeaconSubjectService
 {
@@ -74,6 +75,18 @@ public sealed partial class BeaconSubjectService(
         var studyCode = new BeaconStudyCode(request.StudyKey.Trim());
         var subjectCode = new BeaconSubjectCode(request.SubjectCode.Trim());
         BeaconSiteCode? siteCode = string.IsNullOrEmpty(request.SiteKey) ? null : new BeaconSiteCode(request.SiteKey.Trim());
+
+        if (siteCode is { } screeningSite && siteActivationGate is not null)
+        {
+            SiteActivationStatus activation = await siteActivationGate
+                .IsSiteActivatedAsync(TenantId.FromGuid(caller.TenantId.Value), studyCode.Value, screeningSite.Value, ct)
+                .ConfigureAwait(false);
+            if (!activation.IsActivated)
+            {
+                return SubjectErrors.BlockedEnrollment(screeningSite, activation.Reason);
+            }
+        }
+
         BeaconSubjectId subjectId = BeaconSubjectId.New();
         string? encryptedDemo = EncryptDemographicsPayload(caller.TenantId, subjectId, request.Demographics);
 
@@ -297,6 +310,17 @@ public sealed partial class BeaconSubjectService(
                 && !await writeLock.IsWritableAsync(subject.StudyCode.Value, targetSite.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' site '{targetSite.Value}' is locked.");
+            }
+
+            if (siteActivationGate is not null)
+            {
+                SiteActivationStatus activation = await siteActivationGate
+                    .IsSiteActivatedAsync(TenantId.FromGuid(caller.TenantId.Value), subject.StudyCode.Value, targetSite.Value, token)
+                    .ConfigureAwait(false);
+                if (!activation.IsActivated)
+                {
+                    return SubjectErrors.BlockedEnrollment(targetSite, activation.Reason);
+                }
             }
 
             string? previousSite = subject.SiteCode?.Value;

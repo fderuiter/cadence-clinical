@@ -14,6 +14,8 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -68,6 +70,18 @@ public sealed class PostgresGxPEnrollmentService(
         {
             throw new GxPClinicalScopeLockedException(
                 $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{request.StudyId}' site '{request.SiteId}' subject '{subjectCode}' is locked.");
+        }
+
+        ISiteActivationGate? siteActivationGate = scope.ServiceProvider.GetService<ISiteActivationGate>();
+        if (siteActivationGate is not null)
+        {
+            SiteActivationStatus activation = await siteActivationGate
+                .IsSiteActivatedAsync(TenantId.FromGuid(request.TenantId.Value), request.StudyId.ToString(), request.SiteId.ToString(), cancellationToken)
+                .ConfigureAwait(false);
+            if (!activation.IsActivated)
+            {
+                throw new GxPSiteNotActiveException(activation.Reason ?? $"Study site '{request.SiteId}' in study '{request.StudyId}' is not active.");
+            }
         }
 
         CoreAuthorityDbContext db = scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>();
@@ -178,6 +192,7 @@ public sealed class PostgresGxPEnrollmentService(
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         using IDisposable? tenantBinding = scope.ServiceProvider.GetService<ITenantScope>()?.Bind(request.TenantId.Value);
         IGxPClinicalWriteLock? lockGuard = scope.ServiceProvider.GetService<IGxPClinicalWriteLock>();
+        ISiteActivationGate? siteActivationGate = scope.ServiceProvider.GetService<ISiteActivationGate>();
         CoreAuthorityDbContext db = scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>();
 
         return await db.ExecuteInTransactionAsync(
@@ -210,6 +225,17 @@ public sealed class PostgresGxPEnrollmentService(
                 if (!GxPEnrollmentTransitions.IsAllowed(currentStatus, request.TargetStatus))
                 {
                     throw new InvalidOperationException($"Enrollment '{entity.EnrollmentId:D}' cannot transition from '{currentStatus}' to '{request.TargetStatus}'.");
+                }
+
+                if (request.TargetStatus == GxPEnrollmentStatus.Enrolled && siteActivationGate is not null)
+                {
+                    SiteActivationStatus activation = await siteActivationGate
+                        .IsSiteActivatedAsync(TenantId.FromGuid(entity.TenantId.Value), entity.StudyId.ToString(), entity.SiteId.ToString(), ct)
+                        .ConfigureAwait(false);
+                    if (!activation.IsActivated)
+                    {
+                        throw new GxPSiteNotActiveException(activation.Reason ?? $"Study site '{entity.SiteId}' in study '{entity.StudyId}' is not active.");
+                    }
                 }
 
                 DateTimeOffset nowUtc = _clock.UtcNow;

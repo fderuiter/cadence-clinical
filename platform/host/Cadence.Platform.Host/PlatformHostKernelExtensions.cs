@@ -97,6 +97,9 @@ internal static class PlatformHostKernelExtensions
             connectionString,
             options => new ExecutionModuleDbContext(options));
         services.Replace(ServiceDescriptor.Singleton<IClinicalFormScopeResolver, PlatformClinicalFormScopeResolver>());
+        services.TryAddScoped<ISiteGreenlightVerifier, PlatformHostSiteGreenlightVerifier>();
+        services.TryAddScoped<ISiteActivationGate, PlatformHostSiteActivationGate>();
+        services.TryAddScoped<ISiteActivationPropagator, PlatformHostSiteActivationPropagator>();
         services.AddKernelGrantVisibility();
         services.Replace(ServiceDescriptor.Singleton<IGxPIdentityResidencyPort, KernelIdentityResidencyPort>());
         bool hasRemoteKernel = Uri.TryCreate(configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)

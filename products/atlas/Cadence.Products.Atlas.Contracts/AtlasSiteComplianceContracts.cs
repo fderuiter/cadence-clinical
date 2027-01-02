@@ -150,6 +150,14 @@ public sealed record EtmfCompletenessBatchWebhookPayload(
     string Milestone,
     IReadOnlyList<EtmfSiteCompletenessItem> Sites);
 
+/// <summary>Result of verifying Atlas eTMF completeness and certified 6-facet Part 11 greenlight readiness.</summary>
+public sealed record SiteActivationReadinessResponse(
+    bool IsEligible,
+    bool EtmfComplete,
+    bool GreenlightCertified,
+    IReadOnlyList<string> UnfulfilledFacets,
+    string? Reason = null);
+
 /// <summary>Application service contract for eTMF completeness cache, site activation, and bitemporal compliance reads.</summary>
 public interface IAtlasSiteComplianceService
 {
@@ -192,4 +200,19 @@ public interface IAtlasSiteComplianceService
         DateTimeOffset validAt,
         DateTimeOffset knownAt,
         CancellationToken cancellationToken);
+
+    /// <summary>Verifies Atlas eTMF completeness and certified 6-facet Part 11 greenlight readiness for Core Kernel activation gating.</summary>
+    Task<SiteActivationReadinessResponse> VerifyActivationReadinessAsync(
+        ClinicalTenantId tenantKey,
+        string studyKey,
+        string siteKey,
+        string? studyCode,
+        string? siteCode,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new SiteActivationReadinessResponse(
+            IsEligible: false,
+            EtmfComplete: false,
+            GreenlightCertified: false,
+            UnfulfilledFacets: ["GreenlightVerification: Readiness verification is not configured."],
+            Reason: "Atlas site activation readiness verification is not configured."));
 }

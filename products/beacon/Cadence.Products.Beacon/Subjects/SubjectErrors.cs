@@ -34,8 +34,12 @@ public static class SubjectErrors
     public static DomainError SoftDeleteBlocked() =>
         DomainError.Forbidden("SOFT_DELETE_BLOCKED", "Demographics cannot be deleted post-randomization.");
 
-    public static DomainError BlockedEnrollment(BeaconSiteCode? siteCode) =>
-        DomainError.Validation("BLOCKED_ENROLLMENT", $"Subject enrollment blocked: Site {siteCode} is not compliant.");
+    public static DomainError BlockedEnrollment(BeaconSiteCode? siteCode, string? detail = null) =>
+        DomainError.Validation(
+            "BLOCKED_ENROLLMENT",
+            string.IsNullOrWhiteSpace(detail)
+                ? $"Subject enrollment blocked: Site {siteCode} is not compliant or activated."
+                : detail);
 
     public static DomainError ReconsentRequired(string versionTag, string subjectCode, string visitId) =>
         DomainError.Conflict("RECONSENT_REQUIRED",
