@@ -7,11 +7,13 @@ import { fileURLToPath } from "url";
 import { createStripMockWorkerInProdPlugin } from "../../scripts/vite-strip-mock-worker.mjs";
 import {
   buildModeAwareCspContent,
+  computeSha384Sri,
   configureVitePreviewTimeouts,
   createSameOriginApiInDevPlugin,
   createThemeBootstrapPlugin,
   createViteGatewayProxy,
   injectHoistedCspMeta as injectHoistedWebCspMeta,
+  injectSubresourceIntegrity,
   resolveMergedViteEnv,
   resolveViteOidcOrigin as resolveWebOidcOrigin,
 } from "../../scripts/vite-hoist-csp.mjs";
@@ -39,7 +41,12 @@ const LIVE_PROXY_RULES = {
   },
 };
 
-export { injectHoistedWebCspMeta, resolveWebOidcOrigin };
+export {
+  computeSha384Sri,
+  injectHoistedWebCspMeta,
+  injectSubresourceIntegrity,
+  resolveWebOidcOrigin,
+};
 
 export function buildWebCspContent(options = {}) {
   return buildModeAwareCspContent(options, {
@@ -219,6 +226,15 @@ export default defineConfig({
           const outDir = outputOptions?.dir
             ? path.resolve(__dirname, outputOptions.dir)
             : path.resolve(__dirname, resolvedOutDir);
+          const emittedIndexPath = path.join(outDir, "index.html");
+          if (fs.existsSync(emittedIndexPath)) {
+            const rawIndexHtml = fs.readFileSync(emittedIndexPath, "utf8");
+            fs.writeFileSync(
+              emittedIndexPath,
+              injectSubresourceIntegrity(rawIndexHtml, outDir, resolvedBase),
+              "utf8"
+            );
+          }
           const emittedSsoPath = path.join(outDir, "silent-check-sso.html");
           if (fs.existsSync(emittedSsoPath)) {
             const rawSsoHtml = fs.readFileSync(emittedSsoPath, "utf8");

@@ -8,6 +8,7 @@ import {
 import type { DeclSeed } from "../routeTypes";
 import {
   AUDIT_ROLES,
+  BEACON_ADMIN_ROLES,
   CEC_ADJUDICATION_ROLES,
   CLINICAL_OPERATIONS_ROLES,
   CTMS_ROUTE_ROLES,
@@ -20,6 +21,7 @@ import {
   OBSERVATION_ROUTE_ROLES,
   QUALITY_ROLES,
   SSU_ROUTE_ROLES,
+  STAFF_HUB_ROLES,
   STUDY_CLOSEOUT_READ_ROLES,
 } from "../workspaceRoles";
 
@@ -71,7 +73,7 @@ export const routes: readonly RouteRecordRaw[] = [
     "icf-builder",
     "/beacon-admin/icf-builder",
     "beacon",
-    null,
+    BEACON_ADMIN_ROLES,
     {
       requiresI18n: true,
     }
@@ -205,40 +207,47 @@ export const routes: readonly RouteRecordRaw[] = [
   },
   r("/etmf", "etmf", "/atlas/etmf", "atlas", ETMF_ROUTE_ROLES),
   r("/quality", "quality", "/assure/quality", "assure", QUALITY_ROLES),
-  r("/tickets", "tickets", "/atlas/tickets", "atlas"),
+  r("/tickets", "tickets", "/atlas/tickets", "atlas", STAFF_HUB_ROLES),
   {
     path: "/documents",
     name: "documents",
     component: () => import("../../views/DocumentsHubView.vue"),
-    meta: { requiresAuth: true, product: "atlas" },
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: ETMF_ROUTE_ROLES,
+    },
   },
-  r("/knowledge", "knowledge", "/assure/knowledge", "assure"),
-  r("/training", "training", "/atlas/training", "atlas"),
+  r("/knowledge", "knowledge", "/assure/knowledge", "assure", STAFF_HUB_ROLES),
+  r("/training", "training", "/atlas/training", "atlas", STAFF_HUB_ROLES),
   {
     path: "/participant-wallet",
     name: "participant-wallet",
     component: () => import("../../views/ParticipantWalletView.vue"),
-    meta: { requiresAuth: true, product: "atlas" },
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: CLINICAL_OPERATIONS_ROLES,
+    },
   },
-  r("/lay-summaries", "lay-summaries", "/beacon-admin/lay-summaries", "beacon"),
+  r(
+    "/lay-summaries",
+    "lay-summaries",
+    "/beacon-admin/lay-summaries",
+    "beacon",
+    STAFF_HUB_ROLES
+  ),
 ];
 
+const D = DESIGNER_ADMIN_ROLES;
+const C = CLINICAL_OPERATIONS_ROLES;
+const S = STAFF_HUB_ROLES;
+const B = BEACON_ADMIN_ROLES;
+
 export const destinationSeeds: readonly DeclSeed[] = [
-  [101, "mdr", "/blueprint/mdr", "blueprint", DESIGNER_ADMIN_ROLES],
-  [
-    102,
-    "digitization",
-    "/blueprint/digitization",
-    "blueprint",
-    DESIGNER_ADMIN_ROLES,
-  ],
-  [
-    103,
-    "amendment-diff",
-    "/blueprint/amendments",
-    "blueprint",
-    CLINICAL_OPERATIONS_ROLES,
-  ],
+  [101, "mdr", "/blueprint/mdr", "blueprint", D],
+  [102, "digitization", "/blueprint/digitization", "blueprint", D],
+  [103, "amendment-diff", "/blueprint/amendments", "blueprint", C],
   [104, "ecrf", "/folio/ecrf", "folio", ECRF_ROUTE_ROLES, true],
   [
     105,
@@ -247,27 +256,27 @@ export const destinationSeeds: readonly DeclSeed[] = [
     "folio",
     OBSERVATION_ROUTE_ROLES,
   ],
-  [106, "rules", "/folio/rules", "folio", DESIGNER_ADMIN_ROLES],
+  [106, "rules", "/folio/rules", "folio", D],
   [107, "coding", "/folio/coding", "folio", DATA_GOVERNANCE_ROLES],
   [108, "data-lock", "/folio/data-lock", "folio", STUDY_CLOSEOUT_READ_ROLES],
   [109, "ctms", "/atlas/ctms", "atlas", CTMS_ROUTE_ROLES],
   [110, "ssu", "/atlas/ssu", "atlas", SSU_ROUTE_ROLES],
   [111, "etmf", "/atlas/etmf", "atlas", ETMF_ROUTE_ROLES],
-  [112, "tickets", "/atlas/tickets", "atlas"],
-  [113, "training", "/atlas/training", "atlas"],
-  [114, "icf-builder", "/beacon-admin/icf-builder", "beacon", [], true],
+  [112, "tickets", "/atlas/tickets", "atlas", S],
+  [113, "training", "/atlas/training", "atlas", S],
+  [114, "icf-builder", "/beacon-admin/icf-builder", "beacon", B, true],
   [
     115,
     "econsent-authoring",
     "/beacon-admin/econsent-authoring",
     "beacon",
-    DESIGNER_ADMIN_ROLES,
+    D,
     true,
   ],
-  [116, "dct", "/beacon-admin/dct", "beacon", CLINICAL_OPERATIONS_ROLES],
-  [117, "lay-summaries", "/beacon-admin/lay-summaries", "beacon"],
+  [116, "dct", "/beacon-admin/dct", "beacon", C],
+  [117, "lay-summaries", "/beacon-admin/lay-summaries", "beacon", S],
   [118, "quality", "/assure/quality", "assure", QUALITY_ROLES],
-  [119, "knowledge", "/assure/knowledge", "assure"],
+  [119, "knowledge", "/assure/knowledge", "assure", S],
   [120, "audit", "/assure/audit", "assure", AUDIT_ROLES],
   [121, "auditor", "/assure/auditor", "assure", AUDIT_ROLES],
   [122, "exports", "/assure/exports", "assure", EXPORT_ROUTE_ROLES],

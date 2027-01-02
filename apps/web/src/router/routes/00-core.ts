@@ -108,6 +108,6 @@ export const routes: readonly RouteRecordRaw[] = [
 ];
 
 export const destinationSeeds: readonly DeclSeed[] = [
-  [60, "notifications", "/notifications", "core"],
-  [61, "overview", "/overview", "core"],
+  [60, "notifications", "/notifications", "core", [], false, true],
+  [61, "overview", "/overview", "core", [], false, true],
 ];

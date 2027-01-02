@@ -37,6 +37,7 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     path: "/studies/:studyCode?",
     requiresAuth: true,
     product: "blueprint",
+    hasRequiresRole: true,
   },
   {
     name: "blueprint-root",
@@ -146,12 +147,14 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     path: "/atlas/tickets",
     requiresAuth: true,
     product: "atlas",
+    hasRequiresRole: true,
   },
   {
     name: "atlas-training",
     path: "/atlas/training",
     requiresAuth: true,
     product: "atlas",
+    hasRequiresRole: true,
   },
   // 40-beacon-admin
   {
@@ -167,6 +170,7 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     requiresAuth: true,
     requiresI18n: true,
     product: "beacon",
+    hasRequiresRole: true,
   },
   {
     name: "beacon-econsent-authoring",
@@ -188,6 +192,7 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     path: "/beacon-admin/lay-summaries",
     requiresAuth: true,
     product: "beacon",
+    hasRequiresRole: true,
   },
   // 50-assure
   {
@@ -209,6 +214,7 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     path: "/assure/knowledge",
     requiresAuth: true,
     product: "assure",
+    hasRequiresRole: true,
   },
   {
     name: "assure-audit",
@@ -256,6 +262,7 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     requiresAuth: true,
     requiresI18n: true,
     product: "beacon",
+    hasRequiresRole: true,
   },
   {
     name: "econsent-authoring",
@@ -424,12 +431,14 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     hasBeforeEnter: true,
     requiresAuth: true,
     product: "atlas",
+    hasRequiresRole: true,
   },
   {
     name: "documents",
     path: "/documents",
     requiresAuth: true,
     product: "atlas",
+    hasRequiresRole: true,
   },
   {
     name: "knowledge",
@@ -437,6 +446,7 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     hasBeforeEnter: true,
     requiresAuth: true,
     product: "assure",
+    hasRequiresRole: true,
   },
   {
     name: "training",
@@ -444,12 +454,14 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     hasBeforeEnter: true,
     requiresAuth: true,
     product: "atlas",
+    hasRequiresRole: true,
   },
   {
     name: "participant-wallet",
     path: "/participant-wallet",
     requiresAuth: true,
     product: "atlas",
+    hasRequiresRole: true,
   },
   {
     name: "lay-summaries",
@@ -457,6 +469,7 @@ const EXPECTED_ROUTE_CATALOG: readonly RouteExpectation[] = [
     hasBeforeEnter: true,
     requiresAuth: true,
     product: "beacon",
+    hasRequiresRole: true,
   },
 ];
 

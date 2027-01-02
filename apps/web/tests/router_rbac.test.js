@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { router } from "../src/router";
+import { buildProductSwitcherItems } from "../src/router/destinationRegistry";
 import { setKeycloakClient } from "../src/auth/keycloak.js";
 import { useAuthStore } from "../src/stores/auth";
 import { useOnboardingStore } from "../src/stores/onboarding.js";
@@ -407,6 +408,43 @@ describe("Router OIDC & RBAC Navigation Guards", () => {
 
       // Should be redirected to /forbidden because real role doesn't have access to /mdr
       expect(router.currentRoute.value.path).toBe("/forbidden");
+    });
+  });
+
+  describe("WORK-NFR-701: Exhaustive 2+8 Fail-Closed Route & Product Switcher RBAC", () => {
+    it("hides all 5 staff product switcher items when authenticated user has an empty role set", () => {
+      const items = buildProductSwitcherItems({
+        roles: [],
+        scope: { studyCode: "CADENCE-101", siteId: "SITE-101" },
+        activeProduct: "blueprint",
+      });
+      expect(items).toEqual([]);
+    });
+
+    it("redirects authenticated users with an empty role set to /forbidden across all 8 previously unguarded routes", async () => {
+      const authStore = useAuthStore();
+      authStore.isAuthenticated = true;
+      authStore.rawRoles = [];
+
+      const guardedPaths = [
+        "/blueprint/studies",
+        "/atlas/tickets",
+        "/atlas/training",
+        "/beacon-admin/icf-builder",
+        "/beacon-admin/lay-summaries",
+        "/assure/knowledge",
+        "/documents",
+        "/participant-wallet",
+      ];
+
+      for (const path of guardedPaths) {
+        await router.push("/login");
+        await router.push(path);
+        expect(
+          router.currentRoute.value.path,
+          `Expected ${path} to fail closed to /forbidden for empty roles`
+        ).toBe("/forbidden");
+      }
     });
   });
 });

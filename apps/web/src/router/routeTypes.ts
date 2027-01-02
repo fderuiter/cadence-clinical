@@ -8,6 +8,7 @@ export type DeclSeed = readonly [
   product: CadenceRootProduct,
   roles?: readonly string[],
   requiresI18n?: boolean,
+  allowAuthenticatedBase?: boolean,
 ];
 
 export interface RouteModule {

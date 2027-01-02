@@ -7,7 +7,9 @@ import type {
 import { formatUtcTimestamp } from "./assureQualityFormatting";
 
 defineProps<{
-  canMutateStudy: boolean;
+  canEvaluateLockReadiness: boolean;
+  canEnforceLock: boolean;
+  canExportInspectionBinder: boolean;
   readiness: LockReadinessSnapshot | null;
   lockResult: StudyLockEnforcementResult | null;
   binderResult: InspectionBinderSummary | null;
@@ -76,12 +78,16 @@ const emit = defineEmits<{
           signing database lock.
         </p>
 
-        <div class="assure-rail-actions">
+        <div
+          v-if="canEvaluateLockReadiness || canEnforceLock"
+          class="assure-rail-actions"
+        >
           <button
+            v-if="canEvaluateLockReadiness"
             id="btn-evaluate-lock-readiness"
             type="button"
             class="assure-btn assure-btn-secondary"
-            :disabled="!canMutateStudy || evaluatingReadiness"
+            :disabled="evaluatingReadiness"
             @click="emit('evaluate-readiness')"
           >
             {{
@@ -89,10 +95,11 @@ const emit = defineEmits<{
             }}
           </button>
           <button
+            v-if="canEnforceLock"
             id="btn-execute-database-lock"
             type="button"
             class="assure-btn assure-btn-primary"
-            :disabled="!canMutateStudy || lockingStudy"
+            :disabled="lockingStudy"
             @click="emit('request-lock')"
           >
             {{ lockingStudy ? "Signing Lock..." : "Execute Database Lock" }}
@@ -129,12 +136,12 @@ const emit = defineEmits<{
           Requires electronic signature step-up and governed reason for change.
         </p>
 
-        <div class="assure-rail-actions">
+        <div v-if="canExportInspectionBinder" class="assure-rail-actions">
           <button
             id="btn-compile-inspection-binder"
             type="button"
             class="assure-btn assure-btn-primary"
-            :disabled="!canMutateStudy || assemblingBinder"
+            :disabled="assemblingBinder"
             @click="emit('request-binder')"
           >
             {{

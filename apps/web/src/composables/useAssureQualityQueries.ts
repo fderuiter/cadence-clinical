@@ -4,6 +4,8 @@ import {
   registerLogoutCleanup,
   registerSessionCacheClearHandler,
 } from "../auth/sessionCoordinator.js";
+import { hasRequiredRole } from "../canvas/paletteScope";
+import { isDemoBuild } from "../utils/demoMode";
 import {
   assureQualityApi,
   type AssembleAssureInspectionBinderInput,
@@ -22,6 +24,63 @@ import {
 export * from "./assureQualityApi";
 
 export const ASSURE_QUALITY_QUERY_KEY_PREFIX = "assure-quality";
+
+export const ASSURE_CAPABILITY_KEYS = Object.freeze([
+  "assure.ctq.write",
+  "assure.capa.write",
+  "assure.lock.readiness",
+  "assure.lock.enforce",
+  "assure.inspection.export",
+] as const);
+
+export interface AssureCapabilities {
+  readonly canWriteCtq: boolean;
+  readonly canWriteCapa: boolean;
+  readonly canEvaluateLockReadiness: boolean;
+  readonly canEnforceLock: boolean;
+  readonly canExportInspectionBinder: boolean;
+}
+
+export const EMPTY_ASSURE_CAPABILITIES: AssureCapabilities = Object.freeze({
+  canWriteCtq: false,
+  canWriteCapa: false,
+  canEvaluateLockReadiness: false,
+  canEnforceLock: false,
+  canExportInspectionBinder: false,
+});
+
+const DEMO_ASSURE_WRITE_ROLES: readonly string[] = Object.freeze([
+  "sponsor_admin",
+  "super_admin",
+  "data_manager",
+  "sponsor_designer",
+]);
+
+export function mapCapabilityRecordToAssureCapabilities(
+  record: Record<string, boolean> | null | undefined
+): AssureCapabilities {
+  if (!record) return EMPTY_ASSURE_CAPABILITIES;
+  return Object.freeze({
+    canWriteCtq: record["assure.ctq.write"] === true,
+    canWriteCapa: record["assure.capa.write"] === true,
+    canEvaluateLockReadiness: record["assure.lock.readiness"] === true,
+    canEnforceLock: record["assure.lock.enforce"] === true,
+    canExportInspectionBinder: record["assure.inspection.export"] === true,
+  });
+}
+
+export function resolveDemoAssureCapabilities(
+  roles: readonly string[]
+): AssureCapabilities {
+  const canMutate = hasRequiredRole(roles, DEMO_ASSURE_WRITE_ROLES);
+  return Object.freeze({
+    canWriteCtq: canMutate,
+    canWriteCapa: canMutate,
+    canEvaluateLockReadiness: canMutate,
+    canEnforceLock: hasRequiredRole(roles, ["sponsor_admin", "super_admin"]),
+    canExportInspectionBinder: canMutate,
+  });
+}
 
 export const assureQualityQueryClient = new QueryClient({
   defaultOptions: {
@@ -45,6 +104,40 @@ registerLogoutCleanup(clearAssureQualityQueryCache);
 registerSessionCacheClearHandler(() => {
   clearAssureQualityQueryCache();
 });
+
+export function useAssureCapabilitiesQuery(
+  studyKey: Ref<string | null>,
+  tenantKey: Ref<string>,
+  roles: Ref<readonly string[]>
+) {
+  return useQuery<AssureCapabilities>(
+    {
+      queryKey: computed(() => [
+        ASSURE_QUALITY_QUERY_KEY_PREFIX,
+        "capabilities",
+        tenantKey.value,
+        studyKey.value ?? "",
+        isDemoBuild() ? [...roles.value].sort().join(",") : "live",
+      ]),
+      enabled: computed(() => Boolean(studyKey.value && tenantKey.value)),
+      refetchOnWindowFocus: true,
+      queryFn: async () => {
+        if (!studyKey.value || !tenantKey.value) {
+          return EMPTY_ASSURE_CAPABILITIES;
+        }
+        if (isDemoBuild()) {
+          return resolveDemoAssureCapabilities(roles.value);
+        }
+        const evaluated = await assureQualityApi.evaluateCapabilities(
+          ASSURE_CAPABILITY_KEYS,
+          studyKey.value
+        );
+        return mapCapabilityRecordToAssureCapabilities(evaluated);
+      },
+    },
+    assureQualityQueryClient
+  );
+}
 
 export function useAssureCtqFactorsQuery(studyKey: Ref<string | null>) {
   return useQuery<CtqFactorSummary[]>(

@@ -6,9 +6,11 @@ import {
   STAFF_PRODUCT_DEFINITIONS,
   resolveProductFromRoute,
   buildProductSwitcherItems,
+  workspaceDestinationRegistry,
   type AdmittedDestinationDeclaration,
   type DestinationContextIdentity,
 } from "../src/router/destinationRegistry";
+import { notifyScopeRevokedIfNeeded } from "../src/api/authorization.js";
 import { router } from "../src/router";
 import { useAuthStore } from "../src/stores/auth";
 import * as productCatalog from "../src/catalog/productCatalog.js";
@@ -347,5 +349,92 @@ describe("2+8 Canonical Namespaces, Scope-Forwarding Legacy Redirects & Product 
     expect(TelehealthDtpView).toBeTruthy();
     expect(LaySummaryPortal).toBeTruthy();
     expect(QualityCockpitView).toBeTruthy();
+  });
+
+  it("WORK-ADR-703: rejects unverified runtime declarations, non-self origins, and tampered integrity digests", () => {
+    expect(() =>
+      workspaceDestinationRegistry.register(
+        makeDecl({
+          id: "runtime-unverified-1",
+          destinationKey: "assure-quality",
+          path: "/assure/quality",
+          product: "assure",
+          routeName: "assure-quality",
+          requiredRoles: ["sponsor_admin"],
+          origin: "self",
+          integrity: "sha256-tampered",
+        })
+      )
+    ).toThrow(/sealed production admission policy/i);
+
+    expect(() =>
+      workspaceDestinationRegistry.register(
+        makeDecl({
+          id: "decl-assure-quality",
+          destinationKey: "assure-quality",
+          path: "/assure/quality",
+          product: "assure",
+          routeName: "assure-quality",
+          requiredRoles: ["sponsor_admin"],
+          origin: "https://evil.example.org" as "self",
+        })
+      )
+    ).toThrow(/sealed production admission policy/i);
+  });
+
+  it("WORK-NFR-701: propagates HTTP 403 revocations into workspaceDestinationRegistry and ignores K.Subscription.Expired", async () => {
+    workspaceDestinationRegistry.clearRevocations();
+    workspaceDestinationRegistry.setActiveContext({
+      tenantId: "tenant-1",
+      department: "assure",
+      siteId: "SITE-101",
+      studyCode: "CADENCE-101",
+      roles: ["sponsor_admin"],
+    });
+
+    const events: Array<{
+      department: string;
+      siteId: string;
+      reason?: string;
+    }> = [];
+    const unsub = workspaceDestinationRegistry.subscribeRevocations((e) => {
+      events.push({
+        department: e.department,
+        siteId: e.siteId,
+        reason: e.reason,
+      });
+    });
+
+    try {
+      // K.Subscription.Expired must NOT revoke destination grants
+      const subResult = await notifyScopeRevokedIfNeeded(403, {
+        code: "K.Subscription.Expired",
+        detail: "Trial expired",
+      });
+      expect(subResult).toBe(false);
+      expect(events).toHaveLength(0);
+
+      // Standard HTTP 403 authority revocation MUST revoke and notify subscribers
+      const revResult = await notifyScopeRevokedIfNeeded(403, {
+        code: "K.Authority.Revoked",
+        detail: "Site grant revoked",
+      });
+      expect(revResult).toBe(true);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        department: "assure",
+        siteId: "SITE-101",
+        reason: "Site grant revoked",
+      });
+      expect(
+        workspaceDestinationRegistry.isScopeRevoked({
+          department: "assure",
+          siteId: "SITE-101",
+        })
+      ).toBe(true);
+    } finally {
+      unsub();
+      workspaceDestinationRegistry.clearRevocations();
+    }
   });
 });

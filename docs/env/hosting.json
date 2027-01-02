@@ -85,6 +85,16 @@
       ]
     },
     {
+      "key": "CADENCE_CSP_OIDC_ORIGIN",
+      "read_by": "every service (`packages/telemetry/src/CadenceHttpHardening.cs`, `packages/telemetry/src/CadenceSecurityHeaders.cs`, and `packages/telemetry/src/CadenceTelemetryExtensions.cs`)",
+      "default": "none (`connect-src 'self'; frame-src 'self'`)",
+      "required": "no; optional absolute `http(s)` OIDC origin (for example `https://sso.example.org` without path, query, or fragment) appended to HTTP `Content-Security-Policy` `connect-src` and `frame-src` directives. Malformed values fail startup",
+      "example_value": "",
+      "example_comment": [
+        "Optional absolute http(s) OIDC origin appended to HTTP Content-Security-Policy connect-src and frame-src."
+      ]
+    },
+    {
       "key": "Cors__AllowedOrigins__<index>",
       "keys": [],
       "read_by": "every service (`packages/telemetry/src/CadenceTelemetryExtensions.cs`, `CadenceCorsOptions`)",

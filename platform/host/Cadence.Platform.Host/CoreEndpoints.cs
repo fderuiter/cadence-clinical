@@ -94,6 +94,53 @@ internal static class CoreEndpoints
             .WithSummary("Evaluates whether the caller holds the specified GxP capability.")
             .RequireGxPCapability("core.authority.read");
 
+        group.MapPost("/authority/evaluate", async (
+                HttpContext httpContext,
+                IGxPScopeGuard scopeGuard,
+                IGxPAuthorityEvaluator evaluator,
+                CoreAuthorityBatchEvaluateRequest request,
+                CancellationToken cancellationToken) =>
+            {
+                GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+                var results = new System.Collections.Generic.Dictionary<string, bool>(System.StringComparer.Ordinal);
+                if (request.Capabilities is not null)
+                {
+                    int evaluatedCount = 0;
+                    foreach (string rawCapability in request.Capabilities)
+                    {
+                        if (string.IsNullOrWhiteSpace(rawCapability))
+                        {
+                            continue;
+                        }
+
+                        string capability = rawCapability.Trim();
+                        if (results.ContainsKey(capability))
+                        {
+                            continue;
+                        }
+
+                        if (++evaluatedCount > 64)
+                        {
+                            break;
+                        }
+
+                        bool permitted = await evaluator
+                            .IsAuthorizedAsync(caller, capability, request.ScopeKey, cancellationToken)
+                            .ConfigureAwait(false);
+                        results[capability] = permitted;
+                    }
+                }
+
+                return TypedResults.Ok(new CoreAuthorityBatchEvaluateResponse(
+                    caller.ActorId,
+                    caller.TenantId.ToString(),
+                    request.ScopeKey,
+                    results));
+            })
+            .WithName("EvaluateCoreAuthorityBatch")
+            .WithSummary("Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional scope.")
+            .RequireGxPCapability("core.authority.read");
+
         endpoints.MapCoreEnrollmentEndpoints();
         endpoints.MapCoreOperationsEndpoints();
         endpoints.MapCoreSignatureReceiptEndpoints();
@@ -124,4 +171,14 @@ internal static class CoreEndpoints
         string Capability,
         string? ScopeKey,
         bool Permitted);
+
+    private sealed record CoreAuthorityBatchEvaluateRequest(
+        System.Collections.Generic.IReadOnlyList<string> Capabilities,
+        string? ScopeKey = null);
+
+    private sealed record CoreAuthorityBatchEvaluateResponse(
+        string ActorId,
+        string TenantCode,
+        string? ScopeKey,
+        System.Collections.Generic.IReadOnlyDictionary<string, bool> Capabilities);
 }
