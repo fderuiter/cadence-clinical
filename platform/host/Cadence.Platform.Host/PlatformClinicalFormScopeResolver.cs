@@ -18,8 +18,8 @@ namespace Cadence.Platform.Host;
 /// <summary>
 /// Composition-root implementation of <see cref="IClinicalFormScopeResolver"/> reading canonical
 /// <c>Cadence.Products.Folio.Ecrf</c> <c>FormInstance</c> metadata from <see cref="ExecutionModuleDbContext"/>
-/// and resolving canonical <c>SiteCode</c> and <c>SubjectCode</c> from the Clinical Kernel scope graph
-/// without any cross-schema SQL joins (<c>K-XS-2</c>).
+/// and resolving canonical <c>SiteCode</c>, <c>StudySiteId</c>, <c>SiteId</c>, and <c>SubjectCode</c> from
+/// the Clinical Kernel scope graph without any cross-schema SQL joins (<c>K-XS-2</c>).
 /// </summary>
 internal sealed class PlatformClinicalFormScopeResolver(
     IModuleTenantContextFactory<ExecutionModuleDbContext> executionContexts,
@@ -56,6 +56,8 @@ internal sealed class PlatformClinicalFormScopeResolver(
 
         string? subjectCode = null;
         string? siteCode = null;
+        Guid? studySiteId = null;
+        Guid? siteId = null;
 
         ScopeNode? enrollmentNode = await scopeGraph
             .FindAsync(tenantId, NodeRef.For(form.EnrollmentId), cancellationToken)
@@ -68,6 +70,7 @@ internal sealed class PlatformClinicalFormScopeResolver(
 
             if (enrollmentNode.ZoomParent is { Kind: NodeKinds.StudySite } studySiteRef)
             {
+                studySiteId = studySiteRef.Id;
                 ScopeNode? siteNode = await scopeGraph
                     .FindAsync(tenantId, studySiteRef, cancellationToken)
                     .ConfigureAwait(false);
@@ -75,6 +78,11 @@ internal sealed class PlatformClinicalFormScopeResolver(
                 {
                     siteCode = siteNode.Summary.Code.Trim();
                 }
+
+                SiteId? resolvedSiteId = await scopeGraph
+                    .FindSiteIdForStudySiteAsync(tenantId, StudySiteId.FromGuid(studySiteRef.Id), cancellationToken)
+                    .ConfigureAwait(false);
+                siteId = resolvedSiteId?.Value;
             }
         }
 
@@ -84,6 +92,8 @@ internal sealed class PlatformClinicalFormScopeResolver(
             form.StudyId.Value,
             form.EnrollmentId.Value,
             siteCode,
-            subjectCode);
+            subjectCode,
+            studySiteId,
+            siteId);
     }
 }

@@ -14,13 +14,17 @@ namespace Cadence.Kernel.Execution;
 /// <param name="EnrollmentId">Owning participant enrollment identifier.</param>
 /// <param name="SiteCode">Resolved canonical site code when the enrollment is assigned to a study site; otherwise <c>null</c>.</param>
 /// <param name="SubjectCode">Resolved canonical study-scoped subject code when available; otherwise <c>null</c>.</param>
+/// <param name="StudySiteId">Resolved canonical study-site identifier when the enrollment is assigned to a study site; otherwise <c>null</c>.</param>
+/// <param name="SiteId">Resolved canonical physical site identifier when the enrollment is assigned to a study site; otherwise <c>null</c>.</param>
 public sealed record ClinicalFormScope(
     Guid FormId,
     Guid TenantId,
     Guid StudyId,
     Guid EnrollmentId,
     string? SiteCode,
-    string? SubjectCode);
+    string? SubjectCode,
+    Guid? StudySiteId = null,
+    Guid? SiteId = null);
 
 /// <summary>
 /// Read-only cross-boundary port resolving a canonical eCRF form's authoritative clinical scope

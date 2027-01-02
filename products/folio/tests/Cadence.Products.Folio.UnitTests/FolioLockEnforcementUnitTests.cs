@@ -346,6 +346,93 @@ public sealed class FolioLockEnforcementUnitTests
         await importCall.Should().ThrowAsync<GxPClinicalScopeLockedException>();
     }
 
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task FolioESourceService_AcceptsCanonicalSiteCodeStudySiteGuidSiteGuidAndNodeRef_RejectsOtherSiteGuids()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var conn = new SqliteConnection("DataSource=:memory:");
+        await conn.OpenAsync(ct);
+        DbContextOptions<FolioDbContext> options = new DbContextOptionsBuilder<FolioDbContext>().UseSqlite(conn).Options;
+        using var db = new FolioDbContext(options);
+        await db.Database.EnsureCreatedAsync(ct);
+
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 15, 11, 30, 0, TimeSpan.Zero));
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock);
+        services.AddCadenceCoreGxP();
+        using ServiceProvider sp = services.BuildServiceProvider();
+
+        IGxPMerkleAuditService<FolioDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<FolioDbContext>>();
+        IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
+
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        Guid formId = Guid.CreateVersion7();
+        Guid enrollmentId = Guid.CreateVersion7();
+        Guid studySiteId = Guid.CreateVersion7();
+        Guid siteId = Guid.CreateVersion7();
+
+        var canonicalScope = new ClinicalFormScope(
+            formId,
+            tenantKey.Value,
+            studyKey.Value,
+            enrollmentId,
+            "SITE-01",
+            "SUBJ-001",
+            StudySiteId: studySiteId,
+            SiteId: siteId);
+        var eSource = new FolioESourceService(
+            db,
+            clock,
+            audit,
+            signatures,
+            scopeGuard: null,
+            writeLock: new RecordingWriteLock { Writable = true },
+            formScopeResolver: new StubFormScopeResolver(canonicalScope));
+
+        string[] validSiteIdentifiers =
+        [
+            "site-01",
+            studySiteId.ToString("D"),
+            siteId.ToString("D"),
+            $"study_site:{studySiteId:D}",
+        ];
+
+        for (int i = 0; i < validSiteIdentifiers.Length; i++)
+        {
+            FolioESourceSummary summary = await eSource.AttestSourceAsync(
+                CoordinatorCaller(tenantKey),
+                new FolioESourceAttestationRequest(
+                    tenantKey,
+                    studyKey,
+                    formId,
+                    "EHR-FHIR-R4",
+                    $"OBS-VALID-SITE-{i}",
+                    "{\"bp\":120}",
+                    "Dr. Investigator",
+                    "Attest with canonical site identifier",
+                    SiteCode: validSiteIdentifiers[i]),
+                ct);
+            summary.FormId.Should().Be(formId);
+        }
+
+        Func<Task> wrongGuid = () => eSource.AttestSourceAsync(
+            CoordinatorCaller(tenantKey),
+            new FolioESourceAttestationRequest(
+                tenantKey,
+                studyKey,
+                formId,
+                "EHR-FHIR-R4",
+                "OBS-WRONG-GUID",
+                "{\"bp\":120}",
+                "Dr. Investigator",
+                "Attest with unrelated site GUID",
+                SiteCode: Guid.CreateVersion7().ToString("D")),
+            ct);
+        await wrongGuid.Should().ThrowAsync<FolioScopeMismatchException>();
+    }
+
     private sealed class StubFormScopeResolver(ClinicalFormScope scope) : IClinicalFormScopeResolver
     {
         public Task<ClinicalFormScope?> ResolveAsync(TenantId tenantId, Guid formId, CancellationToken cancellationToken = default) =>

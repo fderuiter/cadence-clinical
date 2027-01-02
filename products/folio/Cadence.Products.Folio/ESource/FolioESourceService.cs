@@ -13,6 +13,7 @@ using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Kernel;
 using Cadence.Kernel.Execution;
+using Cadence.Kernel.References;
 using Cadence.Products.Folio.Contracts;
 using Cadence.Products.Folio.Persistence;
 
@@ -239,8 +240,7 @@ public sealed class FolioESourceService(
         if (!string.IsNullOrWhiteSpace(request.SiteCode))
         {
             string requestedSite = request.SiteCode.Trim();
-            if (string.IsNullOrWhiteSpace(formScope.SiteCode)
-                || !string.Equals(requestedSite, formScope.SiteCode.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!MatchesCanonicalSite(requestedSite, formScope))
             {
                 throw new FolioScopeMismatchException(
                     $"Requested site '{requestedSite}' does not match canonical eCRF form '{formScope.FormId:D}' site '{formScope.SiteCode ?? "<none>"}'.");
@@ -257,6 +257,31 @@ public sealed class FolioESourceService(
                     $"Requested subject '{requestedSubject}' does not match canonical eCRF form '{formScope.FormId:D}' subject '{formScope.SubjectCode ?? "<none>"}'.");
             }
         }
+    }
+
+    private static bool MatchesCanonicalSite(string requestedSite, ClinicalFormScope formScope)
+    {
+        if (!string.IsNullOrWhiteSpace(formScope.SiteCode)
+            && string.Equals(requestedSite, formScope.SiteCode.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (Guid.TryParse(requestedSite, out Guid requestedGuid) && requestedGuid != Guid.Empty)
+        {
+            return (formScope.StudySiteId is { } studySiteId && requestedGuid == studySiteId)
+                || (formScope.SiteId is { } siteId && requestedGuid == siteId);
+        }
+
+        if (NodeRef.TryParse(requestedSite, out NodeRef? siteNode)
+            && siteNode is { Kind: NodeKinds.StudySite }
+            && formScope.StudySiteId is { } refStudySiteId
+            && siteNode.Id == refStudySiteId)
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static FolioESourceSummary ToSummary(FolioESourceAttestation entity) =>
