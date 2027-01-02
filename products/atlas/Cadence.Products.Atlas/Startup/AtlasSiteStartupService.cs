@@ -26,7 +26,8 @@ public sealed class AtlasSiteStartupService(
     AtlasDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
-    IConfiguration configuration) : IAtlasSiteStartupService
+    IConfiguration configuration,
+    IGxPClinicalWriteLock writeLock) : IAtlasSiteStartupService
 {
     private const long TokenLifetimeSeconds = 86400L * 365L;
 
@@ -34,6 +35,7 @@ public sealed class AtlasSiteStartupService(
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IConfiguration _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public Task<SiteGreenlightStatus> EvaluateGreenlightAsync(
         GxPCallerContext caller,
@@ -138,6 +140,13 @@ public sealed class AtlasSiteStartupService(
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             AtlasSiteGreenlightRecord? existing = await _db.SiteGreenlightRecords
                 .FirstOrDefaultAsync(
                     r => r.TenantId == request.TenantKey
@@ -289,6 +298,13 @@ public sealed class AtlasSiteStartupService(
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             AtlasSiteGreenlightRecord? existing = await _db.SiteGreenlightRecords
                 .FirstOrDefaultAsync(
                     r => r.TenantId == request.TenantKey

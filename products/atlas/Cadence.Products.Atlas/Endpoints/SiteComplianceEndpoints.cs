@@ -274,24 +274,37 @@ public static class SiteComplianceEndpoints
         return trimmed;
     }
 
-    private static IResult MapError(DomainError error)
+    internal static IResult MapError(DomainError error)
     {
-        int statusCode = error.Type switch
-        {
-            ErrorType.NotFound => StatusCodes.Status404NotFound,
-            ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
-            ErrorType.Forbidden => StatusCodes.Status403Forbidden,
-            ErrorType.Conflict => StatusCodes.Status409Conflict,
-            ErrorType.Validation => error.Code is "SITE_ACTIVATION_GATE_FAILED" or "BLOCKED_ACTIVATION"
-                ? StatusCodes.Status422UnprocessableEntity
-                : StatusCodes.Status400BadRequest,
-            _ => StatusCodes.Status400BadRequest,
-        };
+        int statusCode = ResolveStatusCode(error);
 
         return TypedResults.Problem(
             statusCode: statusCode,
             title: error.Code,
             detail: error.Description,
             extensions: error.Metadata is null ? null : new Dictionary<string, object?>(error.Metadata));
+    }
+
+    private static int ResolveStatusCode(DomainError error)
+    {
+        if (error.Code is "KERNEL_LOCK_ACTIVE" or "KERNEL_SCOPE_LOCKED")
+        {
+            return StatusCodes.Status423Locked;
+        }
+
+        if (error.Type == ErrorType.Validation &&
+            error.Code is "SITE_ACTIVATION_GATE_FAILED" or "BLOCKED_ACTIVATION")
+        {
+            return StatusCodes.Status422UnprocessableEntity;
+        }
+
+        return error.Type switch
+        {
+            ErrorType.NotFound => StatusCodes.Status404NotFound,
+            ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
+            ErrorType.Forbidden => StatusCodes.Status403Forbidden,
+            ErrorType.Conflict => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status400BadRequest,
+        };
     }
 }

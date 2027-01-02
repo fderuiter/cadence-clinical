@@ -73,8 +73,8 @@ public sealed class AssureKriAndDispositionTests
             IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
             var writeLock = new AlwaysWritableLock();
 
-            KriService = new AssureKriMonitoringService(DbContext, Clock, audit);
-            DispositionService = new AssureReleaseDispositionService(DbContext, Clock, audit, signatures);
+            KriService = new AssureKriMonitoringService(DbContext, Clock, audit, writeLock);
+            DispositionService = new AssureReleaseDispositionService(DbContext, Clock, audit, signatures, writeLock);
             CtqCapaService = new AssureCtqCapaService(DbContext, Clock, audit, writeLock);
         }
 

@@ -153,8 +153,8 @@ public sealed class BeaconConsentEligibilityPostgresTests(BeaconPostgresFixture 
 
         // 2. Fresh DbContext must see durable withdrawal and deny both ePRO and offline replay.
         await using var ctx2 = new BeaconDbContext(CreateNpgsqlOptions(roleConn, tenantId));
-        var epro2 = new BeaconEproIngestionService(ctx2, clock, audit);
-        var offline2 = new BeaconOfflineReplayService(ctx2, clock, audit);
+        var epro2 = new BeaconEproIngestionService(ctx2, clock, audit, AlwaysWritableClinicalLock.Instance);
+        var offline2 = new BeaconOfflineReplayService(ctx2, clock, audit, AlwaysWritableClinicalLock.Instance);
 
         BeaconEproIngestionResult eproResult = await epro2.IngestSubmissionAsync(
             participant,
@@ -246,7 +246,7 @@ public sealed class BeaconConsentEligibilityPostgresTests(BeaconPostgresFixture 
         Task<BeaconEproIngestionResult> eproTask = Task.Run(async () =>
         {
             await using var ctx = new BeaconDbContext(CreateNpgsqlOptions(roleConn, tenantId));
-            var epro = new BeaconEproIngestionService(ctx, clock, audit);
+            var epro = new BeaconEproIngestionService(ctx, clock, audit, AlwaysWritableClinicalLock.Instance);
             await startGate.Task;
             return await epro.IngestSubmissionAsync(
                 participant,
@@ -272,7 +272,7 @@ public sealed class BeaconConsentEligibilityPostgresTests(BeaconPostgresFixture 
 
         // Any subsequent submission after withdrawal MUST be denied with 403 BEACON.CONSENT_WITHDRAWN.
         await using var verifyCtx = new BeaconDbContext(CreateNpgsqlOptions(roleConn, tenantId));
-        var eproAfter = new BeaconEproIngestionService(verifyCtx, clock, audit);
+        var eproAfter = new BeaconEproIngestionService(verifyCtx, clock, audit, AlwaysWritableClinicalLock.Instance);
         BeaconEproIngestionResult postWithdrawal = await eproAfter.IngestSubmissionAsync(
             participant,
             tenantId,
@@ -321,7 +321,8 @@ public sealed class BeaconConsentEligibilityPostgresTests(BeaconPostgresFixture 
             sp.GetRequiredService<IGxPESignatureService>(),
             new SigTokenUseStoreGxPAdapter(replayCache),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            TestComprehensionOptions);
+            TestComprehensionOptions,
+            AlwaysWritableClinicalLock.Instance);
 
     private static GxPCallerContext StaffCaller(ClinicalTenantId tenantId) =>
         new(

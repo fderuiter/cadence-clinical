@@ -63,7 +63,7 @@ public sealed class FolioSynonymImportServiceTests
             .Options;
         await using var db = new FolioDbContext(options);
 
-        var service = new SynonymImportService(db, clock, audit);
+        var service = new SynonymImportService(db, clock, audit, new AlwaysWritableClinicalLock());
         var caller = new GxPCallerContext(
             "coder-01",
             ClinicalTenantId.New(),
@@ -92,5 +92,14 @@ public sealed class FolioSynonymImportServiceTests
 
         IReadOnlyList<SynonymRuleResponse> active = await service.GetActiveSynonymRulesAsync(caller, "STUDY-FOLIO-01", ct);
         active.Should().BeEmpty();
+    }
+
+    private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 }

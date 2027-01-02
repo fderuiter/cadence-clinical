@@ -4,6 +4,7 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Kernel.Time;
 
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,6 +28,7 @@ internal sealed class ClockAndScopeCapabilityRegistrar : ICoreGxPCapabilityRegis
         });
         services.TryAddSingleton<IGxPScopeGuard, DefaultGxPScopeGuard>();
         services.TryAddSingleton<IGxPClinicalWriteLock, UnavailableClinicalWriteLock>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, GxPClinicalScopeLockedExceptionHandler>());
         services.TryAddSingleton<IGxPIdentityResidencyPort, UnavailableIdentityResidencyPort>();
         services.TryAddSingleton<IGxPKernelLockClient, UnavailableKernelLockClient>();
         services.TryAddSingleton<IGxPKernelExportManifestPort, UnavailableKernelExportManifestPort>();

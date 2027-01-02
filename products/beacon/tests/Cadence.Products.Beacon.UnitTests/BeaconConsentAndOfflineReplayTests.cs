@@ -104,8 +104,9 @@ public sealed class BeaconConsentAndOfflineReplayTests
             signatures,
             new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            TestComprehensionOptions);
-        var offline = new BeaconOfflineReplayService(db, clock, audit);
+            TestComprehensionOptions,
+            AlwaysWritableClinicalLock.Instance);
+        var offline = new BeaconOfflineReplayService(db, clock, audit, AlwaysWritableClinicalLock.Instance);
         return (consent, offline, clock, audit, coreAudit, db, signatures);
     }
 
@@ -834,6 +835,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
             new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
             livenessVerifier,
             TestComprehensionOptions,
+            AlwaysWritableClinicalLock.Instance,
             livenessIssuer,
             evaluator);
 

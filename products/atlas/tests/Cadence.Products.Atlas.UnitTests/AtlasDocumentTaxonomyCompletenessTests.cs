@@ -35,7 +35,9 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _host = await AtlasTestHostHelper.StartAtlasHostAsync($"atlas-doc-tax-{Guid.NewGuid():N}");
+        _host = await AtlasTestHostHelper.StartAtlasHostAsync(
+            $"atlas-doc-tax-{Guid.NewGuid():N}",
+            writeLock: new AtlasTestHostHelper.AlwaysWritableClinicalLock());
 
         IGxPAuthorityStore store = _host.Services.GetRequiredService<IGxPAuthorityStore>();
         var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));

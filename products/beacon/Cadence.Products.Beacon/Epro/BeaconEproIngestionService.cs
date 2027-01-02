@@ -28,10 +28,12 @@ namespace Cadence.Products.Beacon.Epro;
 public sealed partial class BeaconEproIngestionService(
     BeaconDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService<BeaconDbContext> auditService) : IBeaconEproIngestionService
+    IGxPMerkleAuditService<BeaconDbContext> auditService,
+    IGxPClinicalWriteLock writeLock) : IBeaconEproIngestionService
 {
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
     private readonly BeaconStaffSiteScopeGuard _siteScopeGuard = new(db ?? throw new ArgumentNullException(nameof(db)));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     /// <inheritdoc />
     public Task<BeaconEproIngestionResult> IngestSubmissionAsync(
@@ -88,6 +90,16 @@ public sealed partial class BeaconEproIngestionService(
 
         return await db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            BeaconParticipantLockScope lockScope = await _siteScopeGuard
+                .ResolveParticipantLockScopeAsync(tenantKey, studyKey, request.ParticipantKey, explicitSiteKey: null, ct)
+                .ConfigureAwait(false);
+            await _writeLock.EnsureWritableOrThrowAsync(
+                lockScope.StudyCode,
+                lockScope.SiteCode,
+                lockScope.SubjectCode,
+                lockScope.EnrollmentId,
+                ct).ConfigureAwait(false);
+
             ParticipantEligibilityStatus status = await _gate
                 .EvaluateEligibilityAsync(tenantKey, studyKey, request.ParticipantKey, acquireLock: true, ct)
                 .ConfigureAwait(false);

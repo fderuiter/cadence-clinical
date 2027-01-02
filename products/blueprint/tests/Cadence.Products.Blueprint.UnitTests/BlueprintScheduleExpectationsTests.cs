@@ -159,6 +159,7 @@ public sealed class BlueprintScheduleExpectationsTests
             db,
             clock,
             audit,
+            AlwaysWritableClinicalLock.Instance,
             new ProtocolDesignImporterService(),
             new ProtocolFormCompiler(),
             conceptRegistry);

@@ -26,12 +26,15 @@ namespace Cadence.Products.Beacon.OfflineSync;
 public sealed class BeaconOfflineReplayService(
     BeaconDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService<BeaconDbContext> auditService) : IBeaconOfflineReplayService
+    IGxPMerkleAuditService<BeaconDbContext> auditService,
+    IGxPClinicalWriteLock writeLock) : IBeaconOfflineReplayService
 {
     private readonly BeaconDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
+    private readonly BeaconStaffSiteScopeGuard _siteScopeGuard = new(db ?? throw new ArgumentNullException(nameof(db)));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<BeaconDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public async Task<OfflineSubmissionResult> ProcessOfflineSubmissionAsync(
         GxPCallerContext caller,
@@ -84,6 +87,16 @@ public sealed class BeaconOfflineReplayService(
         return await _db.ExecuteGxPProductWriteAsync(
             async ct =>
             {
+                BeaconParticipantLockScope lockScope = await _siteScopeGuard
+                    .ResolveParticipantLockScopeAsync(tenantKey, studyKey, envelope.ParticipantKey, explicitSiteKey: null, ct)
+                    .ConfigureAwait(false);
+                await _writeLock.EnsureWritableOrThrowAsync(
+                    lockScope.StudyCode,
+                    lockScope.SiteCode,
+                    lockScope.SubjectCode,
+                    lockScope.EnrollmentId,
+                    ct).ConfigureAwait(false);
+
                 (OfflineSubmissionResult result, GxPAuditEntryInput? auditInput) =
                     await ProcessSubmissionInTransactionAsync(caller, tenantKey, studyKey, envelope, now, ct).ConfigureAwait(false);
                 if (auditInput is not null)

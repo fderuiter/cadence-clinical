@@ -54,8 +54,7 @@ public sealed partial class BlueprintCompilerService
 
     private async Task EnsureStudyWritableAsync(ClinicalStudyId studyKey, CancellationToken cancellationToken)
     {
-        if (_writeLock is not null
-            && !await _writeLock.IsWritableAsync(studyKey.ToString(), null, null, cancellationToken).ConfigureAwait(false))
+        if (!await _writeLock.IsWritableAsync(studyKey.ToString(), null, null, cancellationToken).ConfigureAwait(false))
         {
             throw new BlueprintSimulationException(
                 BlueprintStudyWriteLock.ErrorCode,

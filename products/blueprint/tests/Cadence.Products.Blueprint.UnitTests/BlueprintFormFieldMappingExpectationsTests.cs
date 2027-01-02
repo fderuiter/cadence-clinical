@@ -350,6 +350,7 @@ public sealed class BlueprintFormFieldMappingExpectationsTests
             db,
             clock,
             audit,
+            AlwaysWritableClinicalLock.Instance,
             new ProtocolDesignImporterService(),
             new ProtocolFormCompiler(),
             conceptRegistry);

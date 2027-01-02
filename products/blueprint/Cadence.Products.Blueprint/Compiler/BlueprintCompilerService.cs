@@ -30,18 +30,19 @@ public sealed partial class BlueprintCompilerService(
     BlueprintDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<BlueprintDbContext> auditService,
+    IGxPClinicalWriteLock writeLock,
     IProtocolDesignImporter? designImporter = null,
     IProtocolFormCompiler? formCompiler = null,
     IConceptRegistry? conceptRegistry = null,
     ISimulationEngine? simulationEngine = null,
     IAmendmentImpact? amendmentImpact = null,
     IKernelCommandSender? kernelCommands = null,
-    IProtocolVersionReader? protocolVersions = null,
-    IGxPClinicalWriteLock? writeLock = null) : IBlueprintCompilerService
+    IProtocolVersionReader? protocolVersions = null) : IBlueprintCompilerService
 {
     private readonly BlueprintDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<BlueprintDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
     private readonly IProtocolDesignImporter? _designImporter = designImporter;
     private readonly IProtocolFormCompiler? _formCompiler = formCompiler;
     private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
@@ -49,7 +50,6 @@ public sealed partial class BlueprintCompilerService(
     private readonly IAmendmentImpact? _amendmentImpact = amendmentImpact;
     private readonly IKernelCommandSender? _kernelCommands = kernelCommands;
     private readonly IProtocolVersionReader? _protocolVersions = protocolVersions;
-    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     /// <inheritdoc />
     public async Task<BlueprintCompilationArtifact> CompileProtocolAsync(
@@ -67,6 +67,10 @@ public sealed partial class BlueprintCompilerService(
         string version = request.ProtocolVersion.Trim();
         string actorId = caller.ActorId.Trim();
         string reason = request.ReasonForChange.Trim();
+
+        await _writeLock.EnsureWritableOrUnregisteredOrThrowAsync(
+            request.StudyKey.ToString(),
+            cancellationToken).ConfigureAwait(false);
 
         DateTimeOffset nowUtc = _clock.UtcNow;
         DateOnly compileDate = DateOnly.FromDateTime(nowUtc.UtcDateTime);
@@ -155,7 +159,9 @@ public sealed partial class BlueprintCompilerService(
                     VersionIndex = 1,
                 });
             },
-            beforeWrite: null,
+            beforeWrite: ct => _writeLock.EnsureWritableOrUnregisteredOrThrowAsync(
+                request.StudyKey.ToString(),
+                ct),
             cancellationToken).ConfigureAwait(false);
 
         return new BlueprintCompilationArtifact(

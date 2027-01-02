@@ -405,6 +405,7 @@ public sealed class BlueprintRebuildDeterminismTests
             db,
             clock,
             audit,
+            AlwaysWritableClinicalLock.Instance,
             new ProtocolDesignImporterService(),
             new ProtocolFormCompiler(),
             conceptRegistry);

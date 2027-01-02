@@ -421,6 +421,7 @@ public sealed class BlueprintTerminologyStagingTests
             db,
             clock,
             audit,
+            AlwaysWritableClinicalLock.Instance,
             new ProtocolDesignImporterService(),
             new ProtocolFormCompiler(),
             conceptRegistry: conceptRegistry,
@@ -432,6 +433,7 @@ public sealed class BlueprintTerminologyStagingTests
             db,
             clock,
             audit,
+            AlwaysWritableClinicalLock.Instance,
             kernelCommands,
             protocolVersions: null,
             conceptRegistry: omitPromotionConceptRegistry ? null : conceptRegistry);

@@ -94,6 +94,7 @@ internal static class BeaconIntegrationHostSupport
                     ReplaceWithInMemory<CoreSignatureTokenDbContext>(services, $"{dbPrefix}-core-sig");
                     ReplaceWithInMemory<BeaconDbContext>(services, $"{dbPrefix}-beacon");
                     services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
+                    services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock>(AlwaysWritableClinicalLock.Instance));
                     configureServices?.Invoke(services);
                 });
             },

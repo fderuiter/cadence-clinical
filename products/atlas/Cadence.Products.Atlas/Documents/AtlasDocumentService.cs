@@ -27,12 +27,14 @@ public sealed class AtlasDocumentService(
     AtlasDbContext db,
     IAtlasEssentialDocumentStoragePort storagePort,
     IGxPClock clock,
-    IGxPMerkleAuditService<AtlasDbContext> auditService) : IAtlasDocumentService
+    IGxPMerkleAuditService<AtlasDbContext> auditService,
+    IGxPClinicalWriteLock writeLock) : IAtlasDocumentService
 {
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IAtlasEssentialDocumentStoragePort _storagePort = storagePort ?? throw new ArgumentNullException(nameof(storagePort));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public async Task<EssentialDocumentDescriptor> FileDocumentAsync(
         GxPCallerContext caller,
@@ -67,6 +69,13 @@ public sealed class AtlasDocumentService(
             throw new ArgumentException(taxonomyResult.Error!.Description, nameof(request));
         }
 
+        await _writeLock.EnsureWritableOrThrowAsync(
+            request.StudyKey.ToString(),
+            request.SiteKey.ToString(),
+            subjectCode: null,
+            enrollmentId: null,
+            cancellationToken).ConfigureAwait(false);
+
         DiaTmfArtifactDefinition taxonomy = taxonomyResult.Value!;
         Guid documentId = Guid.CreateVersion7();
         DateTimeOffset filedAtUtc = _clock.UtcNow;
@@ -87,6 +96,13 @@ public sealed class AtlasDocumentService(
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             string payloadJson = JsonSerializer.Serialize(new
             {
                 document_id = documentId,

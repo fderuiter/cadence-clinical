@@ -42,12 +42,14 @@ public sealed class EConsentCompletedConsumer(
     IGxPMerkleAuditService<BeaconDbContext> auditService,
     IServiceProvider serviceProvider,
     ILogger<EConsentCompletedConsumer> logger,
+    IGxPClinicalWriteLock writeLock,
     IGxPEnrollmentService? enrollmentService = null,
-    IAtlasSiteComplianceService? atlasCompliance = null,
-    IGxPClinicalWriteLock? writeLock = null) : IConsumer<EConsentCompletedEvent>
+    IAtlasSiteComplianceService? atlasCompliance = null) : IConsumer<EConsentCompletedEvent>
 {
     public const string ServiceActorId = "svc:econsent-consumer";
     public const string DefaultReason = "Automated eConsent completion processing";
+
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public async Task Consume(ConsumeContext<EConsentCompletedEvent> context)
     {
@@ -71,8 +73,7 @@ public sealed class EConsentCompletedConsumer(
         string? siteKey = string.IsNullOrWhiteSpace(msg.SiteKey) ? null : msg.SiteKey.Trim();
         string subjectKey = msg.SubjectKey.Trim();
 
-        if (writeLock is not null
-            && !await writeLock.IsWritableAsync(studyKey, siteKey, subjectKey, context.CancellationToken).ConfigureAwait(false))
+        if (!await _writeLock.IsWritableAsync(studyKey, siteKey, subjectKey, context.CancellationToken).ConfigureAwait(false))
         {
             throw new ConsentEventRejectedException($"Clinical scope for study '{studyKey}' is locked.");
         }

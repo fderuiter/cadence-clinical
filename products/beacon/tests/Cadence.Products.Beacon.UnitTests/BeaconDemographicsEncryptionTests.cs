@@ -309,7 +309,7 @@ public sealed class BeaconDemographicsEncryptionTests
             null);
 
         // Enroll under key A.
-        var serviceUnderA = new BeaconSubjectService(db, clock, audit, encryptorA);
+        var serviceUnderA = new BeaconSubjectService(db, clock, audit, encryptorA, AlwaysWritableClinicalLock.Instance);
         Result<SubjectResponse> created = await serviceUnderA.CreateAsync(
             caller,
             new SubjectCreateRequest(
@@ -330,7 +330,7 @@ public sealed class BeaconDemographicsEncryptionTests
         }
 
         // Rotate to key B (with key A retired) and reveal: must decrypt and lazily re-encrypt under key B.
-        var serviceUnderB = new BeaconSubjectService(db, clock, audit, encryptorB);
+        var serviceUnderB = new BeaconSubjectService(db, clock, audit, encryptorB, AlwaysWritableClinicalLock.Instance);
         Result<SubjectDemographicsRevealResponse> revealed = await serviceUnderB.RevealDemographicsAsync(
             caller,
             "SUBJ-ROTATE-01",
@@ -400,7 +400,7 @@ public sealed class BeaconDemographicsEncryptionTests
         await using var db = new BeaconDbContext(options);
         await db.Database.EnsureCreatedAsync(ct);
 
-        var service = new BeaconSubjectService(db, clock, audit, spyEncryptor);
+        var service = new BeaconSubjectService(db, clock, audit, spyEncryptor, AlwaysWritableClinicalLock.Instance);
         var caller = new GxPCallerContext(
             "crc-01",
             ClinicalTenantId.New(),

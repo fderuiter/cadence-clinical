@@ -35,6 +35,73 @@ internal sealed class BeaconStaffSiteScopeGuard(BeaconDbContext db, BeaconEligib
     }
 
     /// <summary>
+    /// Resolves the canonical clinical write-lock scope for a Beacon participant within schema <c>beacon</c>
+    /// (<c>clinical_subjects</c> matched by <c>Id</c> or <c>KernelEnrollmentId</c>, falling back to
+    /// <paramref name="explicitSiteKey"/> or <c>beacon_consent_records</c> for site). Never passes a participant GUID
+    /// as <c>subjectCode</c>.
+    /// </summary>
+    public async Task<BeaconParticipantLockScope> ResolveParticipantLockScopeAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        ClinicalSiteId? explicitSiteKey,
+        CancellationToken ct)
+    {
+        string studyCode = studyKey.ToString();
+        if (tenantKey.IsEmpty || studyKey.IsEmpty || participantKey.IsEmpty)
+        {
+            string? fallbackSite = explicitSiteKey is { IsEmpty: false } s ? s.ToString() : null;
+            return new BeaconParticipantLockScope(studyCode, fallbackSite, SubjectCode: null, EnrollmentId: null);
+        }
+
+        var subjectId = new BeaconSubjectId(participantKey.Value);
+        List<ClinicalSubject> candidates = await _db.ClinicalSubjects
+            .AsNoTracking()
+            .Where(s => s.TenantId == tenantKey && (s.Id == subjectId || s.KernelEnrollmentId == participantKey.Value))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        ClinicalSubject? linkedSubject = candidates.FirstOrDefault(
+            s => BeaconSubjectService.ToKernelStudyId(s.StudyCode.Value) == studyKey);
+
+        string? siteCode;
+        if (linkedSubject?.SiteCode is { } subjectSite && !string.IsNullOrWhiteSpace(subjectSite.Value))
+        {
+            string trimmed = subjectSite.Value.Trim();
+            siteCode = Guid.TryParse(trimmed, out Guid parsedGuid) && parsedGuid != Guid.Empty
+                ? parsedGuid.ToString("D")
+                : trimmed;
+        }
+        else if (explicitSiteKey is { IsEmpty: false } explicitSite)
+        {
+            siteCode = explicitSite.ToString();
+        }
+        else
+        {
+            ClinicalSiteId? enrolledSite = await _gate
+                .ResolveEnrolledSiteAsync(tenantKey, studyKey, participantKey, ct)
+                .ConfigureAwait(false);
+            siteCode = enrolledSite is { IsEmpty: false } siteId ? siteId.ToString() : null;
+        }
+
+        Guid? enrollmentId = null;
+        if (linkedSubject?.KernelEnrollmentId is { } kernelEnrollmentId && kernelEnrollmentId != Guid.Empty)
+        {
+            enrollmentId = kernelEnrollmentId;
+        }
+        else if (linkedSubject is null)
+        {
+            enrollmentId = participantKey.Value;
+        }
+
+        string? subjectCode = linkedSubject is not null && !string.IsNullOrWhiteSpace(linkedSubject.SubjectCode.Value)
+            ? linkedSubject.SubjectCode.Value.Trim()
+            : null;
+
+        return new BeaconParticipantLockScope(studyCode, siteCode, subjectCode, enrollmentId);
+    }
+
+    /// <summary>
     /// Resolves the participant's authoritative site code within schema <c>beacon</c>,
     /// supporting both non-GUID <see cref="ClinicalSubject.SiteCode"/> values and GUID <see cref="BeaconConsentRecord.SiteKey"/> values.
     /// </summary>
@@ -224,3 +291,10 @@ internal sealed class BeaconStaffSiteScopeGuard(BeaconDbContext db, BeaconEligib
         return authorized;
     }
 }
+
+/// <summary>Canonical study, site, subject, and Kernel enrollment scope for a Beacon participant write-lock check.</summary>
+internal readonly record struct BeaconParticipantLockScope(
+    string StudyCode,
+    string? SiteCode,
+    string? SubjectCode,
+    Guid? EnrollmentId);

@@ -10,9 +10,14 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
     <ProjectReference Include="..\..\..\..\packages\database\src\Cadence.Database.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\kernel\src\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\kernel\src\Cadence.Kernel.Application\Cadence.Kernel.Application.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\kernel\src\Cadence.Kernel.Domain\Cadence.Kernel.Domain.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\kernel\src\Cadence.Kernel.Persistence\Cadence.Kernel.Persistence.csproj" />
     <ProjectReference Include="..\..\..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\..\..\packages\testing\src\Cadence.Testing.csproj" />
     <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Core\Cadence.TestSupport.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Kernel\Cadence.TestSupport.Kernel.csproj" />
     <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Xunit\Cadence.TestSupport.Xunit.csproj" />
     <ProjectReference Include="..\..\Cadence.Beacon.Edge.Contracts\Cadence.Beacon.Edge.Contracts.csproj" />
     <ProjectReference Include="..\..\Cadence.Products.Beacon.Contracts\Cadence.Products.Beacon.Contracts.csproj" />

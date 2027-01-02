@@ -62,9 +62,8 @@ public sealed class PostgresGxPEnrollmentService(
 
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         using IDisposable? tenantBinding = scope.ServiceProvider.GetService<ITenantScope>()?.Bind(request.TenantId.Value);
-        IGxPClinicalWriteLock? lockGuard = scope.ServiceProvider.GetService<IGxPClinicalWriteLock>();
-        if (lockGuard is not null
-            && !await lockGuard.IsWritableAsync(request.StudyId.ToString(), request.SiteId.ToString(), subjectCode, enrollmentId: null, cancellationToken).ConfigureAwait(false))
+        IGxPClinicalWriteLock lockGuard = scope.ServiceProvider.GetRequiredService<IGxPClinicalWriteLock>();
+        if (!await lockGuard.IsWritableAsync(request.StudyId.ToString(), request.SiteId.ToString(), subjectCode, enrollmentId: null, cancellationToken).ConfigureAwait(false))
         {
             throw new GxPClinicalScopeLockedException(
                 $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{request.StudyId}' site '{request.SiteId}' subject '{subjectCode}' is locked.");
@@ -177,7 +176,7 @@ public sealed class PostgresGxPEnrollmentService(
 
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         using IDisposable? tenantBinding = scope.ServiceProvider.GetService<ITenantScope>()?.Bind(request.TenantId.Value);
-        IGxPClinicalWriteLock? lockGuard = scope.ServiceProvider.GetService<IGxPClinicalWriteLock>();
+        IGxPClinicalWriteLock lockGuard = scope.ServiceProvider.GetRequiredService<IGxPClinicalWriteLock>();
         CoreAuthorityDbContext db = scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>();
 
         return await db.ExecuteInTransactionAsync(
@@ -199,8 +198,7 @@ public sealed class PostgresGxPEnrollmentService(
                     throw new KeyNotFoundException($"Enrollment '{request.EnrollmentId:D}' was not found for tenant '{request.TenantId}'.");
                 }
 
-                if (lockGuard is not null
-                    && !await lockGuard.IsWritableAsync(entity.StudyId.ToString(), entity.SiteId.ToString(), entity.SubjectCode, entity.EnrollmentId, ct).ConfigureAwait(false))
+                if (!await lockGuard.IsWritableAsync(entity.StudyId.ToString(), entity.SiteId.ToString(), entity.SubjectCode, entity.EnrollmentId, ct).ConfigureAwait(false))
                 {
                     throw new GxPClinicalScopeLockedException(
                         $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{entity.StudyId}' enrollment '{entity.EnrollmentId:D}' is locked.");

@@ -205,7 +205,8 @@ public sealed class BeaconEproIngestionServiceTests
             signatureService,
             new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            comprehensionOptions);
+            comprehensionOptions,
+            AlwaysWritableClinicalLock.Instance);
 
         var tenantId = new ClinicalTenantId(Guid.CreateVersion7());
         var studyId = new ClinicalStudyId(Guid.CreateVersion7());
@@ -261,7 +262,7 @@ public sealed class BeaconEproIngestionServiceTests
             ct);
         consentOutcome.Succeeded.Should().BeTrue();
 
-        var eproService = new BeaconEproIngestionService(db, clock, audit);
+        var eproService = new BeaconEproIngestionService(db, clock, audit, AlwaysWritableClinicalLock.Instance);
         return new TestHarness(db, sp, tenantId, studyId, participantId, staffCaller, participantCaller, consentService, eproService, audit);
     }
 

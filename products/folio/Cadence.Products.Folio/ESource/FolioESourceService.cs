@@ -44,16 +44,16 @@ public sealed class FolioESourceService(
     IGxPClock clock,
     IGxPMerkleAuditService<FolioDbContext> auditService,
     IGxPESignatureService signatureService,
+    IGxPClinicalWriteLock writeLock,
     IGxPScopeGuard? scopeGuard = null,
-    IGxPClinicalWriteLock? writeLock = null,
     IClinicalFormScopeResolver? formScopeResolver = null) : IFolioESourceService
 {
     private readonly FolioDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<FolioDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
     private readonly IGxPScopeGuard? _scopeGuard = scopeGuard;
-    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
     private readonly IClinicalFormScopeResolver? _formScopeResolver = formScopeResolver;
 
     /// <inheritdoc />
@@ -100,15 +100,12 @@ public sealed class FolioESourceService(
                 $"Canonical eCRF form '{request.FormId:D}' was not found in study '{request.StudyKey}'.");
         }
 
-        if (_writeLock is not null)
-        {
-            await _writeLock.EnsureWritableOrThrowAsync(
-                request.StudyKey.ToString(),
-                formScope.SiteCode,
-                formScope.SubjectCode,
-                formScope.EnrollmentId,
-                cancellationToken).ConfigureAwait(false);
-        }
+        await _writeLock.EnsureWritableOrThrowAsync(
+            request.StudyKey.ToString(),
+            formScope.SiteCode,
+            formScope.SubjectCode,
+            formScope.EnrollmentId,
+            cancellationToken).ConfigureAwait(false);
 
         ValidateRequestedScopeMatchesCanonical(request, formScope);
 

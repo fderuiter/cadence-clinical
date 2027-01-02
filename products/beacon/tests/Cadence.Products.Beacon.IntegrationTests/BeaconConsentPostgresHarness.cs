@@ -113,11 +113,12 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
             _services.GetRequiredService<IGxPESignatureService>(),
             new SigTokenUseStoreGxPAdapter(_services.GetRequiredService<ISigTokenUseStore>()),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }))));
+            Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }),
+            AlwaysWritableClinicalLock.Instance)));
 
     internal Task<T> SubjectsAsync<T>(Func<BeaconSubjectService, Task<T>> work) =>
         UseDbAsync(db => work(new BeaconSubjectService(
-            db, Clock, Audit, _encryption, _services.GetRequiredService<IGxPEnrollmentService>())));
+            db, Clock, Audit, _encryption, AlwaysWritableClinicalLock.Instance, _services.GetRequiredService<IGxPEnrollmentService>())));
 
     /// <summary>Creates a subject whose kernel enrollment identifier differs from its own identifier.</summary>
     internal async Task<SubjectResponse> CreateSubjectAsync(string code, CancellationToken ct)
@@ -212,7 +213,7 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
 
     internal Task<BeaconEproIngestionResult> SubmitEproAsync(
         ClinicalParticipantId participant, string revision, string idempotencyKey, CancellationToken ct, ClinicalStudyId? study = null) =>
-        UseDbAsync(db => new BeaconEproIngestionService(db, Clock, Audit).IngestSubmissionAsync(
+        UseDbAsync(db => new BeaconEproIngestionService(db, Clock, Audit, AlwaysWritableClinicalLock.Instance).IngestSubmissionAsync(
             Participant(participant, study ?? Study),
             Tenant,
             study ?? Study,
@@ -221,7 +222,7 @@ internal sealed class BeaconConsentPostgresHarness : IDisposable
 
     internal Task<OfflineSubmissionResult> ReplayOfflineAsync(
         ClinicalParticipantId participant, string revision, string idempotencyKey, CancellationToken ct, ClinicalStudyId? study = null) =>
-        UseDbAsync(db => new BeaconOfflineReplayService(db, Clock, Audit).ProcessOfflineSubmissionAsync(
+        UseDbAsync(db => new BeaconOfflineReplayService(db, Clock, Audit, AlwaysWritableClinicalLock.Instance).ProcessOfflineSubmissionAsync(
             Participant(participant, study ?? Study),
             Tenant,
             study ?? Study,

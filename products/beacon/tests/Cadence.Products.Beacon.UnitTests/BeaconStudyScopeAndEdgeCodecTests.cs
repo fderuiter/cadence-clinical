@@ -210,9 +210,10 @@ public sealed class BeaconStudyScopeAndEdgeCodecTests
             sp.GetRequiredService<IGxPESignatureService>(),
             new SigTokenUseStoreGxPAdapter(new ReplayCache(new FakeClock(FixedNow))),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }));
-        var epro = new BeaconEproIngestionService(db, clock, audit);
-        var offline = new BeaconOfflineReplayService(db, clock, audit);
+            Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }),
+            AlwaysWritableClinicalLock.Instance);
+        var epro = new BeaconEproIngestionService(db, clock, audit, AlwaysWritableClinicalLock.Instance);
+        var offline = new BeaconOfflineReplayService(db, clock, audit, AlwaysWritableClinicalLock.Instance);
 
         ClinicalTenantId tenantId = ClinicalTenantId.New();
         ClinicalStudyId targetStudy = ClinicalStudyId.New();

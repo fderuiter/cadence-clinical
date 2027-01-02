@@ -35,8 +35,7 @@ public sealed partial class BeaconSubjectService
                 return SubjectErrors.NotFound(subjectIdOrCode);
             }
 
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
+            if (!await _writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
             }
@@ -82,8 +81,7 @@ public sealed partial class BeaconSubjectService
                 return SubjectErrors.NotFound(subjectIdOrCode);
             }
 
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
+            if (!await _writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
             }

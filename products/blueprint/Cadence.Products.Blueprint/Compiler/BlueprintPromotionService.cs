@@ -41,10 +41,10 @@ public sealed class BlueprintPromotionService(
     BlueprintDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<BlueprintDbContext> auditService,
+    IGxPClinicalWriteLock writeLock,
     IKernelCommandSender? kernelCommands = null,
     IProtocolVersionReader? protocolVersions = null,
-    IConceptRegistry? conceptRegistry = null,
-    IGxPClinicalWriteLock? writeLock = null) : IBlueprintPromotionService
+    IConceptRegistry? conceptRegistry = null) : IBlueprintPromotionService
 {
     /// <summary>Kernel status reported on a replayed receipt when the current Kernel status cannot be read.</summary>
     public const string UnknownKernelStatus = "Unknown";
@@ -52,10 +52,10 @@ public sealed class BlueprintPromotionService(
     private readonly BlueprintDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<BlueprintDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
     private readonly IKernelCommandSender? _kernelCommands = kernelCommands;
     private readonly IProtocolVersionReader? _protocolVersions = protocolVersions;
     private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
-    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     /// <inheritdoc />
     public async Task<BlueprintPromotionResult> PromoteBuildAsync(
@@ -130,8 +130,7 @@ public sealed class BlueprintPromotionService(
                 "Core Kernel command pipeline (IKernelCommandSender) is not available in this host.");
         }
 
-        if (_writeLock is not null
-            && !await _writeLock.IsWritableAsync(build.StudyKey.ToString(), null, null, cancellationToken).ConfigureAwait(false))
+        if (!await _writeLock.IsWritableAsync(build.StudyKey.ToString(), null, null, cancellationToken).ConfigureAwait(false))
         {
             throw new BlueprintPromotionException(
                 BlueprintStudyWriteLock.ErrorCode,

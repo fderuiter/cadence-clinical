@@ -24,13 +24,15 @@ namespace Cadence.Products.Atlas.Monitoring;
 public sealed class AtlasMonitoringService(
     AtlasDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService<AtlasDbContext> auditService) : IAtlasMonitoringService
+    IGxPMerkleAuditService<AtlasDbContext> auditService,
+    IGxPClinicalWriteLock writeLock) : IAtlasMonitoringService
 {
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
-    public Task<MonitoringVisitSummary> ScheduleVisitAsync(
+    public async Task<MonitoringVisitSummary> ScheduleVisitAsync(
         GxPCallerContext caller,
         MonitoringVisitRequest request,
         CancellationToken cancellationToken)
@@ -65,8 +67,15 @@ public sealed class AtlasMonitoringService(
             : request.Findings.Where(static f => !string.IsNullOrWhiteSpace(f)).Select(static f => f.Trim()).ToArray();
         string findingsJson = JsonSerializer.Serialize(findings);
 
-        return _db.ExecuteGxPProductWriteAsync(async ct =>
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             string payloadJson = JsonSerializer.Serialize(new
             {
                 visit_id = visitId,
@@ -112,7 +121,7 @@ public sealed class AtlasMonitoringService(
 
             await _db.MonitoringVisitRecords.AddAsync(entity, ct).ConfigureAwait(false);
             return MapToSummary(entity, findings);
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<MonitoringVisitSummary> FileVisitReportAsync(
@@ -148,6 +157,13 @@ public sealed class AtlasMonitoringService(
             {
                 throw new KeyNotFoundException($"Monitoring visit '{visitId:D}' was not found in the caller tenant scope.");
             }
+
+            await _writeLock.EnsureWritableOrThrowAsync(
+                existing.StudyKey.ToString(),
+                existing.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
 
             string payloadJson = JsonSerializer.Serialize(new
             {
