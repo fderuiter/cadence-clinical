@@ -108,16 +108,18 @@ describe("SignedAuditCheckpointPanel & Auditor Portal Tabs", () => {
     await wrapper
       .get('[data-testid="tab-signed-checkpoints"]')
       .trigger("click");
-    await flushPromises();
-    expect(
-      wrapper.find('[data-testid="latest-checkpoint-card"]').exists()
-    ).toBe(true);
+    await vi.waitFor(() => {
+      expect(
+        wrapper.find('[data-testid="latest-checkpoint-card"]').exists()
+      ).toBe(true);
+    });
 
     await wrapper.get('[data-testid="tab-legal-holds"]').trigger("click");
-    await flushPromises();
-    expect(
-      wrapper.find('[data-testid="legal-holds-governance-panel"]').exists()
-    ).toBe(true);
+    await vi.waitFor(() => {
+      expect(
+        wrapper.find('[data-testid="legal-holds-governance-panel"]').exists()
+      ).toBe(true);
+    });
   });
 
   it("displays checkpoint metadata, differentiates host vs caller key verification, and blocks >10,000 entries", async () => {

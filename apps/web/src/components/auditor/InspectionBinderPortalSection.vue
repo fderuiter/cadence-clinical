@@ -171,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { ClinicalDataTable, ClinicalIcon, ClinicalTabs } from "ui/components";
 import {
   downloadInspectionBinderFile,
@@ -181,16 +181,25 @@ import {
   type InspectionBinderSummary,
 } from "../../composables/useAuditorQueries";
 import AuditChainVerificationBanner from "./AuditChainVerificationBanner.vue";
-import AuditorExportModal from "./AuditorExportModal.vue";
-import BinderVerificationDrawer from "./BinderVerificationDrawer.vue";
-import LegalHoldsGovernancePanel from "./LegalHoldsGovernancePanel.vue";
-import SignedAuditCheckpointPanel from "./SignedAuditCheckpointPanel.vue";
 import {
   AUDITOR_PORTAL_TABS as portalTabs,
   formatBinderSealedAt as formatSealedAt,
   INSPECTION_BINDER_COLUMNS as binderColumns,
 } from "./inspectionBinderTableConfig";
 import "./auditorPortal.css";
+
+const AuditorExportModal = defineAsyncComponent(
+  () => import("./AuditorExportModal.vue")
+);
+const BinderVerificationDrawer = defineAsyncComponent(
+  () => import("./BinderVerificationDrawer.vue")
+);
+const LegalHoldsGovernancePanel = defineAsyncComponent(
+  () => import("./LegalHoldsGovernancePanel.vue")
+);
+const SignedAuditCheckpointPanel = defineAsyncComponent(
+  () => import("./SignedAuditCheckpointPanel.vue")
+);
 
 const activeTab = ref<"binders" | "checkpoints" | "legal-holds">("binders");
 

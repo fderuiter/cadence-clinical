@@ -201,6 +201,8 @@ describe("apps/web Design System Harmony — Overlays, Shared Primitives & Grids
       "components/SynonymImportDrawer.vue",
       "components/UpversioningImpactDrawer.vue",
       "components/auditor/BinderVerificationDrawer.vue",
+      "components/auditor/CheckpointVerifierDrawer.vue",
+      "components/auditor/DispositionProvenanceDrawer.vue",
       "components/blueprint/BlueprintAmendmentDrawer.vue",
       "components/blueprint/BlueprintCompileDrawer.vue",
       "components/canvas/RegisterPatientDrawer.vue",
