@@ -68,7 +68,8 @@ public sealed class AtlasSiteComplianceServiceTests
             })
             .Build();
 
-        var service = new SiteComplianceApplicationService(db, clock, audit, configuration);
+        var writeLock = new AtlasTestHostHelper.AlwaysWritableClinicalLock();
+        var service = new SiteComplianceApplicationService(db, clock, audit, writeLock, configuration);
         var caller = new GxPCallerContext(
             "dm-01",
             ClinicalTenantId.New(),
@@ -126,7 +127,7 @@ public sealed class AtlasSiteComplianceServiceTests
         });
         await db.SaveChangesAsync(ct);
 
-        var startup = new AtlasSiteStartupService(db, clock, audit, configuration);
+        var startup = new AtlasSiteStartupService(db, clock, audit, configuration, writeLock);
         var greenlightRequest = new SiteGreenlightRequest(
             caller.TenantId,
             studyId,

@@ -18,10 +18,10 @@ namespace Cadence.Products.Folio.Subjects;
 /// </summary>
 public sealed class FolioEnrollmentSyncService(
     IGxPEnrollmentService enrollmentService,
-    IGxPClinicalWriteLock? writeLock = null) : IFolioEnrollmentSyncService
+    IGxPClinicalWriteLock writeLock) : IFolioEnrollmentSyncService
 {
     private readonly IGxPEnrollmentService _enrollmentService = enrollmentService ?? throw new ArgumentNullException(nameof(enrollmentService));
-    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     /// <inheritdoc />
     public async Task<GxPEnrollmentRecord> ScreenSubjectAsync(
@@ -32,8 +32,7 @@ public sealed class FolioEnrollmentSyncService(
         ArgumentNullException.ThrowIfNull(request);
         FolioGuard.ValidateCallerAndTenant(caller, request.TenantKey, request.ReasonForChange);
 
-        if (_writeLock is not null
-            && !await _writeLock.IsWritableAsync(
+        if (!await _writeLock.IsWritableAsync(
                 request.StudyKey.ToString(),
                 request.SiteKey.ToString(),
                 request.SubjectCode,
@@ -66,22 +65,19 @@ public sealed class FolioEnrollmentSyncService(
         ArgumentNullException.ThrowIfNull(request);
         FolioGuard.ValidateCallerAndTenant(caller, request.TenantKey, request.ReasonForChange);
 
-        if (_writeLock is not null)
+        GxPEnrollmentRecord? existing = await _enrollmentService
+            .GetAsync(request.TenantKey, request.EnrollmentId, cancellationToken)
+            .ConfigureAwait(false);
+        if (existing is not null
+            && !await _writeLock.IsWritableAsync(
+                existing.StudyId.ToString(),
+                existing.SiteId.ToString(),
+                existing.SubjectCode,
+                existing.EnrollmentId,
+                cancellationToken).ConfigureAwait(false))
         {
-            GxPEnrollmentRecord? existing = await _enrollmentService
-                .GetAsync(request.TenantKey, request.EnrollmentId, cancellationToken)
-                .ConfigureAwait(false);
-            if (existing is not null
-                && !await _writeLock.IsWritableAsync(
-                    existing.StudyId.ToString(),
-                    existing.SiteId.ToString(),
-                    existing.SubjectCode,
-                    existing.EnrollmentId,
-                    cancellationToken).ConfigureAwait(false))
-            {
-                throw new FolioClinicalScopeLockedException(
-                    $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{existing.StudyId}' enrollment '{existing.EnrollmentId:D}' is locked.");
-            }
+            throw new FolioClinicalScopeLockedException(
+                $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{existing.StudyId}' enrollment '{existing.EnrollmentId:D}' is locked.");
         }
 
         return await _enrollmentService.ChangeStatusAsync(

@@ -30,11 +30,13 @@ public sealed partial class SiteComplianceApplicationService(
     AtlasDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
-    IConfiguration? configuration = null,
-    IGxPClinicalWriteLock? writeLock = null) : IAtlasSiteComplianceService
+    IGxPClinicalWriteLock writeLock,
+    IConfiguration? configuration = null) : IAtlasSiteComplianceService
 {
     private const string SiteComplianceEntityName = nameof(SiteComplianceCache);
     private const string SiteActivationMilestone = "SITE_ACTIVATION";
+
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public async Task<Result<bool>> ApplyEtmfWebhookAsync(
         GxPCallerContext caller,
@@ -45,8 +47,7 @@ public sealed partial class SiteComplianceApplicationService(
         ValidateCaller(caller, reasonForChange);
         ArgumentNullException.ThrowIfNull(payload);
 
-        if (writeLock is not null
-            && !await writeLock.IsWritableAsync(payload.StudyKey, payload.SiteKey, null, cancellationToken).ConfigureAwait(false))
+        if (!await _writeLock.IsWritableAsync(payload.StudyKey, payload.SiteKey, null, cancellationToken).ConfigureAwait(false))
         {
             return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{payload.StudyKey}' is locked.");
         }
@@ -144,13 +145,10 @@ public sealed partial class SiteComplianceApplicationService(
             return true;
         }
 
-        if (writeLock is not null)
+        string? singleSite = normalizedOrder.Count == 1 ? normalizedOrder[0].Value : null;
+        if (!await _writeLock.IsWritableAsync(payload.StudyKey.Value, singleSite, null, cancellationToken).ConfigureAwait(false))
         {
-            string? singleSite = normalizedOrder.Count == 1 ? normalizedOrder[0].Value : null;
-            if (!await writeLock.IsWritableAsync(payload.StudyKey.Value, singleSite, null, cancellationToken).ConfigureAwait(false))
-            {
-                return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{payload.StudyKey.Value}' is locked.");
-            }
+            return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{payload.StudyKey.Value}' is locked.");
         }
 
         string trimmedReason = reasonForChange.Trim();
@@ -245,8 +243,7 @@ public sealed partial class SiteComplianceApplicationService(
         ValidateCaller(caller, reasonForChange);
         ArgumentNullException.ThrowIfNull(request);
 
-        if (writeLock is not null
-            && !await writeLock.IsWritableAsync(request.StudyKey, siteKey, null, cancellationToken).ConfigureAwait(false))
+        if (!await _writeLock.IsWritableAsync(request.StudyKey, siteKey, null, cancellationToken).ConfigureAwait(false))
         {
             return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{request.StudyKey}' site '{siteKey}' is locked.");
         }

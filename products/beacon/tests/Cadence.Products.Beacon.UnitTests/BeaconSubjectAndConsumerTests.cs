@@ -80,7 +80,7 @@ public sealed class BeaconSubjectAndConsumerTests
         await using var db = new BeaconDbContext(options);
         await db.Database.EnsureCreatedAsync(ct);
 
-        var service = new BeaconSubjectService(db, clock, audit, encryptor, enrollment);
+        var service = new BeaconSubjectService(db, clock, audit, encryptor, AlwaysWritableClinicalLock.Instance, enrollment);
         var caller = new GxPCallerContext(
             "crc-01",
             ClinicalTenantId.New(),
@@ -169,6 +169,7 @@ public sealed class BeaconSubjectAndConsumerTests
             sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(),
             sp,
             NullLogger<EConsentCompletedConsumer>.Instance,
+            AlwaysWritableClinicalLock.Instance,
             sp.GetRequiredService<IGxPEnrollmentService>());
 
         var headers = new DictionarySendHeaders(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)

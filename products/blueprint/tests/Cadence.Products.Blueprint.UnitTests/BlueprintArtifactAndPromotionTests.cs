@@ -127,6 +127,7 @@ public sealed class BlueprintArtifactAndPromotionTests
             db,
             clock,
             audit,
+            AlwaysWritableClinicalLock.Instance,
             new ProtocolDesignImporterService(),
             new ProtocolFormCompiler(),
             conceptRegistry: null,
@@ -138,7 +139,7 @@ public sealed class BlueprintArtifactAndPromotionTests
         IGxPMerkleAuditService<BlueprintDbContext> promotionAudit = transactionalPromotionAudit
             ? new PostgresGxPMerkleAuditService<BlueprintDbContext>(sp.GetRequiredService<IServiceScopeFactory>())
             : audit;
-        var promotion = new BlueprintPromotionService(db, clock, promotionAudit, kernelCommands, protocolVersions);
+        var promotion = new BlueprintPromotionService(db, clock, promotionAudit, AlwaysWritableClinicalLock.Instance, kernelCommands, protocolVersions);
         return (compiler, promotion, kernelCommands, simulation, db);
     }
 

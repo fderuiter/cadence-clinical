@@ -29,13 +29,13 @@ internal sealed class AssureReleaseDispositionService(
     IGxPClock clock,
     IGxPMerkleAuditService<AssureDbContext> auditService,
     IGxPESignatureService signatureService,
-    IGxPClinicalWriteLock? writeLock = null) : IAssureReleaseDispositionService
+    IGxPClinicalWriteLock writeLock) : IAssureReleaseDispositionService
 {
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
-    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public Task<ReleaseDispositionSummary> RecordDispositionAsync(
         GxPCallerContext caller,
@@ -265,8 +265,7 @@ internal sealed class AssureReleaseDispositionService(
 
     private async Task EnsureStudyWritableAsync(ClinicalStudyId studyKey, CancellationToken cancellationToken)
     {
-        if (_writeLock is not null
-            && !await _writeLock.IsWritableAsync(studyKey.ToString(), siteCode: null, subjectCode: null, enrollmentId: null, cancellationToken).ConfigureAwait(false))
+        if (!await _writeLock.IsWritableAsync(studyKey.ToString(), siteCode: null, subjectCode: null, enrollmentId: null, cancellationToken).ConfigureAwait(false))
         {
             throw new StudyLockActiveException(
                 studyKey,

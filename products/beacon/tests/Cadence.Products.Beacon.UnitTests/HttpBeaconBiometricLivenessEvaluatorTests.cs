@@ -335,6 +335,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
             new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
             verifier,
             comprehensionOptions,
+            AlwaysWritableClinicalLock.Instance,
             issuer,
             UnavailableBeaconBiometricLivenessEvaluator.Instance);
 

@@ -83,7 +83,7 @@ public sealed class BeaconResidencyPortTests
 
         // Seed a subject with encrypted demographics while in-region.
         var allowPort = new ToggleableResidencyPort(allow: true);
-        var service = new BeaconSubjectService(db, clock, audit, spyEncryptor, residencyPort: allowPort);
+        var service = new BeaconSubjectService(db, clock, audit, spyEncryptor, AlwaysWritableClinicalLock.Instance, residencyPort: allowPort);
         Result<SubjectResponse> created = await service.CreateAsync(
             caller,
             new SubjectCreateRequest(

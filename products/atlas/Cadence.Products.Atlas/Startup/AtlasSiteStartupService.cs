@@ -26,7 +26,8 @@ public sealed class AtlasSiteStartupService(
     AtlasDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
-    IConfiguration configuration) : IAtlasSiteStartupService
+    IConfiguration configuration,
+    IGxPClinicalWriteLock writeLock) : IAtlasSiteStartupService
 {
     private const long TokenLifetimeSeconds = 86400L * 365L;
 
@@ -34,6 +35,7 @@ public sealed class AtlasSiteStartupService(
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IConfiguration _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public Task<SiteGreenlightStatus> EvaluateGreenlightAsync(
         GxPCallerContext caller,
@@ -129,6 +131,13 @@ public sealed class AtlasSiteStartupService(
 
         AtlasGreenlightReadinessEvaluator.EnsureValidCallerAndTenant(caller, request.TenantKey);
         AtlasGreenlightReadinessEvaluator.ValidateRequest(request, requireExpectedRevision: false);
+
+        await _writeLock.EnsureWritableOrThrowAsync(
+            request.StudyKey.ToString(),
+            request.SiteKey.ToString(),
+            subjectCode: null,
+            enrollmentId: null,
+            cancellationToken).ConfigureAwait(false);
 
         string normalizedCountry = request.CountryCode.Trim().ToUpperInvariant();
         string trimmedReason = request.ReasonForChange.Trim();
@@ -282,6 +291,13 @@ public sealed class AtlasSiteStartupService(
 
         AtlasGreenlightReadinessEvaluator.EnsureValidCallerAndTenant(caller, request.TenantKey);
         AtlasGreenlightReadinessEvaluator.ValidateRequest(request, requireExpectedRevision: true);
+
+        await _writeLock.EnsureWritableOrThrowAsync(
+            request.StudyKey.ToString(),
+            request.SiteKey.ToString(),
+            subjectCode: null,
+            enrollmentId: null,
+            cancellationToken).ConfigureAwait(false);
 
         string expectedRevision = request.ExpectedReadinessRevision!.Trim();
         string trimmedReason = request.ReasonForChange.Trim();

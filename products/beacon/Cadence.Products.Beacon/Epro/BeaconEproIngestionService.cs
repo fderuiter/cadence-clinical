@@ -28,10 +28,12 @@ namespace Cadence.Products.Beacon.Epro;
 public sealed partial class BeaconEproIngestionService(
     BeaconDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService<BeaconDbContext> auditService) : IBeaconEproIngestionService
+    IGxPMerkleAuditService<BeaconDbContext> auditService,
+    IGxPClinicalWriteLock writeLock) : IBeaconEproIngestionService
 {
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
     private readonly BeaconStaffSiteScopeGuard _siteScopeGuard = new(db ?? throw new ArgumentNullException(nameof(db)));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     /// <inheritdoc />
     public Task<BeaconEproIngestionResult> IngestSubmissionAsync(
@@ -79,6 +81,13 @@ public sealed partial class BeaconEproIngestionService(
             return Denied(diaryId, idempotencyKey, now, 400, "BEACON.EPRO_INVALID_REQUEST",
                 "DiaryId and IdempotencyKey are required for durable ePRO submission.");
         }
+
+        await _writeLock.EnsureWritableOrThrowAsync(
+            studyKey.ToString(),
+            siteCode: null,
+            subjectCode: request.ParticipantKey.ToString(),
+            enrollmentId: null,
+            cancellationToken).ConfigureAwait(false);
 
         string answersJson = string.IsNullOrWhiteSpace(request.AnswersJson) ? "{}" : request.AnswersJson.Trim();
         string markersJson = string.IsNullOrWhiteSpace(request.OfflineSyncMarkersJson) ? "{}" : request.OfflineSyncMarkersJson.Trim();

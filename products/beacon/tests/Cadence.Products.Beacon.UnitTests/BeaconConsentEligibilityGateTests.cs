@@ -85,8 +85,8 @@ public sealed class BeaconConsentEligibilityGateTests
         // 2. Open brand-new DbContext & services (simulating process restart / fresh DI scope).
         await using BeaconDbContext db2 = CreateSqliteDb(sqlite);
         BeaconConsentService consent2 = CreateConsentService(db2, sp, clock, replayCache);
-        var epro2 = new BeaconEproIngestionService(db2, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>());
-        var offline2 = new BeaconOfflineReplayService(db2, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>());
+        var epro2 = new BeaconEproIngestionService(db2, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(), AlwaysWritableClinicalLock.Instance);
+        var offline2 = new BeaconOfflineReplayService(db2, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(), AlwaysWritableClinicalLock.Instance);
 
         ParticipantEligibilityStatus status = await consent2.GetEligibilityStatusAsync(tenantId, studyId, participantId, ct);
         status.IsWithdrawn.Should().BeTrue();
@@ -208,7 +208,7 @@ public sealed class BeaconConsentEligibilityGateTests
         var encryptor = new AesGcmDemographicsEncryptionService(keyProvider);
 
         await using BeaconDbContext db = CreateSqliteDb(sqlite);
-        var subjectService = new BeaconSubjectService(db, clock, audit, encryptor);
+        var subjectService = new BeaconSubjectService(db, clock, audit, encryptor, AlwaysWritableClinicalLock.Instance);
         var created = await subjectService.CreateAsync(
             staff,
             new SubjectCreateRequest(
@@ -238,8 +238,8 @@ public sealed class BeaconConsentEligibilityGateTests
             ct);
         reconsent.IsSuccess.Should().BeTrue(reconsent.Error?.ToString() ?? "ReconsentAmendmentAsync should succeed");
 
-        var epro = new BeaconEproIngestionService(db, clock, audit);
-        var offline = new BeaconOfflineReplayService(db, clock, audit);
+        var epro = new BeaconEproIngestionService(db, clock, audit, AlwaysWritableClinicalLock.Instance);
+        var offline = new BeaconOfflineReplayService(db, clock, audit, AlwaysWritableClinicalLock.Instance);
 
         BeaconEproIngestionResult reconsentBlocked = await epro.IngestSubmissionAsync(
             participant,
@@ -326,7 +326,8 @@ public sealed class BeaconConsentEligibilityGateTests
             sp.GetRequiredService<IGxPESignatureService>(),
             new SigTokenUseStoreGxPAdapter(replayCache),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            TestComprehensionOptions);
+            TestComprehensionOptions,
+            AlwaysWritableClinicalLock.Instance);
 
     private static async Task<ParticipantConsentCaptureOutcome> CaptureValidConsentAsync(
         BeaconConsentService consent,

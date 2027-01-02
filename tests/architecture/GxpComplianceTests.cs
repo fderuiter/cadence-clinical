@@ -2,12 +2,15 @@ using System.Reflection;
 
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
+using Cadence.Core.GxP.Security;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel.Modules;
 using Cadence.Security.FieldProtection;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -91,6 +94,126 @@ public sealed class GxpComplianceTests
         HasModuleBitemporalGuards(bitemporal, "execution", "form_query_periods").Should().BeTrue();
         HasModuleBitemporalGuards(bitemporal + ModuleBitemporalSql.DropGuards("execution", "form_query_periods"), "execution", "form_query_periods")
             .Should().BeFalse();
+    }
+
+    [Fact]
+    public void RegulatedWriteServicesRequireNonNullableClinicalWriteLock()
+    {
+        string[] tier1RegulatedWriteServices =
+        [
+            "Cadence.Products.Beacon.Epro.BeaconEproIngestionService",
+            "Cadence.Products.Beacon.OfflineSync.BeaconOfflineReplayService",
+            "Cadence.Products.Beacon.Consent.BeaconConsentService",
+            "Cadence.Products.Beacon.Subjects.BeaconSubjectService",
+            "Cadence.Products.Beacon.Consumers.EConsentCompletedConsumer",
+            "Cadence.Products.Atlas.Monitoring.AtlasMonitoringService",
+            "Cadence.Products.Atlas.Documents.AtlasDocumentService",
+            "Cadence.Products.Atlas.Startup.AtlasSiteStartupService",
+            "Cadence.Products.Atlas.Delegation.AtlasDelegationService",
+            "Cadence.Products.Atlas.Compliance.SiteComplianceApplicationService",
+            "Cadence.Products.Blueprint.Compiler.BlueprintCompilerService",
+            "Cadence.Products.Blueprint.Compiler.BlueprintPromotionService",
+            "Cadence.Products.Folio.ESource.FolioESourceService",
+            "Cadence.Products.Folio.Coding.SynonymImportService",
+            "Cadence.Products.Folio.Subjects.FolioEnrollmentSyncService",
+            "Cadence.Products.Assure.Disposition.AssureReleaseDispositionService",
+            "Cadence.Products.Assure.Kri.AssureKriMonitoringService",
+        ];
+
+        var nullability = new NullabilityInfoContext();
+        var concreteTypes = ArchitectureInputs.TargetAssemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsClass && !type.IsAbstract)
+            .ToArray();
+
+        var typesByFullName = concreteTypes
+            .Where(type => type.FullName is not null)
+            .GroupBy(type => type.FullName!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+        var violations = new List<string>();
+
+        foreach (string serviceName in tier1RegulatedWriteServices)
+        {
+            if (!typesByFullName.TryGetValue(serviceName, out Type? serviceType))
+            {
+                violations.Add($"{serviceName} was not found in TargetAssemblies.");
+                continue;
+            }
+
+            ConstructorInfo[] constructors = serviceType.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+            if (constructors.Length == 0)
+            {
+                violations.Add($"{serviceName} must expose a public constructor injecting IGxPClinicalWriteLock.");
+                continue;
+            }
+
+            foreach (ConstructorInfo ctor in constructors)
+            {
+                ParameterInfo? lockParam = ctor.GetParameters()
+                    .FirstOrDefault(p => p.ParameterType == typeof(IGxPClinicalWriteLock));
+                if (lockParam is null)
+                {
+                    violations.Add($"{serviceName} constructor ({ctor}) must inject IGxPClinicalWriteLock.");
+                    continue;
+                }
+
+                NullabilityInfo info = nullability.Create(lockParam);
+                if (info.ReadState == NullabilityState.Nullable || lockParam.HasDefaultValue)
+                {
+                    violations.Add($"{serviceName} constructor parameter '{lockParam.Name}' must be non-nullable and required (no default null).");
+                }
+            }
+        }
+
+        // Global ratchet: no platform/ or products/ class may accept a nullable or optional IGxPClinicalWriteLock.
+        foreach (Type type in concreteTypes)
+        {
+            foreach (ConstructorInfo ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                foreach (ParameterInfo param in ctor.GetParameters().Where(p => p.ParameterType == typeof(IGxPClinicalWriteLock)))
+                {
+                    NullabilityInfo info = nullability.Create(param);
+                    if (info.ReadState == NullabilityState.Nullable || param.HasDefaultValue)
+                    {
+                        violations.Add($"{type.FullName} constructor parameter '{param.Name}' must not be nullable or optional.");
+                    }
+                }
+            }
+        }
+
+        violations.Should().BeEmpty(
+            "regulated clinical write services must require a non-nullable IGxPClinicalWriteLock so lock enforcement fails closed.");
+    }
+
+    [Fact]
+    public void ClinicalLockErrorCodesMapToHttp423Locked()
+    {
+        string[] lockCodes = ["KERNEL_LOCK_ACTIVE", "KERNEL_SCOPE_LOCKED"];
+
+        Type? beaconMapping = ArchitectureInputs.TargetAssemblies
+            .Select(a => a.GetType("Cadence.Products.Beacon.Subjects.DomainErrorHttpMapping"))
+            .FirstOrDefault(t => t is not null);
+        beaconMapping.Should().NotBeNull();
+        MethodInfo getStatusCode = beaconMapping!.GetMethod("GetStatusCode", BindingFlags.Public | BindingFlags.Static)!;
+
+        Type? atlasEndpoints = ArchitectureInputs.TargetAssemblies
+            .Select(a => a.GetType("Cadence.Products.Atlas.Endpoints.SiteComplianceEndpoints"))
+            .FirstOrDefault(t => t is not null);
+        atlasEndpoints.Should().NotBeNull();
+        MethodInfo mapError = atlasEndpoints!.GetMethod("MapError", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        foreach (string code in lockCodes)
+        {
+            DomainError error = DomainError.Conflict(code, "Scope is locked.");
+
+            int beaconStatus = (int)getStatusCode.Invoke(null, [error])!;
+            beaconStatus.Should().Be(StatusCodes.Status423Locked, $"Beacon DomainErrorHttpMapping must map {code} to 423 Locked.");
+
+            IResult atlasResult = (IResult)mapError.Invoke(null, [error])!;
+            atlasResult.Should().BeOfType<ProblemHttpResult>()
+                .Which.StatusCode.Should().Be(StatusCodes.Status423Locked, $"Atlas SiteComplianceEndpoints.MapError must map {code} to 423 Locked.");
+        }
     }
 
     private static IEnumerable<Type> GetContexts(IEnumerable<Assembly> assemblies) =>

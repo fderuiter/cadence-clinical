@@ -51,8 +51,7 @@ public sealed partial class BeaconSubjectService
             var gate = new BeaconEligibilityGate(db);
             await gate.LockSubjectAsync(subject, token).ConfigureAwait(false);
 
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
+            if (!await _writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
             }

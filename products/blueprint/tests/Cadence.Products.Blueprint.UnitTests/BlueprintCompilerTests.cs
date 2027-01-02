@@ -163,6 +163,7 @@ public sealed class BlueprintCompilerTests
             db,
             clock,
             audit,
+            AlwaysWritableClinicalLock.Instance,
             new ProtocolDesignImporterService(),
             formCompiler ?? new ProtocolFormCompiler());
         return (compiler, clock, audit, db);

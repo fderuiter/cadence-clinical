@@ -119,7 +119,8 @@ public sealed class BeaconSiteScopeAndPaginationUnitTests
             sp.GetRequiredService<IGxPESignatureService>(),
             new SigTokenUseStoreGxPAdapter(new ReplayCache(new FakeClock(FixedNow))),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }));
+            Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }),
+            AlwaysWritableClinicalLock.Instance);
 
         ClinicalTenantId tenant = ClinicalTenantId.New();
         ClinicalStudyId study = ClinicalStudyId.New();
@@ -171,7 +172,7 @@ public sealed class BeaconSiteScopeAndPaginationUnitTests
         var encryptor = new AesGcmDemographicsEncryptionService(
             new HkdfDemographicsKeyProvider(Options.Create(new DemographicsEncryptionOptions { KeyBase64 = Convert.ToBase64String(key) })));
         var subjectService = new BeaconSubjectService(
-            db, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(), encryptor);
+            db, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(), encryptor, AlwaysWritableClinicalLock.Instance);
 
         ClinicalTenantId tenant = ClinicalTenantId.New();
         GxPCallerContext wildcard = StaffCaller(tenant, ["*"]);
@@ -218,7 +219,8 @@ public sealed class BeaconSiteScopeAndPaginationUnitTests
             clock,
             sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(),
             sp,
-            NullLogger<EConsentCompletedConsumer>.Instance);
+            NullLogger<EConsentCompletedConsumer>.Instance,
+            AlwaysWritableClinicalLock.Instance);
 
         var headerDict = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         if (tenantHeader is not null)
@@ -273,9 +275,9 @@ public sealed class BeaconSiteScopeAndPaginationUnitTests
         await using BeaconDbContext db = CreateInMemoryDb();
 
         var eproService = new BeaconEproIngestionService(
-            db, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>());
+            db, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(), AlwaysWritableClinicalLock.Instance);
         var offlineService = new BeaconOfflineReplayService(
-            db, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>());
+            db, clock, sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(), AlwaysWritableClinicalLock.Instance);
 
         ClinicalTenantId tenant = ClinicalTenantId.New();
         ClinicalStudyId study = ClinicalStudyId.New();

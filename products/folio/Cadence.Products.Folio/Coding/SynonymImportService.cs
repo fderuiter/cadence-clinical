@@ -27,8 +27,9 @@ public sealed class SynonymImportService(
     FolioDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<FolioDbContext> auditService,
-    IGxPClinicalWriteLock? writeLock = null) : IFolioSynonymImportService
+    IGxPClinicalWriteLock writeLock) : IFolioSynonymImportService
 {
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
     public async Task<PreflightValidationReportResponse> ValidatePreflightAsync(
         GxPCallerContext caller,
         byte[] fileBytes,
@@ -99,9 +100,9 @@ public sealed class SynonymImportService(
 
         string normalizedScope = scope.Trim().ToUpperInvariant();
         string? normalizedStudy = string.IsNullOrWhiteSpace(studyKey) ? null : studyKey.Trim();
-        if (normalizedStudy is not null && writeLock is not null)
+        if (normalizedStudy is not null)
         {
-            await writeLock.EnsureWritableOrThrowAsync(
+            await _writeLock.EnsureWritableOrThrowAsync(
                 normalizedStudy,
                 siteCode: null,
                 subjectCode: null,
@@ -281,9 +282,9 @@ public sealed class SynonymImportService(
                 return false;
             }
 
-            if (rule.StudyKey is not null && writeLock is not null)
+            if (rule.StudyKey is not null)
             {
-                await writeLock.EnsureWritableOrThrowAsync(
+                await _writeLock.EnsureWritableOrThrowAsync(
                     rule.StudyKey,
                     siteCode: null,
                     subjectCode: null,

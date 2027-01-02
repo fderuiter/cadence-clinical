@@ -449,7 +449,7 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
             case "EPRO_SUBMISSION_ACCEPTED":
                 return (() => beacon.SubmitEproAsync(participant, "v1.0", "audited", Ct), db => db.EproSubmissions.AnyAsync(Ct));
             case "EPRO_SUBMISSION_QUARANTINED":
-                return (() => beacon.UseDbAsync(db => new Epro.BeaconEproIngestionService(db, beacon.Clock, beacon.Audit).IngestSubmissionAsync(
+                return (() => beacon.UseDbAsync(db => new Epro.BeaconEproIngestionService(db, beacon.Clock, beacon.Audit, AlwaysWritableClinicalLock.Instance).IngestSubmissionAsync(
                         beacon.Participant(participant, beacon.Study),
                         beacon.Tenant,
                         beacon.Study,
@@ -503,7 +503,7 @@ public sealed class BeaconConsentAtomicityPostgresTests(BeaconPostgresFixture fi
             context.Headers.Returns(headers);
             context.CancellationToken.Returns(Ct);
             await new EConsentCompletedConsumer(
-                db, beacon.Clock, beacon.Audit, beacon.Services, NullLogger<EConsentCompletedConsumer>.Instance).Consume(context);
+                db, beacon.Clock, beacon.Audit, beacon.Services, NullLogger<EConsentCompletedConsumer>.Instance, AlwaysWritableClinicalLock.Instance).Consume(context);
             return true;
         });
 

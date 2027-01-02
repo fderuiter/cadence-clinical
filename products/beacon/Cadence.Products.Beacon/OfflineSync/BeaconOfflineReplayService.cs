@@ -26,12 +26,14 @@ namespace Cadence.Products.Beacon.OfflineSync;
 public sealed class BeaconOfflineReplayService(
     BeaconDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService<BeaconDbContext> auditService) : IBeaconOfflineReplayService
+    IGxPMerkleAuditService<BeaconDbContext> auditService,
+    IGxPClinicalWriteLock writeLock) : IBeaconOfflineReplayService
 {
     private readonly BeaconDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<BeaconDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public async Task<OfflineSubmissionResult> ProcessOfflineSubmissionAsync(
         GxPCallerContext caller,
@@ -80,6 +82,13 @@ public sealed class BeaconOfflineReplayService(
                 "BEACON.IDEMPOTENCY_KEY_REQUIRED",
                 "A stable idempotency key is required for offline submission replay.");
         }
+
+        await _writeLock.EnsureWritableOrThrowAsync(
+            studyKey.ToString(),
+            siteCode: null,
+            subjectCode: envelope.ParticipantKey.ToString(),
+            enrollmentId: null,
+            cancellationToken).ConfigureAwait(false);
 
         return await _db.ExecuteGxPProductWriteAsync(
             async ct =>

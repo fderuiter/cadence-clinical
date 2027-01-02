@@ -33,12 +33,14 @@ public sealed partial class BeaconSubjectService(
     IGxPClock clock,
     IGxPMerkleAuditService<BeaconDbContext> auditService,
     IDemographicsEncryptionService encryption,
+    IGxPClinicalWriteLock writeLock,
     IGxPEnrollmentService? enrollmentService = null,
     IAtlasSiteComplianceService? atlasCompliance = null,
-    IGxPClinicalWriteLock? writeLock = null,
     IGxPIdentityResidencyPort? residencyPort = null) : IBeaconSubjectService
 {
     private const int MinimumClinicalJustificationLength = 50;
+
+    private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public async Task<Result<SubjectResponse>> CreateAsync(
         GxPCallerContext caller,
@@ -60,8 +62,7 @@ public sealed partial class BeaconSubjectService(
             ? changeReason.Trim()
             : fallbackReason;
 
-        if (writeLock is not null
-            && !await writeLock.IsWritableAsync(request.StudyKey, request.SiteKey, request.SubjectCode, ct).ConfigureAwait(false))
+        if (!await _writeLock.IsWritableAsync(request.StudyKey, request.SiteKey, request.SubjectCode, ct).ConfigureAwait(false))
         {
             return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{request.StudyKey}' is locked.");
         }
@@ -181,8 +182,7 @@ public sealed partial class BeaconSubjectService(
             var gate = new BeaconEligibilityGate(db);
             await gate.LockSubjectAsync(subject, token).ConfigureAwait(false);
 
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
+            if (!await _writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
             }
@@ -293,8 +293,7 @@ public sealed partial class BeaconSubjectService(
             }
 
             var targetSite = new BeaconSiteCode(request.SiteKey!.Trim());
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(subject.StudyCode.Value, targetSite.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
+            if (!await _writeLock.IsWritableAsync(subject.StudyCode.Value, targetSite.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' site '{targetSite.Value}' is locked.");
             }
@@ -374,8 +373,7 @@ public sealed partial class BeaconSubjectService(
             var gate = new BeaconEligibilityGate(db);
             await gate.LockSubjectAsync(subject, token).ConfigureAwait(false);
 
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(studyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
+            if (!await _writeLock.IsWritableAsync(studyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{studyCode.Value}' is locked.");
             }
