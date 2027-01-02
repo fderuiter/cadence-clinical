@@ -185,4 +185,56 @@ internal static partial class DotNetRestoreGraphReader
         error = $"Embedded license file '{relativeFile}' could not be classified as a recognized SPDX license.";
         return null;
     }
+
+    private static bool HasIsTestProjectTrue(string assetsOrProjectPath)
+    {
+        IEnumerable<string> csprojFiles;
+        if (assetsOrProjectPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            csprojFiles = File.Exists(assetsOrProjectPath) ? [assetsOrProjectPath] : [];
+        }
+        else
+        {
+            string? objDir = Path.GetDirectoryName(assetsOrProjectPath);
+            string? projectDir = objDir is not null &&
+                                 string.Equals(Path.GetFileName(objDir), "obj", StringComparison.OrdinalIgnoreCase)
+                ? Path.GetDirectoryName(objDir)
+                : objDir;
+
+            if (string.IsNullOrEmpty(projectDir) || !Directory.Exists(projectDir))
+            {
+                return false;
+            }
+
+            try
+            {
+                csprojFiles = Directory.EnumerateFiles(projectDir, "*.csproj", SearchOption.TopDirectoryOnly);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        foreach (string csprojPath in csprojFiles)
+        {
+            try
+            {
+                var doc = XDocument.Load(csprojPath);
+                bool isTest = doc.Descendants()
+                    .Where(e => string.Equals(e.Name.LocalName, "IsTestProject", StringComparison.OrdinalIgnoreCase))
+                    .Any(e => string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+                if (isTest)
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+            {
+                // Ignore unreadable project files; path heuristics and restore errors handle fail-closed behavior.
+            }
+        }
+
+        return false;
+    }
 }

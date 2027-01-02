@@ -26,6 +26,7 @@ internal static partial class DotNetRestoreGraphReader
         public string RelativePath { get; } = relativePath;
         public string? Sha512 { get; set; } = sha512;
         public bool UsedInNonTestProject { get; set; }
+        public bool UsedInShippedProject { get; set; }
     }
 
     internal sealed record RestoreGraphReadError(string RelativeAssetsPath, string Message);
@@ -35,7 +36,7 @@ internal static partial class DotNetRestoreGraphReader
         IReadOnlyDictionary<(string Id, string Version), ResolvedNugetPackage> packages,
         IReadOnlySet<string> packageFolders,
         IReadOnlySet<(string Id, string Version)> directDependencies,
-        IReadOnlySet<(string Id, string Version)> nonTestDirectDependencies,
+        IReadOnlySet<(string Id, string Version)> shippedDirectDependencies,
         IReadOnlyDictionary<(string Id, string Version), HashSet<(string Id, string Version)>> packageDependencies,
         IReadOnlyList<RestoreGraphReadError> errors)
     {
@@ -43,7 +44,7 @@ internal static partial class DotNetRestoreGraphReader
         public IReadOnlyDictionary<(string Id, string Version), ResolvedNugetPackage> Packages { get; } = packages;
         public IReadOnlySet<string> PackageFolders { get; } = packageFolders;
         public IReadOnlySet<(string Id, string Version)> DirectDependencies { get; } = directDependencies;
-        public IReadOnlySet<(string Id, string Version)> NonTestDirectDependencies { get; } = nonTestDirectDependencies;
+        public IReadOnlySet<(string Id, string Version)> ShippedDirectDependencies { get; } = shippedDirectDependencies;
         public IReadOnlyDictionary<(string Id, string Version), HashSet<(string Id, string Version)>> PackageDependencies { get; } = packageDependencies;
         public IReadOnlyList<RestoreGraphReadError> Errors { get; } = errors;
     }
@@ -54,21 +55,23 @@ internal static partial class DotNetRestoreGraphReader
         var packages = new Dictionary<(string Id, string Version), ResolvedNugetPackage>(PackageKeyComparer);
         var packageFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var directDependencies = new HashSet<(string Id, string Version)>(PackageKeyComparer);
-        var nonTestDirectDependencies = new HashSet<(string Id, string Version)>(PackageKeyComparer);
+        var shippedDirectDependencies = new HashSet<(string Id, string Version)>(PackageKeyComparer);
         var packageDependencies = new Dictionary<(string Id, string Version), HashSet<(string Id, string Version)>>(PackageKeyComparer);
         var errors = new List<RestoreGraphReadError>();
 
         foreach (string assetsPath in assetsFiles)
         {
             bool isTestProject = IsTestProjectAssetsPath(repoRoot, assetsPath);
+            bool isShippedProject = !isTestProject && !IsNonShippedBuildToolAssetsPath(repoRoot, assetsPath);
             ReadProjectAssetsFile(
                 repoRoot,
                 assetsPath,
                 isTestProject,
+                isShippedProject,
                 packages,
                 packageFolders,
                 directDependencies,
-                nonTestDirectDependencies,
+                shippedDirectDependencies,
                 packageDependencies,
                 errors);
         }
@@ -78,7 +81,7 @@ internal static partial class DotNetRestoreGraphReader
             packages,
             packageFolders,
             directDependencies,
-            nonTestDirectDependencies,
+            shippedDirectDependencies,
             packageDependencies,
             errors);
     }
@@ -144,25 +147,40 @@ internal static partial class DotNetRestoreGraphReader
     internal static bool IsTestProjectAssetsPath(string repoRoot, string assetsPath)
     {
         string rel = Path.GetRelativePath(repoRoot, assetsPath).Replace('\\', '/');
-        return rel.StartsWith("tests/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains("/tests/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains("/consumer-tests/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains("/benchmarks/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains(".Tests/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains("UnitTests/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains("IntegrationTests/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains("ArchitectureTests/", StringComparison.OrdinalIgnoreCase) ||
-               rel.Contains("E2ETests/", StringComparison.OrdinalIgnoreCase);
+        if (rel.StartsWith("tests/", StringComparison.OrdinalIgnoreCase) ||
+            rel.StartsWith("packages/testing/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("/tests/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("/packages/testing/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("/consumer-tests/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("/benchmarks/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains(".Tests/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("UnitTests/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("IntegrationTests/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("ArchitectureTests/", StringComparison.OrdinalIgnoreCase) ||
+            rel.Contains("E2ETests/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return HasIsTestProjectTrue(assetsPath);
+    }
+
+    internal static bool IsNonShippedBuildToolAssetsPath(string repoRoot, string assetsPath)
+    {
+        string rel = Path.GetRelativePath(repoRoot, assetsPath).Replace('\\', '/');
+        return rel.StartsWith("packages/tooling_core/src/Cadence.OpenApiExporter/", StringComparison.OrdinalIgnoreCase) ||
+               rel.StartsWith("packages/tooling_core/src/Cadence.SchemaDocExporter/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void ReadProjectAssetsFile(
         string repoRoot,
         string assetsPath,
         bool isTestProject,
+        bool isShippedProject,
         Dictionary<(string Id, string Version), ResolvedNugetPackage> packages,
         HashSet<string> packageFolders,
         HashSet<(string Id, string Version)> directDependencies,
-        HashSet<(string Id, string Version)> nonTestDirectDependencies,
+        HashSet<(string Id, string Version)> shippedDirectDependencies,
         Dictionary<(string Id, string Version), HashSet<(string Id, string Version)>> packageDependencies,
         List<RestoreGraphReadError> errors)
     {
@@ -173,9 +191,9 @@ internal static partial class DotNetRestoreGraphReader
             JsonElement root = doc.RootElement;
 
             ReadPackageFolders(root, packageFolders);
-            var localById = ReadLibraries(root, isTestProject, packages);
+            var localById = ReadLibraries(root, isTestProject, isShippedProject, packages);
             ReadTargets(root, localById, packages, packageDependencies);
-            ReadDirectDependencies(root, localById, directDependencies, isTestProject ? null : nonTestDirectDependencies);
+            ReadDirectDependencies(root, localById, directDependencies, isShippedProject ? shippedDirectDependencies : null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -204,6 +222,7 @@ internal static partial class DotNetRestoreGraphReader
     private static Dictionary<string, (string Id, string Version)> ReadLibraries(
         JsonElement root,
         bool isTestProject,
+        bool isShippedProject,
         Dictionary<(string Id, string Version), ResolvedNugetPackage> packages)
     {
         var localById = new Dictionary<string, (string Id, string Version)>(StringComparer.OrdinalIgnoreCase);
@@ -251,6 +270,11 @@ internal static partial class DotNetRestoreGraphReader
             if (!isTestProject)
             {
                 entry.UsedInNonTestProject = true;
+            }
+
+            if (isShippedProject)
+            {
+                entry.UsedInShippedProject = true;
             }
 
             localById[entry.Id] = (entry.Id, entry.Version);

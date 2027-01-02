@@ -127,7 +127,7 @@ public static class DotNetSbomGeneratorService
                 ? [new CycloneDxLicenseChoice(spdx)]
                 : null;
 
-            string? scope = pkg.UsedInNonTestProject ? null : "excluded";
+            string? scope = pkg.UsedInShippedProject ? null : "excluded";
 
             components.Add(new CycloneDxComponent(
                 Type: "library",
@@ -140,7 +140,7 @@ public static class DotNetSbomGeneratorService
                 Licenses: licenses));
         }
 
-        var directRefs = graph.NonTestDirectDependencies
+        var directRefs = graph.ShippedDirectDependencies
             .Where(bomRefByKey.ContainsKey)
             .Select(k => bomRefByKey[k])
             .Distinct(StringComparer.Ordinal)

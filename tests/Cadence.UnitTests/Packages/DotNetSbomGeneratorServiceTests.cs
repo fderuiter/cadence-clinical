@@ -348,13 +348,63 @@ public sealed class DotNetSbomGeneratorServiceTests : IDisposable
             }
             """);
 
+        Write("packages/testing/src/obj/project.assets.json", $$"""
+            {
+              "version": 3,
+              "targets": {
+                "net11.0": {
+                  "Microsoft.AspNetCore.Mvc.Testing/11.0.0": { "type": "package" }
+                }
+              },
+              "libraries": {
+                "Microsoft.AspNetCore.Mvc.Testing/11.0.0": {
+                  "type": "package",
+                  "path": "microsoft.aspnetcore.mvc.testing/11.0.0"
+                }
+              },
+              "projectFileDependencyGroups": {
+                "net11.0": [ "Microsoft.AspNetCore.Mvc.Testing >= 11.0.0" ]
+              },
+              "packageFolders": { "{{escapedCache}}": {} }
+            }
+            """);
+
+        Write("custom/harness/Custom.Harness.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <IsTestProject>true</IsTestProject>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        Write("custom/harness/obj/project.assets.json", $$"""
+            {
+              "version": 3,
+              "targets": {
+                "net11.0": {
+                  "Moq/4.20.0": { "type": "package" }
+                }
+              },
+              "libraries": {
+                "Moq/4.20.0": {
+                  "type": "package",
+                  "path": "moq/4.20.0"
+                }
+              },
+              "projectFileDependencyGroups": {
+                "net11.0": [ "Moq >= 4.20.0" ]
+              },
+              "packageFolders": { "{{escapedCache}}": {} }
+            }
+            """);
+
         string outputPath = Path.Combine(_root, "out", "sbom-scope.cdx.json");
         var clock = new FixedClock(new DateTimeOffset(2027, 1, 2, 12, 30, 0, TimeSpan.Zero));
 
         var result = DotNetSbomGeneratorService.Generate(_root, outputPath, "2.4.0", clock);
 
         result.Succeeded.Should().BeTrue();
-        result.ComponentCount.Should().Be(2);
+        result.ComponentCount.Should().Be(4);
         result.DirectDependencyCount.Should().Be(1);
 
         using var doc = JsonDocument.Parse(File.ReadAllText(outputPath));
@@ -366,6 +416,12 @@ public sealed class DotNetSbomGeneratorServiceTests : IDisposable
 
         var xunit = components.Single(c => c.GetProperty("name").GetString() == "xunit");
         xunit.GetProperty("scope").GetString().Should().Be("excluded", "test-only packages must be marked scope=excluded");
+
+        var mvcTesting = components.Single(c => c.GetProperty("name").GetString() == "Microsoft.AspNetCore.Mvc.Testing");
+        mvcTesting.GetProperty("scope").GetString().Should().Be("excluded", "packages/testing/ packages must be marked scope=excluded");
+
+        var moq = components.Single(c => c.GetProperty("name").GetString() == "Moq");
+        moq.GetProperty("scope").GetString().Should().Be("excluded", "IsTestProject=true project packages must be marked scope=excluded");
 
         var rootDeps = root.GetProperty("dependencies")
             .EnumerateArray()
@@ -479,6 +535,16 @@ public sealed class DotNetSbomGeneratorServiceTests : IDisposable
             xunitComponent.GetProperty("scope").GetString().Should().Be("excluded", "test-only package xunit must be marked scope=excluded");
             rootDependsOn.Should().NotContain(xunitComponent.GetProperty("bom-ref").GetString()!);
         }
+
+        var mvcTestingComponent = components.FirstOrDefault(c =>
+            string.Equals(c.GetProperty("name").GetString(), "Microsoft.AspNetCore.Mvc.Testing", StringComparison.OrdinalIgnoreCase));
+        mvcTestingComponent.ValueKind.Should().Be(
+            JsonValueKind.Object,
+            "Microsoft.AspNetCore.Mvc.Testing from packages/testing/src/Cadence.Testing.csproj must be present in the real restore graph");
+        mvcTestingComponent.GetProperty("scope").GetString().Should().Be(
+            "excluded",
+            "test-helper package Microsoft.AspNetCore.Mvc.Testing must be marked scope=excluded");
+        rootDependsOn.Should().NotContain(mvcTestingComponent.GetProperty("bom-ref").GetString()!);
 
         // Pair the real .NET SBOM with a minimal valid pnpm SBOM fixture to exercise verify-release-envelope.mjs --verify-sboms
         // against the real Directory.Packages.props and restored .NET graph in PR CI.
