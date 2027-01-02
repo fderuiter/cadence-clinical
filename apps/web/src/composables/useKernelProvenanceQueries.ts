@@ -18,9 +18,9 @@ import {
 
 export { triggerBrowserDownload } from "../api/kernel/shared";
 export {
-  buildLegalHoldIdempotencyKey,
   CAPABILITY_LEGAL_HOLD_PLACE,
   CAPABILITY_LEGAL_HOLD_RELEASE,
+  createLegalHoldIdempotencyKey,
   formatKernelProvenanceError,
   getKernelErrorStatus,
   kernelAuditProvenanceApi,

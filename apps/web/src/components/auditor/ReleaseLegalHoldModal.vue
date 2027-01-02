@@ -69,8 +69,8 @@
 import { computed, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
 import {
-  buildLegalHoldIdempotencyKey,
   CAPABILITY_LEGAL_HOLD_RELEASE,
+  createLegalHoldIdempotencyKey,
   formatKernelProvenanceError,
   useReleaseLegalHoldMutation,
   type KernelLegalHold,
@@ -95,10 +95,17 @@ const showSignature = ref(false);
 const reason = ref("");
 const formError = ref<string | null>(null);
 
+let pendingSubmission: {
+  holdId: string;
+  reason: string;
+  idempotencyKey: string;
+} | null = null;
+
 watch(
   () => props.target,
   (nextTarget) => {
     if (!nextTarget) return;
+    pendingSubmission = null;
     formError.value = null;
     showSignature.value = false;
     reason.value = "";
@@ -115,6 +122,7 @@ const attestation = computed(() =>
 );
 
 function handleClose() {
+  pendingSubmission = null;
   showSignature.value = false;
   formError.value = null;
   emit("close");
@@ -135,18 +143,27 @@ async function handleSignedRelease(sigToken: string) {
   }
   emit("mutation-error", null);
   const trimmedReason = reason.value.trim();
-  const idempotencyKey = buildLegalHoldIdempotencyKey(
-    "release",
-    props.target.hold_id,
-    trimmedReason
-  );
+  if (
+    !pendingSubmission ||
+    pendingSubmission.holdId !== props.target.hold_id ||
+    pendingSubmission.reason !== trimmedReason
+  ) {
+    pendingSubmission = {
+      holdId: props.target.hold_id,
+      reason: trimmedReason,
+      idempotencyKey: createLegalHoldIdempotencyKey("release"),
+    };
+  }
+  const { idempotencyKey } = pendingSubmission;
   try {
-    return await releaseHoldMutation.mutateAsync({
+    const result = await releaseHoldMutation.mutateAsync({
       holdId: props.target.hold_id,
       reason: trimmedReason,
       idempotencyKey,
       sigToken,
     });
+    pendingSubmission = null;
+    return result;
   } catch (err: unknown) {
     const formatted = formatKernelProvenanceError(
       err,

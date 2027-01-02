@@ -126,25 +126,16 @@ export function validateCheckpointVerifyPayload(
   return { ok: true, entryCount, byteLength };
 }
 
-export function buildLegalHoldIdempotencyKey(
-  action: "place" | "release",
-  discriminator: string,
-  reason: string
+let fallbackIdempotencyCounter = 0;
+
+export function createLegalHoldIdempotencyKey(
+  action: "place" | "release"
 ): string {
-  const norm = (value: string, maxLen: number) =>
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]+/g, "-")
-      .slice(0, maxLen);
-  let hash = 2166136261;
-  const seed = `${action}:${discriminator.trim()}:${reason.trim()}`;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return `lh-${action}-${globalThis.crypto.randomUUID()}`;
   }
-  const digest = (hash >>> 0).toString(16).padStart(8, "0");
-  return `lh-${action}-${norm(discriminator, 48) || "scope"}-${norm(reason, 32) || "reason"}-${digest}`;
+  fallbackIdempotencyCounter += 1;
+  return `lh-${action}-${Date.now().toString(36)}-${fallbackIdempotencyCounter}`;
 }
 
 export function getKernelErrorStatus(error: unknown): number | null {

@@ -691,6 +691,54 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         await _scenario.OkAsync(new EraseSiteLocalIdentity(tenant, participant1, Key(), "Erase participant 1 after all holds released"), ct);
     }
 
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: Re-placing a legal hold on the same scope with the same reason and a fresh Idempotency-Key creates a new Active hold")]
+    public async Task RePlacingLegalHoldWithSameReasonAndFreshIdempotencyKeyCreatesNewActiveHold()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var (tenant, studyId) = await _scenario.NewStudyAsync(ct);
+        const string sharedReason = "FDA BIMO inspection preservation notice";
+
+        LegalHoldRecord firstHold = await _scenario.OkAsync(
+            new PlaceLegalHold(tenant, Guid.Empty, LegalHoldScope.Study, studyId.Value.ToString("D"), Key(), sharedReason),
+            ct);
+        firstHold.Status.Should().Be(LegalHoldStatus.Active);
+
+        LegalHoldRecord releasedFirst = await _scenario.OkAsync(
+            new ReleaseLegalHold(tenant, firstHold.HoldId, Key(), "Initial inspection closed"),
+            ct);
+        releasedFirst.Status.Should().Be(LegalHoldStatus.Released);
+
+        await using (var dbAfterRelease = fixture.CreateContext(tenant))
+        {
+            (await dbAfterRelease.Studies.AsNoTracking().SingleAsync(s => s.Id == studyId, ct))
+                .LegalHoldActive.Should().BeFalse();
+        }
+
+        // Second placement on the exact same scope and reason with a fresh per-submission Idempotency-Key
+        // must NOT replay the released hold; it must create a brand-new Active hold row and re-arm study.legal_hold_active.
+        LegalHoldRecord secondHold = await _scenario.OkAsync(
+            new PlaceLegalHold(tenant, Guid.Empty, LegalHoldScope.Study, studyId.Value.ToString("D"), Key(), sharedReason),
+            ct);
+        secondHold.HoldId.Should().NotBe(firstHold.HoldId);
+        secondHold.Status.Should().Be(LegalHoldStatus.Active);
+
+        await using (var dbAfterSecondPlace = fixture.CreateContext(tenant))
+        {
+            (await dbAfterSecondPlace.Studies.AsNoTracking().SingleAsync(s => s.Id == studyId, ct))
+                .LegalHoldActive.Should().BeTrue();
+        }
+
+        ILegalHoldRegistry registry = fixture.LegalHoldRegistry;
+        IReadOnlyList<LegalHoldRecord> activeHolds = await registry.ListActiveAsync(tenant, ct);
+        activeHolds.Should().ContainSingle(h => h.HoldId == secondHold.HoldId && h.Status == LegalHoldStatus.Active);
+
+        IReadOnlyList<LegalHoldRecord> history = await registry.ListHistoryAsync(tenant, cancellationToken: ct);
+        history.Should().Contain(h => h.HoldId == firstHold.HoldId && h.Status == LegalHoldStatus.Released);
+        history.Should().Contain(h => h.HoldId == secondHold.HoldId && h.Status == LegalHoldStatus.Active);
+    }
+
     [Fact(DisplayName = "PLAT-FEAT-703 Req 8: Pre-migration withdrawn study under legal hold is backfilled on upgrade and stays protected across later hold lifecycle")]
     public async Task PreMigrationWithdrawnStudyLegalHoldSurvivesUpgradeAndLaterHoldLifecycle()
     {

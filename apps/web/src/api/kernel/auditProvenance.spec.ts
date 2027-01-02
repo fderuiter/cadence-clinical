@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  buildLegalHoldIdempotencyKey,
+  createLegalHoldIdempotencyKey,
   formatKernelProvenanceError,
   kernelAuditProvenanceApi,
   MAX_CHECKPOINT_VERIFY_ENTRIES,
@@ -134,11 +134,9 @@ describe("kernelAuditProvenanceApi", () => {
       response: new Response(JSON.stringify(mockHold), { status: 200 }),
     });
 
-    const key = buildLegalHoldIdempotencyKey(
-      "place",
-      "Study:ONC-2026-041",
-      "FDA BIMO inspection hold"
-    );
+    const key = createLegalHoldIdempotencyKey("place");
+    const secondKey = createLegalHoldIdempotencyKey("place");
+    expect(key).not.toBe(secondKey);
     const result = await kernelAuditProvenanceApi.placeLegalHold({
       scope: "Study",
       scopeKey: "ONC-2026-041",

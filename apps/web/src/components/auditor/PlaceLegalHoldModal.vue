@@ -94,8 +94,8 @@
 import { computed, reactive, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
 import {
-  buildLegalHoldIdempotencyKey,
   CAPABILITY_LEGAL_HOLD_PLACE,
+  createLegalHoldIdempotencyKey,
   formatKernelProvenanceError,
   LEGAL_HOLD_SCOPES,
   usePlaceLegalHoldMutation,
@@ -130,10 +130,18 @@ const form = reactive<{
   reason: "",
 });
 
+let pendingSubmission: {
+  scope: LegalHoldScope;
+  scopeKey: string;
+  reason: string;
+  idempotencyKey: string;
+} | null = null;
+
 watch(
   () => props.isOpen,
   (open) => {
     if (!open) return;
+    pendingSubmission = null;
     formError.value = null;
     showSignature.value = false;
     form.scope = "Study";
@@ -161,6 +169,7 @@ const attestation = computed(() =>
 );
 
 function handleClose() {
+  pendingSubmission = null;
   showSignature.value = false;
   formError.value = null;
   emit("close");
@@ -183,19 +192,30 @@ async function handleSignedPlace(sigToken: string) {
   emit("mutation-error", null);
   const reason = form.reason.trim();
   const scopeKey = form.scopeKey.trim();
-  const idempotencyKey = buildLegalHoldIdempotencyKey(
-    "place",
-    `${form.scope}:${scopeKey}`,
-    reason
-  );
+  if (
+    !pendingSubmission ||
+    pendingSubmission.scope !== form.scope ||
+    pendingSubmission.scopeKey !== scopeKey ||
+    pendingSubmission.reason !== reason
+  ) {
+    pendingSubmission = {
+      scope: form.scope,
+      scopeKey,
+      reason,
+      idempotencyKey: createLegalHoldIdempotencyKey("place"),
+    };
+  }
+  const { idempotencyKey } = pendingSubmission;
   try {
-    return await placeHoldMutation.mutateAsync({
+    const result = await placeHoldMutation.mutateAsync({
       scope: form.scope,
       scopeKey,
       reason,
       idempotencyKey,
       sigToken,
     });
+    pendingSubmission = null;
+    return result;
   } catch (err: unknown) {
     const formatted = formatKernelProvenanceError(
       err,
