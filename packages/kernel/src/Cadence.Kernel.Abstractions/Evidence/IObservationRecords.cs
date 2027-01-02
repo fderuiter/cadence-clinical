@@ -466,7 +466,8 @@ public sealed record EncounterObservationSummaryView(
 public sealed record EncounterObservationPage(
     ObservationEncounterSummary Encounter,
     IReadOnlyList<EncounterObservationSummaryView> Items,
-    int TotalCount);
+    int TotalCount,
+    IReadOnlyDictionary<EnrollmentId, int>? EnrollmentCounts = null);
 
 /// <summary>A lock in force (spec §10.5).</summary>
 /// <remarks>

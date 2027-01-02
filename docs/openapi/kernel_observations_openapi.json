@@ -150,7 +150,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.GroupCycleDetected\u0060, \u0060K.Observation.GroupParentNotGroup\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.EncounterSubjectMismatch\u0060, \u0060K.Observation.GroupCycleDetected\u0060, \u0060K.Observation.GroupParentEnrollmentMismatch\u0060, \u0060K.Observation.GroupParentNotGroup\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -232,7 +232,15 @@
             "status": 422
           },
           {
+            "code": "K.Observation.EncounterSubjectMismatch",
+            "status": 422
+          },
+          {
             "code": "K.Observation.GroupCycleDetected",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupParentEnrollmentMismatch",
             "status": 422
           },
           {
@@ -864,7 +872,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.GroupCycleDetected\u0060, \u0060K.Observation.GroupMembersRequired\u0060, \u0060K.Observation.GroupParentNotGroup\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.EncounterSubjectMismatch\u0060, \u0060K.Observation.GroupCycleDetected\u0060, \u0060K.Observation.GroupMembersRequired\u0060, \u0060K.Observation.GroupParentEnrollmentMismatch\u0060, \u0060K.Observation.GroupParentNotGroup\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -946,11 +954,19 @@
             "status": 422
           },
           {
+            "code": "K.Observation.EncounterSubjectMismatch",
+            "status": 422
+          },
+          {
             "code": "K.Observation.GroupCycleDetected",
             "status": 422
           },
           {
             "code": "K.Observation.GroupMembersRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupParentEnrollmentMismatch",
             "status": 422
           },
           {

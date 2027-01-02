@@ -35,7 +35,9 @@ namespace Cadence.Kernel.Commands;
     nameof(ObservationErrors.GroupCycleDetected),
     nameof(ObservationErrors.GroupParentUnknown),
     nameof(ObservationErrors.GroupParentNotGroup),
-    nameof(ObservationErrors.EncounterUnknown))]
+    nameof(ObservationErrors.GroupParentEnrollmentMismatch),
+    nameof(ObservationErrors.EncounterUnknown),
+    nameof(ObservationErrors.EncounterSubjectMismatch))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RecordObservation(
     TenantId TenantId,
@@ -69,8 +71,10 @@ public sealed record RecordObservation(
     nameof(ObservationErrors.GroupCycleDetected),
     nameof(ObservationErrors.GroupParentUnknown),
     nameof(ObservationErrors.GroupParentNotGroup),
+    nameof(ObservationErrors.GroupParentEnrollmentMismatch),
     nameof(ObservationErrors.GroupMembersRequired),
-    nameof(ObservationErrors.EncounterUnknown))]
+    nameof(ObservationErrors.EncounterUnknown),
+    nameof(ObservationErrors.EncounterSubjectMismatch))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RecordObservationGroup(
     TenantId TenantId,
@@ -188,11 +192,17 @@ public static class ObservationErrors
     public static readonly KernelError GroupParentNotGroup =
         new("K.Observation.GroupParentNotGroup", 422, "The specified parent observation is not an observation group.");
 
+    public static readonly KernelError GroupParentEnrollmentMismatch =
+        new("K.Observation.GroupParentEnrollmentMismatch", 422, "The specified parent observation group belongs to a different enrollment, study, or tenant.");
+
     public static readonly KernelError GroupMembersRequired =
         new("K.Observation.GroupMembersRequired", 422, "An observation group must contain at least one member or nested group.");
 
     public static readonly KernelError EncounterUnknown =
         new("K.Observation.EncounterUnknown", 404, "The specified clinical encounter does not exist.");
+
+    public static readonly KernelError EncounterSubjectMismatch =
+        new("K.Observation.EncounterSubjectMismatch", 422, "The clinical encounter belongs to a different participant than the enrollment.");
 
     /// <summary>Every observation error, for the API's documented problem set.</summary>
     public static IReadOnlyList<KernelError> All { get; } =
@@ -207,7 +217,9 @@ public static class ObservationErrors
         GroupCycleDetected,
         GroupParentUnknown,
         GroupParentNotGroup,
+        GroupParentEnrollmentMismatch,
         GroupMembersRequired,
         EncounterUnknown,
+        EncounterSubjectMismatch,
     ];
 }

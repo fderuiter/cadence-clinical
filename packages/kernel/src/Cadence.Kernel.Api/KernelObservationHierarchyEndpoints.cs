@@ -300,13 +300,15 @@ public static class KernelObservationHierarchyEndpoints
         var tenant = KernelRequestTenant.Get(context);
         var encounterId = EncounterId.FromGuid(encounterNode.Id);
 
-        var initialPage = await observations.ListByEncounterAsync(tenant, encounterId, unblinded: false, skip: 0, take: 500, cancellationToken).ConfigureAwait(false);
+        var initialPage = await observations.ListByEncounterAsync(tenant, encounterId, unblinded: false, skip: boundedSkip, take: boundedTake, cancellationToken).ConfigureAwait(false);
         if (initialPage is null)
         {
             return KernelProblems.NotFound(encounterNode);
         }
 
-        var enrollmentNodes = initialPage.Items.Select(i => NodeRef.For(i.EnrollmentId)).Distinct().ToList();
+        var enrollmentNodes = initialPage.EnrollmentCounts is { Count: > 0 } enrollmentCounts
+            ? enrollmentCounts.Keys.Select(id => NodeRef.For(id)).ToList()
+            : initialPage.Items.Select(i => NodeRef.For(i.EnrollmentId)).Distinct().ToList();
         var obsNodes = initialPage.Items.Where(i => !i.ObservationId.IsEmpty).Select(i => NodeRef.For(i.ObservationId)).Distinct().ToList();
         var allNodes = new List<NodeRef>(enrollmentNodes.Count + obsNodes.Count + 1)
         {
@@ -318,7 +320,7 @@ public static class KernelObservationHierarchyEndpoints
         var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, allNodes, cancellationToken).ConfigureAwait(false);
 
         // If the encounter has observations and the caller is not permitted on ANY of their enrollments, fail closed with 404 (zero count disclosure).
-        if (initialPage.Items.Count > 0 && enrollmentNodes.All(en => masks.For(en) == MaskReason.NotPermitted))
+        if (initialPage.TotalCount > 0 && enrollmentNodes.Count > 0 && enrollmentNodes.All(en => masks.For(en) == MaskReason.NotPermitted))
         {
             return KernelProblems.NotFound(encounterNode);
         }
@@ -330,7 +332,7 @@ public static class KernelObservationHierarchyEndpoints
             var canSeeAnyUnblinded = enrollmentNodes.Any(en => masks.For(en) is null);
             if (canSeeAnyUnblinded)
             {
-                var unblindedPage = await observations.ListByEncounterAsync(tenant, encounterId, unblinded: true, skip: 0, take: 500, cancellationToken).ConfigureAwait(false);
+                var unblindedPage = await observations.ListByEncounterAsync(tenant, encounterId, unblinded: true, skip: boundedSkip, take: boundedTake, cancellationToken).ConfigureAwait(false);
                 if (unblindedPage is not null)
                 {
                     var unblindedObsNodes = unblindedPage.Items.Select(i => NodeRef.For(i.ObservationId)).Distinct().ToArray();
@@ -371,16 +373,31 @@ public static class KernelObservationHierarchyEndpoints
                 && (item.ObservationId.IsEmpty || masks.For(NodeRef.For(item.ObservationId)) != MaskReason.NotPermitted))
             .ToList();
 
+        int totalCount;
+        if (initialPage.EnrollmentCounts is { Count: > 0 } counts)
+        {
+            int permittedEnrollmentTotal = counts
+                .Where(kv => masks.For(NodeRef.For(kv.Key)) is null)
+                .Sum(kv => kv.Value);
+            int hiddenOnPage = itemsSource.Count(item =>
+                masks.For(NodeRef.For(item.EnrollmentId)) is null
+                && !item.ObservationId.IsEmpty
+                && masks.For(NodeRef.For(item.ObservationId)) == MaskReason.NotPermitted);
+            totalCount = Math.Max(visible.Count, permittedEnrollmentTotal - hiddenOnPage);
+        }
+        else
+        {
+            totalCount = Math.Max(visible.Count, initialPage.TotalCount);
+        }
+
         var paged = visible
-            .Skip(boundedSkip)
-            .Take(boundedTake)
             .Select(KernelEncounterObservationItemResponse.From)
             .ToList();
 
         return TypedResults.Ok(new KernelEncounterObservationsResponse(
             KernelObservationEncounterSummaryResponse.From(initialPage.Encounter),
             paged,
-            visible.Count));
+            totalCount));
     }
 
     private static bool TryMapMembers(

@@ -145,7 +145,14 @@ internal static class KernelObservationHierarchyRecords
             var baseQuery = db.Observations.AsNoTracking()
                 .Where(o => o.EncounterId == encounterId);
 
-            int totalCount = await baseQuery.CountAsync(cancellationToken).ConfigureAwait(false);
+            var countsByEnrollment = await baseQuery
+                .GroupBy(o => o.EnrollmentId)
+                .Select(g => new { EnrollmentId = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var enrollmentCounts = countsByEnrollment.ToDictionary(x => x.EnrollmentId, x => x.Count);
+            int totalCount = countsByEnrollment.Sum(x => x.Count);
+
             var page = await baseQuery
                 .OrderBy(o => o.ObservedAt)
                 .ThenBy(o => o.Id)
@@ -185,7 +192,7 @@ internal static class KernelObservationHierarchyRecords
                 encounter.ParticipantId,
                 encounter.EncounterType,
                 encounter.OccurredAt);
-            return new EncounterObservationPage(summary, items, totalCount);
+            return new EncounterObservationPage(summary, items, totalCount, enrollmentCounts);
         }
         finally
         {

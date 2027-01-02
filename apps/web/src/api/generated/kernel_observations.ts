@@ -818,7 +818,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Observation.GroupCycleDetected`, `K.Observation.GroupParentNotGroup`, `K.Observation.ObservedAtInvalid`, `K.Observation.ValueInvalid`. */
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Observation.EncounterSubjectMismatch`, `K.Observation.GroupCycleDetected`, `K.Observation.GroupParentEnrollmentMismatch`, `K.Observation.GroupParentNotGroup`, `K.Observation.ObservedAtInvalid`, `K.Observation.ValueInvalid`. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -1172,7 +1172,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Observation.GroupCycleDetected`, `K.Observation.GroupMembersRequired`, `K.Observation.GroupParentNotGroup`, `K.Observation.ObservedAtInvalid`, `K.Observation.ValueInvalid`. */
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Observation.EncounterSubjectMismatch`, `K.Observation.GroupCycleDetected`, `K.Observation.GroupMembersRequired`, `K.Observation.GroupParentEnrollmentMismatch`, `K.Observation.GroupParentNotGroup`, `K.Observation.ObservedAtInvalid`, `K.Observation.ValueInvalid`. */
       422: {
         headers: {
           [name: string]: unknown;

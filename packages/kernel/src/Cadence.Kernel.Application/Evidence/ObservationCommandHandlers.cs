@@ -69,30 +69,24 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
         }
 
         if (command.ParentGroupId is { } checkedParentId
-            && await ValidateParentGroupAsync(context.Work, checkedParentId, new HashSet<ObservationId> { command.ObservationId }, cancellationToken).ConfigureAwait(false) is { } parentError)
+            && await ValidateParentGroupAsync(context.Work, enrollment, checkedParentId, new HashSet<ObservationId> { command.ObservationId }, cancellationToken).ConfigureAwait(false) is { } parentError)
         {
             return parentError;
         }
 
-        var authoritativeParticipantId = enrollment.ParticipantId;
-        var reasonForChange = command.ReasonForChange;
-        if (command.EncounterId is { } encounterId)
+        var subjectResolution = await ResolveEncounterSubjectAsync(
+            context.Work,
+            enrollment,
+            command.EncounterId,
+            command.SubmittedParticipantId,
+            command.ReasonForChange,
+            cancellationToken).ConfigureAwait(false);
+        if (!subjectResolution.IsSuccess)
         {
-            var encounter = await context.Work.ReadAsync<ClinicalEncounter>(encounterId, cancellationToken).ConfigureAwait(false);
-            if (encounter is null || encounter.IsVoided)
-            {
-                return ObservationErrors.EncounterUnknown;
-            }
-
-            authoritativeParticipantId = encounter.ParticipantId;
-            if ((command.SubmittedParticipantId is { } submitted && !submitted.IsEmpty && submitted != authoritativeParticipantId)
-                || enrollment.ParticipantId != authoritativeParticipantId)
-            {
-                reasonForChange = string.IsNullOrWhiteSpace(reasonForChange)
-                    ? "Encounter subject reconciled to authoritative encounter patient."
-                    : $"{reasonForChange.Trim()} [Encounter subject reconciled to authoritative encounter patient]";
-            }
+            return subjectResolution.Error!;
         }
+
+        var (authoritativeParticipantId, reasonForChange) = subjectResolution.Value;
 
         if (ObservationValue.CallerProblemOf(command.Value) is { } callerProblem)
         {
@@ -137,8 +131,44 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
         return ObservationStates.Of(observation, version: 1);
     }
 
+    internal static async Task<CommandResult<(ParticipantId ParticipantId, string ReasonForChange)>> ResolveEncounterSubjectAsync(
+        IKernelUnitOfWork work,
+        Enrollment enrollment,
+        EncounterId? encounterId,
+        ParticipantId? submittedParticipantId,
+        string reasonForChange,
+        CancellationToken cancellationToken)
+    {
+        if (encounterId is not { } id)
+        {
+            return CommandResult<(ParticipantId, string)>.Success((enrollment.ParticipantId, reasonForChange));
+        }
+
+        var encounter = await work.ReadAsync<ClinicalEncounter>(id, cancellationToken).ConfigureAwait(false);
+        if (encounter is null || encounter.IsVoided || encounter.TenantId != enrollment.TenantId)
+        {
+            return ObservationErrors.EncounterUnknown;
+        }
+
+        if (encounter.ParticipantId != enrollment.ParticipantId)
+        {
+            return ObservationErrors.EncounterSubjectMismatch;
+        }
+
+        var authoritativeParticipantId = encounter.ParticipantId;
+        if (submittedParticipantId is { } submitted && !submitted.IsEmpty && submitted != authoritativeParticipantId)
+        {
+            reasonForChange = string.IsNullOrWhiteSpace(reasonForChange)
+                ? "Encounter subject reconciled to authoritative encounter patient."
+                : $"{reasonForChange.Trim()} [Encounter subject reconciled to authoritative encounter patient]";
+        }
+
+        return CommandResult<(ParticipantId, string)>.Success((authoritativeParticipantId, reasonForChange));
+    }
+
     internal static async Task<KernelError?> ValidateParentGroupAsync(
         IKernelUnitOfWork work,
+        Enrollment enrollment,
         ObservationId parentGroupId,
         IReadOnlySet<ObservationId> proposedIds,
         CancellationToken cancellationToken)
@@ -152,6 +182,13 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
         if (parent is null)
         {
             return ObservationErrors.GroupParentUnknown;
+        }
+
+        if (parent.TenantId != enrollment.TenantId
+            || parent.StudyId != enrollment.StudyId
+            || parent.EnrollmentId != enrollment.Id)
+        {
+            return ObservationErrors.GroupParentEnrollmentMismatch;
         }
 
         if (!parent.IsGroup)
@@ -173,6 +210,13 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
             if (ancestor is null)
             {
                 break;
+            }
+
+            if (ancestor.TenantId != enrollment.TenantId
+                || ancestor.StudyId != enrollment.StudyId
+                || ancestor.EnrollmentId != enrollment.Id)
+            {
+                return ObservationErrors.GroupParentEnrollmentMismatch;
             }
 
             cursor = ancestor.ParentGroupId;

@@ -34,25 +34,26 @@ internal sealed class RecordObservationGroupHandler : ICommandHandler<RecordObse
             return ObservationErrors.GroupMembersRequired;
         }
 
-        if (command.ParentGroupId is { } rootParentId)
-        {
-            if (rootParentId == command.GroupObservationId)
-            {
-                return ObservationErrors.GroupCycleDetected;
-            }
-
-            await context.Work.LockAsync<Observation>(rootParentId, cancellationToken).ConfigureAwait(false);
-        }
-
         var proposedIds = new HashSet<ObservationId>();
+        var externalParentIds = new HashSet<ObservationId>();
         var cycleError = ValidateSubmittedTreeForCycles(
             command.GroupObservationId,
             command.ParentGroupId,
             command.Members,
-            proposedIds);
+            proposedIds,
+            externalParentIds);
         if (cycleError is not null)
         {
             return cycleError;
+        }
+
+        if (command.ParentGroupId is { } rootParentId)
+        {
+            await context.Work.LockAsync<Observation>(rootParentId, cancellationToken).ConfigureAwait(false);
+        }
+        else if (externalParentIds.Count == 1)
+        {
+            await context.Work.LockAsync<Observation>(externalParentIds.First(), cancellationToken).ConfigureAwait(false);
         }
 
         if (await context.Work.ReadAsync<Enrollment>(command.EnrollmentId, cancellationToken).ConfigureAwait(false) is not { } enrollment)
@@ -77,10 +78,12 @@ internal sealed class RecordObservationGroupHandler : ICommandHandler<RecordObse
             return refused;
         }
 
-        if (command.ParentGroupId is { } existingParentId
-            && await RecordObservationHandler.ValidateParentGroupAsync(context.Work, existingParentId, proposedIds, cancellationToken).ConfigureAwait(false) is { } parentError)
+        foreach (var externalParentId in externalParentIds.OrderBy(id => id.Value))
         {
-            return parentError;
+            if (await RecordObservationHandler.ValidateParentGroupAsync(context.Work, enrollment, externalParentId, proposedIds, cancellationToken).ConfigureAwait(false) is { } parentError)
+            {
+                return parentError;
+            }
         }
 
         foreach (var proposedId in proposedIds)
@@ -91,25 +94,19 @@ internal sealed class RecordObservationGroupHandler : ICommandHandler<RecordObse
             }
         }
 
-        var authoritativeParticipantId = enrollment.ParticipantId;
-        var reasonForChange = command.ReasonForChange;
-        if (command.EncounterId is { } encounterId)
+        var subjectResolution = await RecordObservationHandler.ResolveEncounterSubjectAsync(
+            context.Work,
+            enrollment,
+            command.EncounterId,
+            command.SubmittedParticipantId,
+            command.ReasonForChange,
+            cancellationToken).ConfigureAwait(false);
+        if (!subjectResolution.IsSuccess)
         {
-            var encounter = await context.Work.ReadAsync<ClinicalEncounter>(encounterId, cancellationToken).ConfigureAwait(false);
-            if (encounter is null || encounter.IsVoided)
-            {
-                return ObservationErrors.EncounterUnknown;
-            }
-
-            authoritativeParticipantId = encounter.ParticipantId;
-            if ((command.SubmittedParticipantId is { } submitted && !submitted.IsEmpty && submitted != authoritativeParticipantId)
-                || enrollment.ParticipantId != authoritativeParticipantId)
-            {
-                reasonForChange = string.IsNullOrWhiteSpace(reasonForChange)
-                    ? "Encounter subject reconciled to authoritative encounter patient."
-                    : $"{reasonForChange.Trim()} [Encounter subject reconciled to authoritative encounter patient]";
-            }
+            return subjectResolution.Error!;
         }
+
+        var (authoritativeParticipantId, reasonForChange) = subjectResolution.Value;
 
         var rootRecorded = Observation.RecordGroup(
             command.GroupObservationId,
@@ -180,7 +177,8 @@ internal sealed class RecordObservationGroupHandler : ICommandHandler<RecordObse
         ObservationId rootId,
         ObservationId? rootParentId,
         IReadOnlyList<ObservationGroupMemberInput> members,
-        HashSet<ObservationId> allIds)
+        HashSet<ObservationId> allIds,
+        HashSet<ObservationId> externalParentIds)
     {
         if (rootId.IsEmpty)
         {
@@ -189,9 +187,15 @@ internal sealed class RecordObservationGroupHandler : ICommandHandler<RecordObse
 
         var activeAncestors = new HashSet<ObservationId> { rootId };
         allIds.Add(rootId);
+        var proposedGroupIds = new HashSet<ObservationId> { rootId };
         var explicitParentLinks = new Dictionary<ObservationId, ObservationId>();
         if (rootParentId is { } rp && !rp.IsEmpty)
         {
+            if (rp == rootId)
+            {
+                return ObservationErrors.GroupCycleDetected;
+            }
+
             explicitParentLinks[rootId] = rp;
         }
 
@@ -219,6 +223,12 @@ internal sealed class RecordObservationGroupHandler : ICommandHandler<RecordObse
                 if (!allIds.Add(child.ObservationId))
                 {
                     return ObservationErrors.GroupCycleDetected;
+                }
+
+                bool isChildGroup = child.IsGroup || (child.Members is { Count: > 0 } && child.Value is null);
+                if (isChildGroup)
+                {
+                    proposedGroupIds.Add(child.ObservationId);
                 }
 
                 explicitParentLinks[child.ObservationId] = effectiveParent;
@@ -256,6 +266,22 @@ internal sealed class RecordObservationGroupHandler : ICommandHandler<RecordObse
                 }
 
                 cursor = next;
+            }
+        }
+
+        // Validate every explicit parent reference: in-tree targets must be groups; external targets must be checked against persisted groups.
+        foreach (var parentTarget in explicitParentLinks.Values)
+        {
+            if (allIds.Contains(parentTarget))
+            {
+                if (!proposedGroupIds.Contains(parentTarget))
+                {
+                    return ObservationErrors.GroupParentNotGroup;
+                }
+            }
+            else
+            {
+                externalParentIds.Add(parentTarget);
             }
         }
 
