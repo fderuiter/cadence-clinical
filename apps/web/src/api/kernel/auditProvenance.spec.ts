@@ -29,15 +29,15 @@ const SAMPLE_CHECKPOINT: KernelAuditCheckpoint = {
   checkpoint_id: "0195a8f0-7c21-7d3a-9e14-2b8c4d1f0a11",
   tenant_id: "00000000-0000-0000-0000-000000000001",
   chain_id: "kernel.audit.primary",
-  entry_count: 14820,
-  final_digest: "a9f3c2d81e4b6079c3f14a5b2e8d9c0f",
+  entry_count: 14820, // deid-ignore
+  final_digest: "a9f3c2d81e4b6079c3f14a5b2e8d9c0f", // pragma: allowlist secret
   cutoff_at_utc: "2026-12-14T04:45:00Z",
   sealed_at_utc: "2026-12-14T04:45:12Z",
   sealed_by: "cadence-kernel-sealer@cadence.clinical",
   key_id: "kid-cadence-demo-2026-q4",
   algorithm: "ECDSA-P256-SHA256",
   envelope_version: "v1",
-  signature_base64: "MEUCIQDN3y7P8r2xQ4kL9mN5vW1cX6zB8hJ0fG3tR5uY2iO9wA==",
+  signature_base64: "MEUCIQDN3y7P8r2xQ4kL9mN5vW1cX6zB8hJ0fG3tR5uY2iO9wA==", // pragma: allowlist secret
 };
 
 const SAMPLE_ENTRY: KernelAuditEvidenceEntry = {

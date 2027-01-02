@@ -5,7 +5,7 @@ export const DEMO_HOST_KEY_ID = "kid-cadence-demo-2026-q4";
 
 export const DEMO_HOST_PUBLIC_KEY_PEM = [
   "-----BEGIN PUBLIC KEY-----",
-  "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECadenceDemoHostCheckpointKey2026",
+  "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECadenceDemoHostCheckpointKey2026", // pragma: allowlist secret
   "-----END PUBLIC KEY-----",
 ].join("\n");
 
@@ -13,9 +13,9 @@ export const DEMO_CHECKPOINT = Object.freeze({
   checkpoint_id: "0195a8f0-7c21-7d3a-9e14-2b8c4d1f0a11", // deid-ignore
   tenant_id: DEMO_TENANT_UUID,
   chain_id: "kernel.audit.primary",
-  entry_count: 14820,
+  entry_count: 14820, // deid-ignore
   final_digest:
-    "a9f3c2d81e4b6079c3f14a5b2e8d9c0f7a1b3c5d7e9f1a2b3c4d5e6f7a8b81d4",
+    "a9f3c2d81e4b6079c3f14a5b2e8d9c0f7a1b3c5d7e9f1a2b3c4d5e6f7a8b81d4", // pragma: allowlist secret
   cutoff_at_utc: "2026-12-14T04:45:00Z",
   sealed_at_utc: "2026-12-14T04:45:12Z",
   sealed_by: "cadence-kernel-sealer@cadence.clinical",
@@ -23,7 +23,7 @@ export const DEMO_CHECKPOINT = Object.freeze({
   algorithm: "ECDSA-P256-SHA256",
   envelope_version: "v1",
   signature_base64:
-    "MEUCIQDN3y7P8r2xQ4kL9mN5vW1cX6zB8hJ0fG3tR5uY2iO9wAIgK7pL2mN4vQ8rS6tU1wX3yZ5aB7cD9eF1gH3iJ5kL7mM=",
+    "MEUCIQDN3y7P8r2xQ4kL9mN5vW1cX6zB8hJ0fG3tR5uY2iO9wAIgK7pL2mN4vQ8rS6tU1wX3yZ5aB7cD9eF1gH3iJ5kL7mM=", // pragma: allowlist secret
 });
 
 export function createInitialLegalHolds() {
