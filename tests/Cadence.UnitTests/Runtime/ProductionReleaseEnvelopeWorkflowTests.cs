@@ -1037,10 +1037,24 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.Contain("uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0");
 
         prodWorkflow.Should().Contain("node scripts/run-cli.js check licenses | tee tmp_etmf/LICENSE_COMPLIANCE_REPORT.txt")
+            .And.Contain("node scripts/run-cli.js gxp sbom --ecosystem dotnet --output tmp_etmf/sbom-source-dotnet.cdx.json")
             .And.Contain("tmp_etmf/sbom-source-dotnet.cdx.json")
             .And.Contain("tmp_etmf/sbom-source-pnpm.cdx.json")
+            .And.Contain("scan-ref: \"pnpm-lock.yaml\"")
+            .And.Contain("node scripts/verify-release-envelope.mjs --verify-sboms tmp_etmf --packages-props Directory.Packages.props")
             .And.Contain("--predicate-type https://cyclonedx.org/bom")
             .And.Contain("uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0");
+
+        prodWorkflow.Should().NotContain(
+            "scan-ref: \".\"",
+            "production-pipeline.yml must generate the .NET source SBOM via Cadence.Cli from obj/project.assets.json rather than scanning the repo root with Trivy");
+
+        Regex.Matches(
+            prodWorkflow,
+            @"node scripts/verify-release-envelope\.mjs --verify-sboms tmp_etmf --packages-props Directory\.Packages\.props")
+            .Count.Should().BeGreaterThanOrEqualTo(
+                2,
+                "both release-and-archive and publish-github-release must fail closed on incomplete or contaminated source SBOMs");
     }
 
     [Fact]

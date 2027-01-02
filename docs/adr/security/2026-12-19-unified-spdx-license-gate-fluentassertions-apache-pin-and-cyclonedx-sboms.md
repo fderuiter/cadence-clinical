@@ -2,7 +2,7 @@
 
 - **ID:** ADR-SECURITY-20261219-unified-spdx-license-gate-fluentassertions-apache-pin-and-cyclonedx-sboms
 - **Date:** 2026-12-19
-- **Last-Revised:** 2026-12-19
+- **Last-Revised:** 2027-01-02
 - **Status:** Accepted
 - **Category:** security
 - **Scope:** Cross-Cutting
@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-2524, ADR-COMPLIANCE-20261213-core-regulatory-applicability-control-mapping-and-pre-deployment-gate
-- **Enforced-By:** packages/tooling_core/src/Services/LicenseComplianceService.cs, packages/tooling_core/src/Services/DependencyValidatorService.DotNetPackages.cs, packages/cli/src/Services/Gates/ContractsAndFrontendGates.cs, .github/workflows/ci.yml, .github/workflows/qualify-release-candidate.yml, .github/workflows/production-pipeline.yml, tests/Cadence.UnitTests/Packages/LicenseComplianceServiceTests.cs
+- **Enforced-By:** packages/tooling_core/src/Services/LicenseComplianceService.cs, packages/tooling_core/src/Services/DotNetRestoreGraphReader.cs, packages/tooling_core/src/Services/DotNetSbomGeneratorService.cs, packages/tooling_core/src/Services/DependencyValidatorService.DotNetPackages.cs, packages/cli/src/Commands/GxPSbomCommands.cs, packages/cli/src/Services/Gates/ContractsAndFrontendGates.cs, scripts/verify-release-envelope.mjs, .github/workflows/ci.yml, .github/workflows/qualify-release-candidate.yml, .github/workflows/production-pipeline.yml, tests/Cadence.UnitTests/Packages/LicenseComplianceServiceTests.cs, tests/Cadence.UnitTests/Packages/DotNetSbomGeneratorServiceTests.cs, tests/Cadence.UnitTests/Runtime/ProductionReleaseEnvelopeWorkflowTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 - **Requirements:** PRD-SYS-053
@@ -55,7 +55,7 @@ Cadence Clinical is a proprietary commercial GxP clinical research platform, yet
 - **Chosen Option:** Option 2.
 - **SPDX License Policy Ledger:** `docs/SDLC/license_policy.json` defines the explicit permissive SPDX `allowlist`, prohibited `denylist` (`GPL-*`, `AGPL-*`, `SSPL-*`, `BUSL-*`, `Proprietary`, `Commercial`), and schema-validated, time-bounded `exemptions` (`build-time-only` for `SonarAnalyzer.CSharp` with `PrivateAssets="all"`, `test-only` for `NetArchTest.Rules`).
 - **FluentAssertions 7.2.0 Pin & Future Path:** `Directory.Packages.props` pins `FluentAssertions` at `7.2.0` (final Apache-2.0 release), `DependencyValidatorService.DotNetPackages.cs` rejects `>= 8.0.0`, and `.github/dependabot.yml` ignores `>= 8.0.0`. A dedicated follow-up PR will migrate test assertions to `AwesomeAssertions` (Apache-2.0) once in-flight feature PRs land.
-- **CycloneDX 1.6 Release SBOMs:** `qualify-release-candidate.yml` generates and attests CycloneDX 1.6 JSON SBOMs for every qualified GHCR container image via `actions/attest-sbom`; `production-pipeline.yml` runs `cadence check licenses`, generates and attests `.NET` and `pnpm` source SBOMs, verifies image SBOM attestations (`--predicate-type https://cyclonedx.org/bom`), and archives all SBOMs and the license report in `tmp_etmf/` and `RELEASE_ENVELOPE_MANIFEST.json`. <!-- deid-ignore: CycloneDX predicate URI, not PHI -->
+- **CycloneDX 1.6 Release SBOMs:** `qualify-release-candidate.yml` generates and attests CycloneDX 1.6 JSON SBOMs for every qualified GHCR container image via SHA-pinned `aquasecurity/trivy-action` and `actions/attest-sbom`; `production-pipeline.yml` runs `cadence check licenses`, generates the deterministic `.NET` source SBOM (`tmp_etmf/sbom-source-dotnet.cdx.json`) via the Native AOT `cadence gxp sbom --ecosystem dotnet` command directly from restored `obj/project.assets.json` graphs and `.nuspec` metadata (sharing `DotNetRestoreGraphReader` with `LicenseComplianceService`), generates the `pnpm` source SBOM (`tmp_etmf/sbom-source-pnpm.cdx.json`) via SHA-pinned `aquasecurity/trivy-action` scoped to `pnpm-lock.yaml`, enforces fail-closed CycloneDX 1.6 completeness and ecosystem-purity verification via `scripts/verify-release-envelope.mjs --verify-sboms`, verifies image SBOM attestations (`--predicate-type https://cyclonedx.org/bom`), attests both source SBOMs against `RELEASE_ENVELOPE_MANIFEST.json`, and archives all SBOMs and the license report in `tmp_etmf/` and `RELEASE_ENVELOPE_MANIFEST.json`. <!-- deid-ignore: CycloneDX predicate URI, not PHI -->
 
 ## 5. Consequences & Trade-offs
 
@@ -65,5 +65,5 @@ Cadence Clinical is a proprietary commercial GxP clinical research platform, yet
 
 ## 6. Implementation & Verification
 
-- **Affected:** `docs/SDLC/license_policy.json`, `Directory.Packages.props`, `.github/dependabot.yml`, `packages/tooling_core/src/Services/LicenseComplianceService*.cs`, `packages/tooling_core/src/Services/DependencyValidatorService.DotNetPackages.cs`, `packages/tooling_core/src/Services/FrontendQualityGateService.cs`, `packages/cli/src/Services/Gates/ContractsAndFrontendGates.cs`, `packages/cli/src/Services/ci-local-overrides.json`, `.github/workflows/{ci,qualify-release-candidate,production-pipeline}.yml`, `docs/compliance/regulatory-applicability-matrix.json`, and CLI/tooling unit tests.
-- **Verification:** Verified via `node scripts/run-cli.js check licenses`, `node scripts/run-cli.js check frontend-dependencies`, `node scripts/run-cli.js check workflow-security`, `node scripts/run-cli.js check adrs`, `LicenseComplianceServiceTests`, `QualityGateRegistryTests`, `LocalCiPlanTests`, `ProductionReleaseEnvelopeWorkflowTests`, and `RegulatoryComplianceMappingTests`.
+- **Affected:** `docs/SDLC/license_policy.json`, `Directory.Packages.props`, `.github/dependabot.yml`, `packages/tooling_core/src/Services/LicenseComplianceService*.cs`, `packages/tooling_core/src/Services/DotNetRestoreGraphReader.cs`, `packages/tooling_core/src/Services/DotNetSbomGeneratorService.cs`, `packages/tooling_core/src/Services/DependencyValidatorService.DotNetPackages.cs`, `packages/tooling_core/src/Services/FrontendQualityGateService.cs`, `packages/cli/src/Commands/GxPSbomCommands.cs`, `packages/cli/src/Services/Gates/ContractsAndFrontendGates.cs`, `packages/cli/src/Services/ci-local-overrides.json`, `scripts/verify-release-envelope.mjs`, `.github/workflows/{ci,qualify-release-candidate,production-pipeline}.yml`, `docs/compliance/regulatory-applicability-matrix.json`, and CLI/tooling unit tests.
+- **Verification:** Verified via `node scripts/run-cli.js check licenses`, `node scripts/run-cli.js gxp sbom --ecosystem dotnet`, `node scripts/verify-release-envelope.mjs --self-test`, `node scripts/run-cli.js check frontend-dependencies`, `node scripts/run-cli.js check workflow-security`, `node scripts/run-cli.js check adrs`, `DotNetSbomGeneratorServiceTests`, `LicenseComplianceServiceTests`, `QualityGateRegistryTests`, `LocalCiPlanTests`, `ProductionReleaseEnvelopeWorkflowTests`, and `RegulatoryComplianceMappingTests`.

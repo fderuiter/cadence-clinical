@@ -467,6 +467,22 @@ block and the integrity stamp, which change on every run. Exits `1` and prints t
 the test mapping differ. The `gxp-snapshot` gate runs it in snapshot mode (`CADENCE_GXP_SNAPSHOT=1`) outside the
 pre-commit hook, as CI's `Check GxP Snapshot Policy` step does after regenerating the reports.
 
+#### `cadence gxp sbom`
+
+Generates a deterministic, Native AOT-safe CycloneDX 1.6 JSON source SBOM from restored dependency graphs
+(`ADR-SECURITY-20261219`). For `--ecosystem dotnet`, reads every restored `obj/project.assets.json` and local NuGet
+`.nuspec` via the shared `DotNetRestoreGraphReader` used by `cadence check licenses`, emitting deduplicated `pkg:nuget/`
+components with resolved concrete versions, SHA-512 hashes, SPDX license expressions, and direct plus transitive
+`dependencies` edges. Fails closed with exit code `1` if zero `obj/project.assets.json` files exist or any restore graph
+is unreadable or malformed.
+
+| Option                         | Description                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `--ecosystem <name>`           | Required. Target package ecosystem to inventory (supported: `dotnet`).        |
+| `--output <path>`              | Required. Output file path for the generated CycloneDX 1.6 JSON SBOM.         |
+| `--repo-root <path>`           | Optional repository root path (defaults to discovering `Cadence.slnx`).       |
+| `--component-version <semver>` | Optional root component SemVer for tagged releases (defaults to `0.0.0-dev`). |
+
 #### `cadence gxp recovery`
 
 Kernel-native GxP disaster recovery control plane (`CORE-FEAT-753`, `CORE-FEAT-754`, `CORE-FEAT-755`). All three
