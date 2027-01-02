@@ -8,6 +8,7 @@ import { createExecutionSubjectsAndFormsHandlers } from "./handlers/executionSub
 import { createHealthAndAuthHandlers } from "./handlers/healthAndAuthHandlers.js";
 import { createKernelObservationsHandlers } from "./handlers/kernelObservationsHandlers.js";
 import { createKernelPlatformHandlers } from "./handlers/kernelPlatformHandlers.js";
+import { createKernelProvenanceHandlers } from "./handlers/kernelProvenanceHandlers.js";
 import { createKernelStudyAndGovernanceHandlers } from "./handlers/kernelStudyAndGovernanceHandlers.js";
 import { createKnowledgeAndTerminologyHandlers } from "./handlers/knowledgeAndTerminologyHandlers.js";
 import { createPaymentsHandlers } from "./handlers/paymentsHandlers.js";
@@ -16,6 +17,7 @@ export function createWebDemoHandlers(store = webDemoStore) {
   return [
     ...createHealthAndAuthHandlers(store),
     ...createKernelPlatformHandlers(store),
+    ...createKernelProvenanceHandlers(store),
     ...createKernelStudyAndGovernanceHandlers(store),
     ...createKernelObservationsHandlers(store),
     ...createExecutionSubjectsAndFormsHandlers(store),

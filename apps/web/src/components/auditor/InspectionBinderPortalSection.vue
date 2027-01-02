@@ -23,7 +23,7 @@
     </div>
 
     <div class="auditor-portal__layout">
-      <!-- Primary Column: Chain Verification Strip + Inspection Binders Table -->
+      <!-- Primary Column: Chain Verification Strip + Tabbed Portal Views -->
       <div class="auditor-portal__main">
         <AuditChainVerificationBanner
           :integrity="integrityData"
@@ -31,87 +31,124 @@
           @verify="handleVerifyLedgerChain"
         />
 
-        <!-- Assembled Inspection Binders Table -->
-        <div class="binders-card">
-          <div class="binders-card__header">
-            <h2 class="binders-card__title">Assembled Inspection Binders</h2>
-            <span class="binders-card__meta tabular-nums">
-              {{ binders.length }} Sealed
-              {{ binders.length === 1 ? "Binder" : "Binders" }} · Study
-              {{ activeStudyCode }}
-            </span>
-          </div>
+        <ClinicalTabs
+          v-model="activeTab"
+          :tabs="portalTabs"
+          variant="underline"
+          aria-label="Regulatory Auditor Portal Sections"
+          list-class="auditor-portal__tabs"
+          id-prefix="auditor-portal"
+        />
 
-          <div v-if="bindersQuery.isLoading.value" class="binders-card__empty">
-            <div class="spinner" />
-            <span>Loading persisted PDF/A-2b inspection binders...</span>
-          </div>
+        <div
+          v-if="activeTab === 'binders'"
+          id="auditor-portal-panel-binders"
+          role="tabpanel"
+          aria-labelledby="auditor-portal-tab-binders"
+        >
+          <!-- Assembled Inspection Binders Table -->
+          <div class="binders-card">
+            <div class="binders-card__header">
+              <h2 class="binders-card__title">Assembled Inspection Binders</h2>
+              <span class="binders-card__meta tabular-nums">
+                {{ binders.length }} Sealed
+                {{ binders.length === 1 ? "Binder" : "Binders" }} · Study
+                {{ activeStudyCode }}
+              </span>
+            </div>
 
-          <div v-else-if="binders.length === 0" class="binders-card__empty">
-            No inspection binders have been assembled yet for this study. Use
-            <strong>Assemble Inspection Binder</strong> to generate a 21 CFR
-            Part 11 signed PDF/A-2b evidence package.
-          </div>
-
-          <div v-else class="binders-table-wrap">
-            <ClinicalDataTable
-              :columns="binderColumns"
-              :data="binders"
-              row-key="binder_id"
-              caption="Assembled PDF/A-2b inspection binders"
-              :row-class="getBinderRowClass"
-              @row-click="selectBinderForVerification"
+            <div
+              v-if="bindersQuery.isLoading.value"
+              class="binders-card__empty"
             >
-              <template #cell-binder_code="{ row }">
-                <span class="binders-table__code tabular-nums">
-                  {{ row.binder_code }}
-                </span>
-              </template>
-              <template #cell-scope="{ row }">
-                <span class="tabular-nums">
-                  {{ row.ctq_factor_count }} CtQ ·
-                  {{ row.open_capa_count }} Open CAPA
-                </span>
-              </template>
-              <template #cell-is_study_locked="{ row }">
-                {{ row.is_study_locked ? "Locked" : "Active" }}
-              </template>
-              <template #cell-assembled_at_utc="{ row }">
-                <span class="binders-table__time tabular-nums">
-                  {{ formatSealedAt(row.assembled_at_utc) }}
-                </span>
-              </template>
-              <template #cell-actions="{ row }">
-                <div class="binders-table__actions" @click.stop>
-                  <button
-                    type="button"
-                    class="binders-table__action-download"
-                    :disabled="downloadingBinderId === row.binder_id"
-                    @click="handleDownloadBinder(row)"
-                  >
-                    {{
-                      downloadingBinderId === row.binder_id
-                        ? "Downloading..."
-                        : "Download PDF/A-2b"
-                    }}
-                  </button>
-                  <button
-                    type="button"
-                    class="binders-table__action-verify"
-                    @click="selectBinderForVerification(row)"
-                  >
-                    Verify
-                  </button>
-                </div>
-              </template>
-            </ClinicalDataTable>
+              <div class="spinner" />
+              <span>Loading persisted PDF/A-2b inspection binders...</span>
+            </div>
+
+            <div v-else-if="binders.length === 0" class="binders-card__empty">
+              No inspection binders have been assembled yet for this study. Use
+              <strong>Assemble Inspection Binder</strong> to generate a 21 CFR
+              Part 11 signed PDF/A-2b evidence package.
+            </div>
+
+            <div v-else class="binders-table-wrap">
+              <ClinicalDataTable
+                :columns="binderColumns"
+                :data="binders"
+                row-key="binder_id"
+                caption="Assembled PDF/A-2b inspection binders"
+                :row-class="getBinderRowClass"
+                @row-click="selectBinderForVerification"
+              >
+                <template #cell-binder_code="{ row }">
+                  <span class="binders-table__code tabular-nums">
+                    {{ row.binder_code }}
+                  </span>
+                </template>
+                <template #cell-scope="{ row }">
+                  <span class="tabular-nums">
+                    {{ row.ctq_factor_count }} CtQ ·
+                    {{ row.open_capa_count }} Open CAPA
+                  </span>
+                </template>
+                <template #cell-is_study_locked="{ row }">
+                  {{ row.is_study_locked ? "Locked" : "Active" }}
+                </template>
+                <template #cell-assembled_at_utc="{ row }">
+                  <span class="binders-table__time tabular-nums">
+                    {{ formatSealedAt(row.assembled_at_utc) }}
+                  </span>
+                </template>
+                <template #cell-actions="{ row }">
+                  <div class="binders-table__actions" @click.stop>
+                    <button
+                      type="button"
+                      class="binders-table__action-download"
+                      :disabled="downloadingBinderId === row.binder_id"
+                      @click="handleDownloadBinder(row)"
+                    >
+                      {{
+                        downloadingBinderId === row.binder_id
+                          ? "Downloading..."
+                          : "Download PDF/A-2b"
+                      }}
+                    </button>
+                    <button
+                      type="button"
+                      class="binders-table__action-verify"
+                      @click="selectBinderForVerification(row)"
+                    >
+                      Verify
+                    </button>
+                  </div>
+                </template>
+              </ClinicalDataTable>
+            </div>
           </div>
+        </div>
+
+        <div
+          v-else-if="activeTab === 'checkpoints'"
+          id="auditor-portal-panel-checkpoints"
+          role="tabpanel"
+          aria-labelledby="auditor-portal-tab-checkpoints"
+        >
+          <SignedAuditCheckpointPanel />
+        </div>
+
+        <div
+          v-else
+          id="auditor-portal-panel-legal-holds"
+          role="tabpanel"
+          aria-labelledby="auditor-portal-tab-legal-holds"
+        >
+          <LegalHoldsGovernancePanel :default-study-code="activeStudyCode" />
         </div>
       </div>
 
       <!-- Right 420px Slide-Over Tamper Verification Drawer -->
       <BinderVerificationDrawer
-        v-if="selectedBinder"
+        v-if="activeTab === 'binders' && selectedBinder"
         :binder="selectedBinder"
         :verification="verificationQuery.data.value ?? null"
         :loading="verificationQuery.isFetching.value"
@@ -135,7 +172,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ClinicalDataTable, ClinicalIcon } from "ui/components";
+import { ClinicalDataTable, ClinicalIcon, ClinicalTabs } from "ui/components";
 import {
   downloadInspectionBinderFile,
   useAuditIntegrityQuery,
@@ -146,17 +183,16 @@ import {
 import AuditChainVerificationBanner from "./AuditChainVerificationBanner.vue";
 import AuditorExportModal from "./AuditorExportModal.vue";
 import BinderVerificationDrawer from "./BinderVerificationDrawer.vue";
+import LegalHoldsGovernancePanel from "./LegalHoldsGovernancePanel.vue";
+import SignedAuditCheckpointPanel from "./SignedAuditCheckpointPanel.vue";
+import {
+  AUDITOR_PORTAL_TABS as portalTabs,
+  formatBinderSealedAt as formatSealedAt,
+  INSPECTION_BINDER_COLUMNS as binderColumns,
+} from "./inspectionBinderTableConfig";
 import "./auditorPortal.css";
 
-const binderColumns = [
-  { key: "binder_code", label: "Binder Code", cardRole: "identifier" as const },
-  { key: "format", label: "Format" },
-  { key: "scope", label: "Scope" },
-  { key: "is_study_locked", label: "Lock State", cardRole: "status" as const },
-  { key: "signer_display_name", label: "Signed By" },
-  { key: "assembled_at_utc", label: "Sealed At (UTC / Local)" },
-  { key: "actions", label: "Actions", align: "right" as const },
-];
+const activeTab = ref<"binders" | "checkpoints" | "legal-holds">("binders");
 
 function getBinderRowClass(row: InspectionBinderSummary): string {
   return selectedBinder.value?.binder_id === row.binder_id
@@ -190,23 +226,6 @@ const verificationErrorMessage = computed(() => {
   if (!err) return null;
   return err instanceof Error ? err.message : String(err);
 });
-
-function formatSealedAt(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  const utc = parsed.toISOString().replace("T", " ").slice(0, 16) + " UTC";
-  try {
-    const localTime = new Intl.DateTimeFormat("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZoneName: "short",
-    }).format(parsed);
-    return `${utc} / ${localTime}`;
-  } catch {
-    return utc;
-  }
-}
 
 function handleVerifyLedgerChain() {
   integrityQuery.refetch();
