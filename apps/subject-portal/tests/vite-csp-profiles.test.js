@@ -25,6 +25,7 @@ describe("apps/subject-portal mode-aware CSP profiles", () => {
     });
 
     expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("style-src 'self' 'unsafe-inline'");
     expect(csp).toContain("connect-src 'self'");
     expect(csp).toContain("frame-src 'self'");
     expect(csp).not.toContain("localhost");

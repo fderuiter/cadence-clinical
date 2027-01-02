@@ -53,6 +53,7 @@ export function buildWebCspContent(options = {}) {
     allowBlobMedia: true,
     allowBlobWorker: false,
     allowBlobFrame: true,
+    allowUnsafeInlineStyles: false,
   });
 }
 

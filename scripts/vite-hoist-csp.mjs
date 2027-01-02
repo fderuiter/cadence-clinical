@@ -51,7 +51,7 @@ export function resolveViteOidcOrigin({
  * and optional `blob:` media/worker/frame capabilities.
  *
  * @param {{ mode?: string, isProduction?: boolean, env?: Record<string, string | undefined> }} [options]
- * @param {{ allowBlobMedia?: boolean, allowBlobWorker?: boolean, allowBlobFrame?: boolean }} [capabilities]
+ * @param {{ allowBlobMedia?: boolean, allowBlobWorker?: boolean, allowBlobFrame?: boolean, allowUnsafeInlineStyles?: boolean }} [capabilities]
  * @returns {string}
  */
 export function buildModeAwareCspContent(
@@ -60,11 +60,15 @@ export function buildModeAwareCspContent(
     allowBlobMedia = false,
     allowBlobWorker = false,
     allowBlobFrame = false,
+    allowUnsafeInlineStyles = true,
   } = {}
 ) {
   const isProduction = options.isProduction !== false;
   const oidcOrigin = resolveViteOidcOrigin(options);
-  const styleSrc = isProduction ? "'self'" : "'self' 'unsafe-inline'";
+  const styleSrc =
+    isProduction && !allowUnsafeInlineStyles
+      ? "'self'"
+      : "'self' 'unsafe-inline'";
   const mediaSrc = allowBlobMedia ? "'self' blob:" : "'self'";
   const workerSrc = allowBlobWorker ? "'self' blob:" : "'self'";
   const connectSrc = oidcOrigin ? `'self' ${oidcOrigin}` : "'self'";
