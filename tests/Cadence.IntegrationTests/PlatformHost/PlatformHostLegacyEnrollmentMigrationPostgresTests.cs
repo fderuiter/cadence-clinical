@@ -225,20 +225,18 @@ public sealed class PlatformHostLegacyEnrollmentMigrationPostgresTests(Execution
         }
 
         // 3. Second host restart verifies startup backfill is idempotent.
-        await using (WebApplicationFactory<Cadence.Platform.Host.Program> restartedHost = CreatePlatformHostFactory(
+        await using WebApplicationFactory<Cadence.Platform.Host.Program> restartedHost = CreatePlatformHostFactory(
             conn,
             useLegacyPostgresEnrollmentService: false,
-            keepEnrollmentBackfillHostedService: true))
-        {
-            using HttpClient crcAfterRestart = CreatePlatformClient(restartedHost, CrcActor, "site_coordinator", seeded);
-            HttpResponseMessage listAfterRestart = await crcAfterRestart.GetAsync(
-                $"/api/v1/folio/subjects?studyKey={seeded.StudyKey.Value:D}",
-                Ct);
-            listAfterRestart.StatusCode.Should().Be(HttpStatusCode.OK);
-            List<GxPEnrollmentRecord>? afterRestart = await listAfterRestart.Content.ReadFromJsonAsync<List<GxPEnrollmentRecord>>(WireJson, Ct);
-            afterRestart.Should().HaveCount(3);
-            afterRestart!.Select(r => r.EnrollmentNumber).Should().BeEquivalentTo([1, 2, 3]);
-        }
+            keepEnrollmentBackfillHostedService: true);
+        using HttpClient crcAfterRestart = CreatePlatformClient(restartedHost, CrcActor, "site_coordinator", seeded);
+        HttpResponseMessage listAfterRestart = await crcAfterRestart.GetAsync(
+            $"/api/v1/folio/subjects?studyKey={seeded.StudyKey.Value:D}",
+            Ct);
+        listAfterRestart.StatusCode.Should().Be(HttpStatusCode.OK);
+        List<GxPEnrollmentRecord>? afterRestart = await listAfterRestart.Content.ReadFromJsonAsync<List<GxPEnrollmentRecord>>(WireJson, Ct);
+        afterRestart.Should().HaveCount(3);
+        afterRestart!.Select(r => r.EnrollmentNumber).Should().BeEquivalentTo([1, 2, 3]);
     }
 
     private async Task<SeedContext> SeedStudyAsync(KernelCollectionScenario scenario, CancellationToken ct)
