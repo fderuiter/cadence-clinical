@@ -259,7 +259,7 @@ public sealed partial class SiteComplianceApplicationService(
         string trimmedReason = reasonForChange.Trim();
         DateTimeOffset now = clock.UtcNow;
 
-        return await db.ExecuteGxPProductWriteAsync<Result<bool>>(async ct =>
+        Result<DateTimeOffset> atlasCommit = await db.ExecuteGxPProductWriteAsync<Result<DateTimeOffset>>(async ct =>
         {
             SiteComplianceCache? gate = await db.SiteComplianceCaches
                 .FirstOrDefaultAsync(
@@ -326,29 +326,9 @@ public sealed partial class SiteComplianceApplicationService(
                 return DomainError.Validation("BLOCKED_ACTIVATION", detail, metadata);
             }
 
-            if (activationPropagator is not null)
-            {
-                string idempotencyKey =
-                    $"atlas-site-activate:{caller.TenantId.Value:D}:{studyCode.Value.Trim().ToUpperInvariant()}:{siteCode.Value.Trim().ToUpperInvariant()}";
-                SiteActivationPropagationResult propagation = await activationPropagator.PropagateActivationAsync(
-                    new SiteActivationPropagationRequest(
-                        TenantId.FromGuid(caller.TenantId.Value),
-                        studyCode.Value,
-                        siteCode.Value,
-                        caller.ActorId,
-                        idempotencyKey,
-                        trimmedReason),
-                    ct).ConfigureAwait(false);
-                if (!propagation.Succeeded)
-                {
-                    return await RecordPropagationBlockedAsync(
-                        caller, siteKey, request.StudyKey, trimmedReason, propagation, now, ct).ConfigureAwait(false);
-                }
-            }
-
             if (!gate.MarkActivated(now, caller.ActorId))
             {
-                return true;
+                return gate.ActivatedAt ?? now;
             }
 
             gate.ReasonForChange = trimmedReason;
@@ -371,8 +351,38 @@ public sealed partial class SiteComplianceApplicationService(
                 now,
                 ct).ConfigureAwait(false);
 
-            return true;
+            return gate.ActivatedAt ?? now;
         }, cancellationToken).ConfigureAwait(false);
+
+        if (atlasCommit.IsFailure)
+        {
+            return atlasCommit.Error!;
+        }
+
+        if (activationPropagator is not null)
+        {
+            DateTimeOffset activationEpoch = atlasCommit.Value;
+            string idempotencyKey =
+                $"atlas-site-activate:{caller.TenantId.Value:D}:{studyCode.Value.Trim().ToUpperInvariant()}:{siteCode.Value.Trim().ToUpperInvariant()}:{activationEpoch.UtcTicks}";
+            SiteActivationPropagationResult propagation = await activationPropagator.PropagateActivationAsync(
+                new SiteActivationPropagationRequest(
+                    TenantId.FromGuid(caller.TenantId.Value),
+                    studyCode.Value,
+                    siteCode.Value,
+                    caller.ActorId,
+                    idempotencyKey,
+                    trimmedReason),
+                cancellationToken).ConfigureAwait(false);
+            if (!propagation.Succeeded)
+            {
+                return await db.ExecuteGxPProductWriteAsync(
+                    ct => RecordPropagationBlockedAsync(
+                        caller, siteKey, request.StudyKey, trimmedReason, propagation, now, ct),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return true;
     }
 
     public async Task<ComplianceStatusResponse> GetComplianceStatusAsync(

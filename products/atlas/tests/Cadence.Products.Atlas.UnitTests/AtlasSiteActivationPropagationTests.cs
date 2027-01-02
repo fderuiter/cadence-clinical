@@ -69,7 +69,8 @@ public sealed class AtlasSiteActivationPropagationTests
         ready.GreenlightCertified.Should().BeTrue();
         ready.UnfulfilledFacets.Should().BeEmpty();
 
-        // Activate site: propagator is invoked with deterministic idempotency key.
+        // Activate site: propagator is invoked AFTER Atlas commit with epoch-scoped idempotency key.
+        DateTimeOffset initialActivationAt = clock.UtcNow;
         Result<bool> activated = await service.ActivateSiteAsync(
             caller, "SITE-201", new SiteActivationRequest("STUDY-PROP-01"), "Initial activation", ct);
         activated.IsSuccess.Should().BeTrue();
@@ -77,9 +78,11 @@ public sealed class AtlasSiteActivationPropagationTests
         propagator.Requests[0].TenantId.Value.Should().Be(caller.TenantId.Value);
         propagator.Requests[0].StudyKey.Should().Be("STUDY-PROP-01");
         propagator.Requests[0].SiteKey.Should().Be("SITE-201");
-        propagator.Requests[0].IdempotencyKey.Should().Be($"atlas-site-activate:{caller.TenantId.Value:D}:STUDY-PROP-01:SITE-201");
+        propagator.Requests[0].IdempotencyKey.Should().Be(
+            $"atlas-site-activate:{caller.TenantId.Value:D}:STUDY-PROP-01:SITE-201:{initialActivationAt.UtcTicks}");
 
-        // Retry activation: idempotent and reuses the exact same deterministic idempotency key.
+        // Retry activation later: idempotent and reuses the exact same epoch-scoped idempotency key.
+        clock.Advance(TimeSpan.FromMinutes(10));
         Result<bool> retry = await service.ActivateSiteAsync(
             caller, "SITE-201", new SiteActivationRequest("STUDY-PROP-01"), "Retry activation", ct);
         retry.IsSuccess.Should().BeTrue();
@@ -90,13 +93,13 @@ public sealed class AtlasSiteActivationPropagationTests
     [Fact]
     [GxPRequirement("PRD-SSU-003")]
     [KernelRule("K-TRUTH-1")]
-    public async Task ActivateSiteAsync_WhenKernelPropagatorRejects_DoesNotMarkAtlasSiteActive()
+    public async Task ActivateSiteAsync_WhenKernelPropagatorRejects_ReturnsErrorAndConvergesOnRetry()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         (AtlasDbContext db, FakeGxPClock clock, IGxPMerkleAuditService<AtlasDbContext> audit, IConfiguration config) = CreateContext();
         await using AtlasDbContext _ = db;
 
-        var failingPropagator = new RecordingPropagator
+        var propagator = new RecordingPropagator
         {
             NextResult = new SiteActivationPropagationResult(
                 Succeeded: false,
@@ -105,21 +108,57 @@ public sealed class AtlasSiteActivationPropagationTests
                 ErrorMessage: "Protocol version is not yet effective at this site.",
                 StatusCode: 409),
         };
-        var service = new SiteComplianceApplicationService(db, clock, audit, config, activationPropagator: failingPropagator);
+        var service = new SiteComplianceApplicationService(db, clock, audit, config, activationPropagator: propagator);
         GxPCallerContext caller = CreateCaller();
 
         await SeedEtmfCompleteAsync(service, caller, "STUDY-PROP-02", "SITE-202", ct);
         await SeedCertifiedGreenlightAsync(db, clock, audit, config, caller, "STUDY-PROP-02", "SITE-202", ct);
 
-        Result<bool> result = await service.ActivateSiteAsync(
+        Result<bool> firstAttempt = await service.ActivateSiteAsync(
             caller, "SITE-202", new SiteActivationRequest("STUDY-PROP-02"), "Attempt activation without protocol effectivity", ct);
 
-        result.IsFailure.Should().BeTrue();
-        result.Error!.Code.Should().Be("K.Effectivity.NoEffectiveVersion");
+        firstAttempt.IsFailure.Should().BeTrue();
+        firstAttempt.Error!.Code.Should().Be("K.Effectivity.NoEffectiveVersion");
+        propagator.Requests.Should().ContainSingle();
 
+        // Once Kernel effectivity is ready, retrying ActivateSiteAsync re-drives propagation with the exact same key and succeeds.
+        clock.Advance(TimeSpan.FromMinutes(5));
+        propagator.NextResult = SiteActivationPropagationResult.Success();
+        Result<bool> retryAttempt = await service.ActivateSiteAsync(
+            caller, "SITE-202", new SiteActivationRequest("STUDY-PROP-02"), "Retry activation after protocol effectivity", ct);
+
+        retryAttempt.IsSuccess.Should().BeTrue();
+        propagator.Requests.Should().HaveCount(2);
+        propagator.Requests[1].IdempotencyKey.Should().Be(propagator.Requests[0].IdempotencyKey);
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SSU-003")]
+    [KernelRule("K-TRUTH-1")]
+    public async Task ActivateSiteAsync_WhenAtlasAuditAppendFails_DoesNotPropagateToKernel()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        (AtlasDbContext db, FakeGxPClock clock, IGxPMerkleAuditService<AtlasDbContext> innerAudit, IConfiguration config) = CreateContext();
+        await using AtlasDbContext _ = db;
+
+        var faultInjectingAudit = new FaultInjectingAuditService(innerAudit, failOnAction: "SITE_ACTIVATION");
+        var propagator = new RecordingPropagator();
+        var service = new SiteComplianceApplicationService(db, clock, faultInjectingAudit, config, activationPropagator: propagator);
+        GxPCallerContext caller = CreateCaller();
+
+        await SeedEtmfCompleteAsync(service, caller, "STUDY-PROP-03", "SITE-203", ct);
+        await SeedCertifiedGreenlightAsync(db, clock, innerAudit, config, caller, "STUDY-PROP-03", "SITE-203", ct);
+
+        Func<Task> act = () => service.ActivateSiteAsync(
+            caller, "SITE-203", new SiteActivationRequest("STUDY-PROP-03"), "Activation with injected audit failure", ct);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Injected SITE_ACTIVATION audit failure*");
+
+        // Neither Kernel nor Atlas may be activated without the Atlas SITE_ACTIVATION Merkle audit entry.
+        propagator.Requests.Should().BeEmpty("Kernel propagation must not run when Atlas activation/audit fails");
+        db.ChangeTracker.Clear();
         ComplianceStatusResponse status = await service.GetComplianceStatusAsync(
-            caller.TenantId, "SITE-202", "STUDY-PROP-02", "SITE_ACTIVATION", ct);
-        status.IsComplete.Should().BeTrue();
+            caller.TenantId, "SITE-203", "STUDY-PROP-03", "SITE_ACTIVATION", ct);
         status.IsActivated.Should().BeFalse();
     }
 
@@ -235,10 +274,45 @@ public sealed class AtlasSiteActivationPropagationTests
 
         public Task<SiteActivationPropagationResult> PropagateActivationAsync(
             SiteActivationPropagationRequest request,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
             return Task.FromResult(NextResult);
         }
+    }
+
+    private sealed class FaultInjectingAuditService(
+        IGxPMerkleAuditService<AtlasDbContext> inner,
+        string failOnAction) : IGxPMerkleAuditService<AtlasDbContext>
+    {
+        public Task<GxPAuditChainEntry> AppendAsync(
+            GxPAuditEntryInput input,
+            CancellationToken cancellationToken = default) =>
+            inner.AppendAsync(input, cancellationToken);
+
+        public Task<GxPAuditChainEntry> StageAppendAsync(
+            AtlasDbContext db,
+            GxPAuditEntryInput input,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.Equals(input.Action, failOnAction, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Injected {failOnAction} audit failure.");
+            }
+
+            return inner.StageAppendAsync(db, input, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
+            ClinicalTenantId tenantId,
+            string? entityName = null,
+            CancellationToken cancellationToken = default) =>
+            inner.GetChainAsync(tenantId, entityName, cancellationToken);
+
+        public Task<GxPAuditVerificationResult> VerifyChainAsync(
+            ClinicalTenantId tenantId,
+            string? entityName = null,
+            CancellationToken cancellationToken = default) =>
+            inner.VerifyChainAsync(tenantId, entityName, cancellationToken);
     }
 }
