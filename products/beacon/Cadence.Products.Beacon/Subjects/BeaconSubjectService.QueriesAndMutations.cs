@@ -13,7 +13,8 @@ using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
-using Cadence.Products.Atlas.Contracts;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 
@@ -81,14 +82,14 @@ public sealed partial class BeaconSubjectService
                     return SubjectErrors.BlockedEnrollment(null);
                 }
 
-                if (atlasCompliance is not null)
+                if (siteActivationGate is not null)
                 {
-                    ComplianceStatusResponse status = await atlasCompliance
-                        .GetComplianceStatusAsync(caller.TenantId, assignedSite.Value, subject.StudyCode.Value, "SITE_ACTIVATION", token)
+                    SiteActivationStatus activation = await siteActivationGate
+                        .IsSiteActivatedAsync(TenantId.FromGuid(caller.TenantId.Value), subject.StudyCode.Value, assignedSite.Value, token)
                         .ConfigureAwait(false);
-                    if (!status.IsComplete)
+                    if (!activation.IsActivated)
                     {
-                        return SubjectErrors.BlockedEnrollment(assignedSite);
+                        return SubjectErrors.BlockedEnrollment(assignedSite, activation.Reason);
                     }
                 }
             }

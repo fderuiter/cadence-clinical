@@ -106,7 +106,7 @@ public sealed class FormQueryWorklistBenchmarkPostgresTests(FolioEcrfPostgresFix
         {
             var siteCode = string.Create(CultureInfo.InvariantCulture, $"SITE-{s:D2}");
             var site = new Site(SiteId.New(), tenant, OrganizationId.FromGuid(sponsorId), siteCode, $"Benchmark Clinic {s:D2}", "US", FolioEcrfPostgresFixture.ActorId, "Seeded");
-            var link = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Selected", FolioEcrfPostgresFixture.ActorId, "Seeded");
+            var link = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Active", FolioEcrfPostgresFixture.ActorId, "Seeded");
             sites.Add(site);
             studySites.Add(link);
         }

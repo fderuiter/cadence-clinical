@@ -74,7 +74,9 @@
       "apps/web/src/api/atlasApi.ts",
       "apps/web/src/composables/useAtlasQueries.ts",
       "apps/web/src/composables/atlas/useLiveDelegationController.ts",
-      "apps/web/src/components/clinical/CtmsDelegationSection.vue"
+      "apps/web/src/components/clinical/CtmsDelegationSection.vue",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Execution/SiteActivationPorts.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostSiteActivationAdapters.cs"
     ],
     "test_evidence": [
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
@@ -83,7 +85,9 @@
       "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
       "apps/web/tests/api/blueprintAtlasApi.spec.ts",
-      "apps/web/tests/components/AtlasLiveCtmsWiring.spec.ts"
+      "apps/web/tests/components/AtlasLiveCtmsWiring.spec.ts",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSiteActivationPropagationTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelSiteActivationGatePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -431,13 +435,17 @@
       "products/atlas/Cadence.Products.Atlas/Startup/AtlasSiteStartupService.cs",
       "products/atlas/Cadence.Products.Atlas/Compliance/SiteComplianceApplicationService.cs",
       "products/atlas/Cadence.Products.Atlas/Monitoring/AtlasMonitoringService.cs",
-      "products/atlas/Cadence.Products.Atlas/Endpoints/SiteComplianceEndpoints.cs"
+      "products/atlas/Cadence.Products.Atlas/Endpoints/SiteComplianceEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Execution/SiteActivationPorts.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostSiteActivationAdapters.cs"
     ],
     "test_evidence": [
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasGreenlightHttpEndpointTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSiteComplianceServiceTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
-      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSiteActivationPropagationTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelSiteActivationGatePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1943,7 +1951,9 @@
       "apps/web/src/api/atlasApi.ts",
       "apps/web/src/composables/useAtlasQueries.ts",
       "apps/web/src/components/clinical/AtlasDocumentGovernancePanel.vue",
-      "apps/web/src/views/DocumentManagerView.vue"
+      "apps/web/src/views/DocumentManagerView.vue",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Execution/SiteActivationPorts.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostSiteActivationAdapters.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Etmf/EtmfCompletenessOutboxPostgresTests.cs",
@@ -1955,7 +1965,9 @@
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
       "apps/web/tests/api/blueprintAtlasApi.spec.ts",
       "apps/web/tests/composables/useBlueprintAtlasQueries.spec.ts",
-      "apps/web/tests/components/BlueprintAtlasLivePanels.spec.ts"
+      "apps/web/tests/components/BlueprintAtlasLivePanels.spec.ts",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSiteActivationPropagationTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelSiteActivationGatePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

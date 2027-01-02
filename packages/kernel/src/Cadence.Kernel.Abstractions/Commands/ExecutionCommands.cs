@@ -37,6 +37,7 @@ public sealed record RegisterParticipant(
     typeof(ExecutionErrors),
     nameof(ExecutionErrors.ParticipantUnknown),
     nameof(ExecutionErrors.StudySiteUnknown),
+    nameof(ExecutionErrors.StudySiteNotActive),
     nameof(ExecutionErrors.SubjectCodeInvalid),
     nameof(ExecutionErrors.SubjectCodeTaken),
     nameof(ExecutionErrors.AlreadyActiveAtSite),
@@ -67,6 +68,7 @@ public sealed record ScreenParticipant(
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
 [RaisesKernelErrors(
     typeof(ExecutionErrors),
+    nameof(ExecutionErrors.StudySiteNotActive),
     nameof(ExecutionErrors.WithdrawalRequiresCommand),
     nameof(ExecutionErrors.InvalidTransition),
     nameof(ExecutionErrors.TransitionTimeInvalid))]
@@ -132,6 +134,9 @@ public static class ExecutionErrors
 
     public static readonly KernelError StudySiteUnknown =
         new("K.Execution.StudySiteUnknown", 404, "The study site does not exist.");
+
+    public static readonly KernelError StudySiteNotActive =
+        new("K.Execution.StudySiteNotActive", 409, "The study site is not active; Atlas 6-facet greenlight and site activation are required before screening, enrollment, or data capture.");
 
     public static readonly KernelError SubjectCodeInvalid =
         new("K.Execution.SubjectCodeInvalid", 422, "A subject code is 1 to 64 printable characters with no leading or trailing whitespace.");

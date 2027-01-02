@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -71,6 +72,11 @@ internal sealed class ScreenParticipantHandler : ICommandHandler<ScreenParticipa
                 cancellationToken).ConfigureAwait(false))
         {
             return ObservationErrors.Locked;
+        }
+
+        if (!string.Equals(studySite.Status, ActivateStudySiteHandler.ActiveStatus, StringComparison.Ordinal))
+        {
+            return CaptureConditions.SiteNotActiveRefusal(studySite, nameof(ScreenParticipant));
         }
 
         var code = command.SubjectCode;
@@ -147,6 +153,15 @@ internal sealed class ChangeEnrollmentStatusHandler(IEnrollmentDirectory directo
         if (enrollment.CheckTransition(command.To, command.EffectiveAt, context.RecordedAt, command.TimeZone) is { } invalid)
         {
             return invalid;
+        }
+
+        if (command.To == EnrollmentStatus.Enrolled)
+        {
+            var studySite = await context.Work.ReadAsync<StudySite>(enrollment.StudySiteId, cancellationToken).ConfigureAwait(false);
+            if (studySite is null || !string.Equals(studySite.Status, ActivateStudySiteHandler.ActiveStatus, StringComparison.Ordinal))
+            {
+                return CaptureConditions.SiteNotActiveRefusal(studySite, enrollment.StudySiteId, nameof(ChangeEnrollmentStatus));
+            }
         }
 
         int? number = command.To == EnrollmentStatus.Enrolled

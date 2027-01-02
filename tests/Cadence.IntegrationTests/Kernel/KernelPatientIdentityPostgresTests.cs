@@ -603,7 +603,7 @@ public sealed class KernelPatientIdentityPostgresTests(KernelPostgresFixture fix
         var sponsor = await db.Studies.AsNoTracking().Where(s => s.Id == study).Select(s => s.SponsorId).SingleAsync(ct);
         var suffix = Guid.NewGuid().ToString("N")[..10];
         var site = new Site(SiteId.New(), tenant, sponsor, $"SITE-{suffix}", "Clinical Site", "US", KernelPostgresFixture.ActorId, Reason);
-        var studySite = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Selected", KernelPostgresFixture.ActorId, Reason);
+        var studySite = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Active", KernelPostgresFixture.ActorId, Reason);
         await fixture.SeedAsync(site, studySite);
         return studySite.Id;
     }

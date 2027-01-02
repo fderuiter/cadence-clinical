@@ -149,7 +149,8 @@ public sealed class EnrollmentScheduleAndSingletonTests : IDisposable
             ("Id", studySiteId),
             ("TenantId", Tenant),
             ("StudyId", studyId),
-            ("SiteId", rawSiteId));
+            ("SiteId", rawSiteId),
+            ("Status", "Active"));
         var enrollment = Enrollment.Screen(
             EnrollmentId.New(),
             Tenant,

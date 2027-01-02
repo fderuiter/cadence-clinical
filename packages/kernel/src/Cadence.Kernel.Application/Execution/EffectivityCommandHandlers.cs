@@ -11,6 +11,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
+using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.References;
@@ -177,12 +178,19 @@ internal sealed class ChangeEffectivityStatusHandler : ICommandHandler<ChangeEff
 
 /// <summary>
 /// Handles <see cref="ActivateStudySite"/>: the study site becomes active only when a protocol version is in force there
-/// at the command's recorded time (K-TIME-4).
+/// at the command's recorded time (K-TIME-4) and Atlas eTMF completeness + certified 6-facet greenlight are satisfied.
 /// </summary>
-internal sealed class ActivateStudySiteHandler : ICommandHandler<ActivateStudySite, StudySiteState>
+internal sealed class ActivateStudySiteHandler(ISiteGreenlightVerifier? greenlightVerifier = null)
+    : ICommandHandler<ActivateStudySite, StudySiteState>
 {
     /// <summary>The status an active study site has.</summary>
     public const string ActiveStatus = "Active";
+
+    /// <summary>Producer name on explanations of site-activation refusals (K-EXP-1).</summary>
+    public const string ExplanationProducer = "kernel.effectivity";
+
+    /// <summary>Condition code for Atlas eTMF completeness and certified 6-facet greenlight readiness.</summary>
+    public const string SiteGreenlightCondition = "site.greenlight";
 
     public async Task<CommandResult<StudySiteState>> HandleAsync(ActivateStudySite command, ICommandContext context, CancellationToken cancellationToken)
     {
@@ -215,6 +223,44 @@ internal sealed class ActivateStudySiteHandler : ICommandHandler<ActivateStudySi
         if (effective.Count == 0)
         {
             return EffectivityErrors.NoEffectiveVersion;
+        }
+
+        if (greenlightVerifier is not null)
+        {
+            var study = await context.Work.ReadAsync<Study>(studyId, cancellationToken).ConfigureAwait(false);
+            var verification = await greenlightVerifier.VerifyAsync(
+                new SiteGreenlightVerificationRequest(
+                    command.TenantId,
+                    studyId,
+                    studySite.SiteId,
+                    studySite.Id,
+                    study?.StudyCode,
+                    site.SiteCode),
+                cancellationToken).ConfigureAwait(false);
+            if (!verification.IsEligible)
+            {
+                var evidence = NodeRef.For(studySite.Id, studySite.VersionIndex);
+                string detail = string.IsNullOrWhiteSpace(verification.Reason)
+                    ? EffectivityErrors.GreenlightNotSatisfied.Message
+                    : verification.Reason;
+                string facetsSummary = verification.UnfulfilledFacets.Count > 0
+                    ? $" Unfulfilled facets: {string.Join("; ", verification.UnfulfilledFacets)}"
+                    : string.Empty;
+                var condition = EvaluatedCondition.Unsatisfied(
+                    SiteGreenlightCondition,
+                    $"Atlas eTMF completeness and certified 6-facet Part 11 greenlight are required before site activation.{facetsSummary}",
+                    evidence);
+                return EffectivityErrors.GreenlightNotSatisfied.WithMessage(detail) with
+                {
+                    Explanation = new Explanation(
+                        evidence,
+                        $"{nameof(ActivateStudySite)} is not permitted.",
+                        ExplanationProducer,
+                        [new ExplanationStep(detail, [evidence])],
+                        [condition],
+                        [new NextAction("Complete eTMF essential documents and certify 6-facet Part 11 greenlight in Atlas before activating the site.", Target: evidence)]),
+                };
+            }
         }
 
         studySite.Activate(command.ReasonForChange);

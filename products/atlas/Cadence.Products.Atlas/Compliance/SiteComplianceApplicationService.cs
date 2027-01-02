@@ -12,6 +12,8 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Atlas.Startup;
@@ -31,7 +33,8 @@ public sealed partial class SiteComplianceApplicationService(
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
     IConfiguration? configuration = null,
-    IGxPClinicalWriteLock? writeLock = null) : IAtlasSiteComplianceService
+    IGxPClinicalWriteLock? writeLock = null,
+    ISiteActivationPropagator? activationPropagator = null) : IAtlasSiteComplianceService
 {
     private const string SiteComplianceEntityName = nameof(SiteComplianceCache);
     private const string SiteActivationMilestone = "SITE_ACTIVATION";
@@ -321,6 +324,26 @@ public sealed partial class SiteComplianceApplicationService(
                 }
 
                 return DomainError.Validation("BLOCKED_ACTIVATION", detail, metadata);
+            }
+
+            if (activationPropagator is not null)
+            {
+                string idempotencyKey =
+                    $"atlas-site-activate:{caller.TenantId.Value:D}:{studyCode.Value.Trim().ToUpperInvariant()}:{siteCode.Value.Trim().ToUpperInvariant()}";
+                SiteActivationPropagationResult propagation = await activationPropagator.PropagateActivationAsync(
+                    new SiteActivationPropagationRequest(
+                        TenantId.FromGuid(caller.TenantId.Value),
+                        studyCode.Value,
+                        siteCode.Value,
+                        caller.ActorId,
+                        idempotencyKey,
+                        trimmedReason),
+                    ct).ConfigureAwait(false);
+                if (!propagation.Succeeded)
+                {
+                    return await RecordPropagationBlockedAsync(
+                        caller, siteKey, request.StudyKey, trimmedReason, propagation, now, ct).ConfigureAwait(false);
+                }
             }
 
             if (!gate.MarkActivated(now, caller.ActorId))

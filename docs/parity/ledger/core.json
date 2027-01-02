@@ -23,12 +23,22 @@
       "packages/kernel/src/Cadence.Kernel.Application/Execution/StudyCommandHandlers.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportResponses.cs"
+      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportResponses.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Execution/SiteActivationPorts.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Execution/EffectivityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Execution/ExecutionCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/CaptureConditions.cs",
+      "platform/core/Cadence.Core.GxP/Execution/GxPEnrollmentSync.cs",
+      "platform/core/Cadence.Core.GxP/Execution/PostgresGxPEnrollmentService.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostSiteActivationAdapters.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelStudyRegistrationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelProtocolImportPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelProtocolImportPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelSiteActivationGatePostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioSiteActivationGateTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSiteActivationGateTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [

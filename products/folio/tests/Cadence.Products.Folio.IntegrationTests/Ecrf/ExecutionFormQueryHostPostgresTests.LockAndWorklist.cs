@@ -263,8 +263,8 @@ public sealed partial class ExecutionFormQueryHostPostgresTests
             var sponsor = await db.Studies.AsNoTracking().Where(s => s.Id == study).Select(s => s.SponsorId).SingleAsync(ct);
             var sA = new Site(SiteId.New(), tenant, sponsor, "SITE-A", "Alpha Clinic", "US", FolioEcrfPostgresFixture.ActorId, "Seeded");
             var sB = new Site(SiteId.New(), tenant, sponsor, "SITE-B", "Beta Clinic", "US", FolioEcrfPostgresFixture.ActorId, "Seeded");
-            var linkA = new StudySite(StudySiteId.New(), tenant, study, sA.Id, "Selected", FolioEcrfPostgresFixture.ActorId, "Seeded");
-            var linkB = new StudySite(StudySiteId.New(), tenant, study, sB.Id, "Selected", FolioEcrfPostgresFixture.ActorId, "Seeded");
+            var linkA = new StudySite(StudySiteId.New(), tenant, study, sA.Id, "Active", FolioEcrfPostgresFixture.ActorId, "Seeded");
+            var linkB = new StudySite(StudySiteId.New(), tenant, study, sB.Id, "Active", FolioEcrfPostgresFixture.ActorId, "Seeded");
             await fixture.SeedAsync(sA, sB, linkA, linkB);
             siteA = linkA.Id;
             siteB = linkB.Id;

@@ -233,6 +233,7 @@ public static class KernelProtocolGovernanceEndpoints
                 EffectivityErrors.StudySiteUnknown,
                 EffectivityErrors.StudySiteAlreadyActive,
                 EffectivityErrors.NoEffectiveVersion,
+                EffectivityErrors.GreenlightNotSatisfied,
             ]);
 
         return kernel;

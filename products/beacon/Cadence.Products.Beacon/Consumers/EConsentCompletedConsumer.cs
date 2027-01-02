@@ -15,7 +15,8 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
-using Cadence.Products.Atlas.Contracts;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
@@ -43,7 +44,7 @@ public sealed class EConsentCompletedConsumer(
     IServiceProvider serviceProvider,
     ILogger<EConsentCompletedConsumer> logger,
     IGxPEnrollmentService? enrollmentService = null,
-    IAtlasSiteComplianceService? atlasCompliance = null,
+    ISiteActivationGate? siteActivationGate = null,
     IGxPClinicalWriteLock? writeLock = null) : IConsumer<EConsentCompletedEvent>
 {
     public const string ServiceActorId = "svc:econsent-consumer";
@@ -113,8 +114,23 @@ public sealed class EConsentCompletedConsumer(
                     .ConfigureAwait(false);
                 int nextIdx = maxIdx.HasValue ? maxIdx.Value + 1 : 0;
 
+                bool canAutoEnroll = false;
+                if (siteCode is { } assigned && siteActivationGate is not null)
+                {
+                    SiteActivationStatus activation = await siteActivationGate
+                        .IsSiteActivatedAsync(TenantId.FromGuid(tenantId.Value), studyCode.Value, assigned.Value, ct)
+                        .ConfigureAwait(false);
+                    if (!activation.IsActivated)
+                    {
+                        throw new ConsentEventRejectedException(
+                            activation.Reason ?? $"Site '{assigned.Value}' in study '{studyCode.Value}' is not active; Atlas 6-facet greenlight and site activation are required.");
+                    }
+
+                    canAutoEnroll = true;
+                }
+
                 Guid? kernelId = null;
-                if (siteCode is { } assigned && enrollmentService is not null)
+                if (siteCode is { } assignedSite && enrollmentService is not null)
                 {
                     Guid candidate = Guid.CreateVersion7();
                     GxPEnrollmentRecord enrolled = await enrollmentService.ScreenAsync(
@@ -122,7 +138,7 @@ public sealed class EConsentCompletedConsumer(
                         new GxPScreenEnrollmentRequest(
                             tenantId,
                             BeaconSubjectService.ToKernelStudyId(studyCode.Value),
-                            BeaconSubjectService.ToKernelSiteId(assigned.Value),
+                            BeaconSubjectService.ToKernelSiteId(assignedSite.Value),
                             new ClinicalParticipantId(candidate),
                             subjectCode.Value,
                             DefaultReason,
@@ -138,7 +154,7 @@ public sealed class EConsentCompletedConsumer(
                 subject.CreatedBy = ServiceActorId;
                 subject.ReasonForChange = DefaultReason;
 
-                if (siteCode is { } checkSite && await CanAutoEnrollSiteAsync(tenantId, studyCode, checkSite, ct).ConfigureAwait(false))
+                if (canAutoEnroll)
                 {
                     subject.TransitionTo(SubjectState.Enrolled);
                 }
@@ -196,23 +212,6 @@ public sealed class EConsentCompletedConsumer(
 
             return true;
         }, context.CancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<bool> CanAutoEnrollSiteAsync(
-        ClinicalTenantId tenantId,
-        BeaconStudyCode studyCode,
-        BeaconSiteCode siteCode,
-        CancellationToken ct)
-    {
-        if (atlasCompliance is null)
-        {
-            return false;
-        }
-
-        ComplianceStatusResponse status = await atlasCompliance
-            .GetComplianceStatusAsync(tenantId, siteCode.Value, studyCode.Value, "SITE_ACTIVATION", ct)
-            .ConfigureAwait(false);
-        return status.IsComplete;
     }
 
     private static void ValidateTenantPosture(Headers headers)
