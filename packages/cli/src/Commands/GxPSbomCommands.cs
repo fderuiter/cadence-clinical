@@ -5,7 +5,6 @@ using System.CommandLine;
 using System.IO;
 
 using Cadence.Cli.Services;
-using Cadence.Kernel.Time;
 using Cadence.ToolingCore.Services;
 
 using Spectre.Console;
@@ -68,8 +67,7 @@ public static class GxPSbomCommands
             var result = DotNetSbomGeneratorService.Generate(
                 repoRoot,
                 outputPath,
-                componentVersion,
-                SystemClock.Instance);
+                componentVersion);
 
             if (!result.Succeeded)
             {

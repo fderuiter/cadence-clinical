@@ -257,6 +257,15 @@
       "read_by": "`docs/.vitepress/blog.mjs`, `scripts/build-docs.js` (public origin prefix used to emit canonical `<link>`, `<guid>`, and `<content:encoded>` URLs in the generated RSS feed)",
       "default": "`https://fderuiter.github.io`",
       "example_value": "https://fderuiter.github.io"
+    },
+    {
+      "key": "SOURCE_DATE_EPOCH",
+      "read_by": "`packages/tooling_core/src/Services/DotNetSbomGeneratorService.cs` (optional Unix epoch seconds override for reproducible `metadata.timestamp` when generating CycloneDX 1.6 .NET source SBOMs via `cadence gxp sbom --ecosystem dotnet`)",
+      "default": "current UTC clock",
+      "example_value": "",
+      "example_comment": [
+        "Optional Unix epoch seconds for reproducible CycloneDX 1.6 .NET SBOM metadata timestamps."
+      ]
     }
   ]
 }

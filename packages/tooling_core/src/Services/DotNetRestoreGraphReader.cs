@@ -35,6 +35,7 @@ internal static partial class DotNetRestoreGraphReader
         IReadOnlyDictionary<(string Id, string Version), ResolvedNugetPackage> packages,
         IReadOnlySet<string> packageFolders,
         IReadOnlySet<(string Id, string Version)> directDependencies,
+        IReadOnlySet<(string Id, string Version)> nonTestDirectDependencies,
         IReadOnlyDictionary<(string Id, string Version), HashSet<(string Id, string Version)>> packageDependencies,
         IReadOnlyList<RestoreGraphReadError> errors)
     {
@@ -42,6 +43,7 @@ internal static partial class DotNetRestoreGraphReader
         public IReadOnlyDictionary<(string Id, string Version), ResolvedNugetPackage> Packages { get; } = packages;
         public IReadOnlySet<string> PackageFolders { get; } = packageFolders;
         public IReadOnlySet<(string Id, string Version)> DirectDependencies { get; } = directDependencies;
+        public IReadOnlySet<(string Id, string Version)> NonTestDirectDependencies { get; } = nonTestDirectDependencies;
         public IReadOnlyDictionary<(string Id, string Version), HashSet<(string Id, string Version)>> PackageDependencies { get; } = packageDependencies;
         public IReadOnlyList<RestoreGraphReadError> Errors { get; } = errors;
     }
@@ -52,6 +54,7 @@ internal static partial class DotNetRestoreGraphReader
         var packages = new Dictionary<(string Id, string Version), ResolvedNugetPackage>(PackageKeyComparer);
         var packageFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var directDependencies = new HashSet<(string Id, string Version)>(PackageKeyComparer);
+        var nonTestDirectDependencies = new HashSet<(string Id, string Version)>(PackageKeyComparer);
         var packageDependencies = new Dictionary<(string Id, string Version), HashSet<(string Id, string Version)>>(PackageKeyComparer);
         var errors = new List<RestoreGraphReadError>();
 
@@ -65,6 +68,7 @@ internal static partial class DotNetRestoreGraphReader
                 packages,
                 packageFolders,
                 directDependencies,
+                nonTestDirectDependencies,
                 packageDependencies,
                 errors);
         }
@@ -74,6 +78,7 @@ internal static partial class DotNetRestoreGraphReader
             packages,
             packageFolders,
             directDependencies,
+            nonTestDirectDependencies,
             packageDependencies,
             errors);
     }
@@ -157,6 +162,7 @@ internal static partial class DotNetRestoreGraphReader
         Dictionary<(string Id, string Version), ResolvedNugetPackage> packages,
         HashSet<string> packageFolders,
         HashSet<(string Id, string Version)> directDependencies,
+        HashSet<(string Id, string Version)> nonTestDirectDependencies,
         Dictionary<(string Id, string Version), HashSet<(string Id, string Version)>> packageDependencies,
         List<RestoreGraphReadError> errors)
     {
@@ -169,7 +175,7 @@ internal static partial class DotNetRestoreGraphReader
             ReadPackageFolders(root, packageFolders);
             var localById = ReadLibraries(root, isTestProject, packages);
             ReadTargets(root, localById, packages, packageDependencies);
-            ReadDirectDependencies(root, localById, directDependencies);
+            ReadDirectDependencies(root, localById, directDependencies, isTestProject ? null : nonTestDirectDependencies);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -345,7 +351,8 @@ internal static partial class DotNetRestoreGraphReader
     private static void ReadDirectDependencies(
         JsonElement root,
         Dictionary<string, (string Id, string Version)> localById,
-        HashSet<(string Id, string Version)> directDependencies)
+        HashSet<(string Id, string Version)> directDependencies,
+        HashSet<(string Id, string Version)>? nonTestDirectDependencies)
     {
         if (root.TryGetProperty("project", out JsonElement projectEl) &&
             projectEl.ValueKind == JsonValueKind.Object &&
@@ -372,6 +379,7 @@ internal static partial class DotNetRestoreGraphReader
                     if (localById.TryGetValue(depProp.Name, out var resolved))
                     {
                         directDependencies.Add(resolved);
+                        nonTestDirectDependencies?.Add(resolved);
                     }
                 }
             }
@@ -400,6 +408,7 @@ internal static partial class DotNetRestoreGraphReader
                     if (localById.TryGetValue(depId, out var resolved))
                     {
                         directDependencies.Add(resolved);
+                        nonTestDirectDependencies?.Add(resolved);
                     }
                 }
             }

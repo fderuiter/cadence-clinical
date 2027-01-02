@@ -54,7 +54,6 @@ public static class DotNetSbomGeneratorService
 
         string resolvedRoot = Path.GetFullPath(repoRoot);
         string resolvedOutput = Path.GetFullPath(outputPath);
-        IClock effectiveClock = clock ?? SystemClock.Instance;
 
         var graph = DotNetRestoreGraphReader.Read(resolvedRoot);
         if (graph.AssetsFiles.Count == 0)
@@ -103,7 +102,7 @@ public static class DotNetSbomGeneratorService
         string resolvedVersion = string.IsNullOrWhiteSpace(componentVersion)
             ? DefaultComponentVersion
             : componentVersion.Trim();
-        string timestamp = effectiveClock.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        string timestamp = ResolveTimestamp(clock).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
         var sortedPackages = graph.Packages.Values
             .OrderBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
@@ -128,17 +127,20 @@ public static class DotNetSbomGeneratorService
                 ? [new CycloneDxLicenseChoice(spdx)]
                 : null;
 
+            string? scope = pkg.UsedInNonTestProject ? null : "excluded";
+
             components.Add(new CycloneDxComponent(
                 Type: "library",
                 BomRef: purl,
                 Name: pkg.Id,
                 Version: pkg.Version,
+                Scope: scope,
                 Purl: purl,
                 Hashes: hashes,
                 Licenses: licenses));
         }
 
-        var directRefs = graph.DirectDependencies
+        var directRefs = graph.NonTestDirectDependencies
             .Where(bomRefByKey.ContainsKey)
             .Select(k => bomRefByKey[k])
             .Distinct(StringComparer.Ordinal)
@@ -170,7 +172,7 @@ public static class DotNetSbomGeneratorService
         }
 
         string cliVersion = ResolveCliVersion();
-        string serialNumber = ComputeDeterministicSerialNumber(timestamp, resolvedVersion, components, dependencies);
+        string serialNumber = ComputeDeterministicSerialNumber(resolvedVersion, components, dependencies);
 
         var bom = new CycloneDxBom(
             BomFormat: "CycloneDX",
@@ -257,17 +259,37 @@ public static class DotNetSbomGeneratorService
         return true;
     }
 
+    internal static DateTimeOffset ResolveTimestamp(IClock? clock, string? sourceDateEpochOverride = null)
+    {
+        if (clock is not null)
+        {
+            return clock.UtcNow;
+        }
+
+        string? rawEpoch = sourceDateEpochOverride ?? Environment.GetEnvironmentVariable("SOURCE_DATE_EPOCH");
+        if (!string.IsNullOrWhiteSpace(rawEpoch) &&
+            long.TryParse(rawEpoch.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long epochSeconds) &&
+            epochSeconds >= 0 &&
+            epochSeconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(epochSeconds);
+        }
+
+        return SystemClock.Instance.UtcNow;
+    }
+
     private static string ComputeDeterministicSerialNumber(
-        string timestamp,
         string rootVersion,
         List<CycloneDxComponent> components,
         List<CycloneDxDependency> dependencies)
     {
         var sb = new StringBuilder();
-        sb.Append(RootComponentName).Append('|').Append(rootVersion).Append('|').Append(timestamp).Append('\n');
+        sb.Append(RootComponentName).Append('|').Append(rootVersion).Append('\n');
         foreach (var component in components)
         {
             sb.Append(component.BomRef)
+                .Append('|')
+                .Append(component.Scope ?? string.Empty)
                 .Append('|')
                 .Append(component.Hashes is { Count: > 0 } ? component.Hashes[0].Content : string.Empty)
                 .Append('|')
@@ -322,6 +344,7 @@ public static class DotNetSbomGeneratorService
         [property: JsonPropertyName("bom-ref")] string BomRef,
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("version")] string Version,
+        [property: JsonPropertyName("scope")] string? Scope,
         [property: JsonPropertyName("purl")] string Purl,
         [property: JsonPropertyName("hashes")] List<CycloneDxHash>? Hashes,
         [property: JsonPropertyName("licenses")] List<CycloneDxLicenseChoice>? Licenses);

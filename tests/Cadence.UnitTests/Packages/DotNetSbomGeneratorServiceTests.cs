@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -271,5 +272,269 @@ public sealed class DotNetSbomGeneratorServiceTests : IDisposable
         result.Succeeded.Should().BeFalse();
         result.Errors.Should().ContainSingle(e => e.Contains("apps/broken/obj/project.assets.json", StringComparison.Ordinal));
         File.Exists(outputPath).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Generate_MarksTestOnlyPackagesExcludedAndOmitsThemFromRootDependsOn()
+    {
+        string cacheRoot = CreateNugetCachePackage(
+            "Npgsql",
+            "11.0.0",
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+              <metadata>
+                <id>Npgsql</id>
+                <version>11.0.0</version>
+                <license type="expression">PostgreSQL</license>
+              </metadata>
+            </package>
+            """);
+
+        CreateNugetCachePackage(
+            "xunit",
+            "2.9.3",
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+              <metadata>
+                <id>xunit</id>
+                <version>2.9.3</version>
+                <license type="expression">Apache-2.0</license>
+              </metadata>
+            </package>
+            """);
+
+        string escapedCache = cacheRoot.Replace("\\", "\\\\");
+        Write("apps/host/obj/project.assets.json", $$"""
+            {
+              "version": 3,
+              "targets": {
+                "net11.0": {
+                  "Npgsql/11.0.0": { "type": "package" }
+                }
+              },
+              "libraries": {
+                "Npgsql/11.0.0": {
+                  "type": "package",
+                  "path": "npgsql/11.0.0"
+                }
+              },
+              "projectFileDependencyGroups": {
+                "net11.0": [ "Npgsql >= 11.0.0" ]
+              },
+              "packageFolders": { "{{escapedCache}}": {} }
+            }
+            """);
+
+        Write("tests/host/obj/project.assets.json", $$"""
+            {
+              "version": 3,
+              "targets": {
+                "net11.0": {
+                  "xunit/2.9.3": { "type": "package" }
+                }
+              },
+              "libraries": {
+                "xunit/2.9.3": {
+                  "type": "package",
+                  "path": "xunit/2.9.3"
+                }
+              },
+              "projectFileDependencyGroups": {
+                "net11.0": [ "xunit >= 2.9.3" ]
+              },
+              "packageFolders": { "{{escapedCache}}": {} }
+            }
+            """);
+
+        string outputPath = Path.Combine(_root, "out", "sbom-scope.cdx.json");
+        var clock = new FixedClock(new DateTimeOffset(2027, 1, 2, 12, 30, 0, TimeSpan.Zero));
+
+        var result = DotNetSbomGeneratorService.Generate(_root, outputPath, "2.4.0", clock);
+
+        result.Succeeded.Should().BeTrue();
+        result.ComponentCount.Should().Be(2);
+        result.DirectDependencyCount.Should().Be(1);
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(outputPath));
+        JsonElement root = doc.RootElement;
+        var components = root.GetProperty("components").EnumerateArray().ToList();
+
+        var npgsql = components.Single(c => c.GetProperty("name").GetString() == "Npgsql");
+        npgsql.TryGetProperty("scope", out _).Should().BeFalse("shipped product packages use implicit CycloneDX required scope");
+
+        var xunit = components.Single(c => c.GetProperty("name").GetString() == "xunit");
+        xunit.GetProperty("scope").GetString().Should().Be("excluded", "test-only packages must be marked scope=excluded");
+
+        var rootDeps = root.GetProperty("dependencies")
+            .EnumerateArray()
+            .Single(d => d.GetProperty("ref").GetString() == "cadence-slnx")
+            .GetProperty("dependsOn")
+            .EnumerateArray()
+            .Select(e => e.GetString())
+            .ToList();
+
+        rootDeps.Should().Equal("pkg:nuget/Npgsql@11.0.0");
+    }
+
+    [Fact]
+    public void Generate_ProducesIdenticalSerialNumberAcrossDifferentClocks_AndHonorsSourceDateEpoch()
+    {
+        Write("apps/host/obj/project.assets.json", """
+            {
+              "version": 3,
+              "targets": {
+                "net11.0": {
+                  "Npgsql/11.0.0": { "type": "package" }
+                }
+              },
+              "libraries": {
+                "Npgsql/11.0.0": {
+                  "type": "package",
+                  "path": "npgsql/11.0.0"
+                }
+              },
+              "projectFileDependencyGroups": {
+                "net11.0": [ "Npgsql >= 11.0.0" ]
+              }
+            }
+            """);
+
+        string output1 = Path.Combine(_root, "out", "sbom-clock1.cdx.json");
+        string output2 = Path.Combine(_root, "out", "sbom-clock2.cdx.json");
+
+        var clock1 = new FixedClock(new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero));
+        var clock2 = new FixedClock(new DateTimeOffset(2027, 1, 3, 18, 45, 30, TimeSpan.Zero));
+
+        var result1 = DotNetSbomGeneratorService.Generate(_root, output1, "2.4.0", clock1);
+        var result2 = DotNetSbomGeneratorService.Generate(_root, output2, "2.4.0", clock2);
+
+        result1.Succeeded.Should().BeTrue();
+        result2.Succeeded.Should().BeTrue();
+
+        using var doc1 = JsonDocument.Parse(File.ReadAllText(output1));
+        using var doc2 = JsonDocument.Parse(File.ReadAllText(output2));
+
+        doc1.RootElement.GetProperty("serialNumber").GetString()
+            .Should().Be(doc2.RootElement.GetProperty("serialNumber").GetString(),
+                "serialNumber must be derived from BOM content only, independent of wall-clock timestamp");
+        doc1.RootElement.GetProperty("metadata").GetProperty("timestamp").GetString().Should().Be("2027-01-02T12:00:00Z");
+        doc2.RootElement.GetProperty("metadata").GetProperty("timestamp").GetString().Should().Be("2027-01-03T18:45:30Z");
+
+        DateTimeOffset resolvedEpoch = DotNetSbomGeneratorService.ResolveTimestamp(clock: null, sourceDateEpochOverride: "1798893000");
+        resolvedEpoch.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1798893000));
+    }
+
+    [Fact]
+    public void Generate_RealRepositoryRestoreGraph_PassesVerifySbomBundleGate()
+    {
+        string repoRoot = FindRepoRoot();
+        string sbomDir = Path.Combine(_root, "real-repo-sboms");
+        Directory.CreateDirectory(sbomDir);
+
+        string dotnetSbomPath = Path.Combine(sbomDir, "sbom-source-dotnet.cdx.json");
+        var clock = new FixedClock(new DateTimeOffset(2027, 1, 2, 12, 30, 0, TimeSpan.Zero));
+
+        var result = DotNetSbomGeneratorService.Generate(repoRoot, dotnetSbomPath, "0.0.0-pr-ci", clock);
+
+        result.Succeeded.Should().BeTrue(
+            $"generating the .NET SBOM on the real restored repository must succeed: {string.Join("; ", result.Errors)}");
+        result.ComponentCount.Should().BeGreaterThan(0);
+        result.DirectDependencyCount.Should().BeGreaterThan(0);
+        result.DependencyEdgeCount.Should().BeGreaterThan(result.DirectDependencyCount);
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(dotnetSbomPath));
+        var components = doc.RootElement.GetProperty("components").EnumerateArray().ToList();
+        var rootDependsOn = doc.RootElement.GetProperty("dependencies")
+            .EnumerateArray()
+            .Single(d => d.GetProperty("ref").GetString() == "cadence-slnx")
+            .GetProperty("dependsOn")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        string[] requiredCohortPackages =
+        [
+            "Npgsql",
+            "Microsoft.EntityFrameworkCore",
+            "MassTransit",
+            "Microsoft.AspNetCore.Authentication.JwtBearer",
+            "OpenTelemetry.Extensions.Hosting",
+            "System.Security.Cryptography.Pkcs",
+        ];
+
+        foreach (string cohortPkg in requiredCohortPackages)
+        {
+            var matched = components.FirstOrDefault(c =>
+                string.Equals(c.GetProperty("name").GetString(), cohortPkg, StringComparison.OrdinalIgnoreCase));
+            matched.ValueKind.Should().Be(JsonValueKind.Object, $"cohort package '{cohortPkg}' must be present in the real .NET SBOM");
+            matched.TryGetProperty("scope", out _).Should().BeFalse($"shipped cohort package '{cohortPkg}' must not be marked scope=excluded");
+        }
+
+        var xunitComponent = components.FirstOrDefault(c =>
+            string.Equals(c.GetProperty("name").GetString(), "xunit", StringComparison.OrdinalIgnoreCase));
+        if (xunitComponent.ValueKind == JsonValueKind.Object)
+        {
+            xunitComponent.GetProperty("scope").GetString().Should().Be("excluded", "test-only package xunit must be marked scope=excluded");
+            rootDependsOn.Should().NotContain(xunitComponent.GetProperty("bom-ref").GetString()!);
+        }
+
+        // Pair the real .NET SBOM with a minimal valid pnpm SBOM fixture to exercise verify-release-envelope.mjs --verify-sboms
+        // against the real Directory.Packages.props and restored .NET graph in PR CI.
+        string pnpmSbomPath = Path.Combine(sbomDir, "sbom-source-pnpm.cdx.json");
+        File.WriteAllText(pnpmSbomPath, """
+            {
+              "bomFormat": "CycloneDX",
+              "specVersion": "1.6",
+              "version": 1,
+              "components": [
+                {
+                  "type": "library",
+                  "bom-ref": "pkg:npm/vue@3.5.0",
+                  "name": "vue",
+                  "version": "3.5.0",
+                  "purl": "pkg:npm/vue@3.5.0"
+                }
+              ]
+            }
+            """);
+
+        var startInfo = new ProcessStartInfo("node")
+        {
+            WorkingDirectory = repoRoot,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add(Path.Combine(repoRoot, "scripts", "verify-release-envelope.mjs"));
+        startInfo.ArgumentList.Add("--verify-sboms");
+        startInfo.ArgumentList.Add(sbomDir);
+        startInfo.ArgumentList.Add("--packages-props");
+        startInfo.ArgumentList.Add(Path.Combine(repoRoot, "Directory.Packages.props"));
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Failed to launch node for verify-release-envelope.mjs --verify-sboms.");
+        string stdOut = process.StandardOutput.ReadToEnd();
+        string stdErr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        process.ExitCode.Should().Be(0, $"verify-release-envelope.mjs --verify-sboms must pass on the real restored graph.\nSTDOUT:\n{stdOut}\nSTDERR:\n{stdErr}");
+    }
+
+    private static string FindRepoRoot()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (!string.IsNullOrEmpty(dir))
+        {
+            if (File.Exists(Path.Combine(dir, "Cadence.slnx")))
+            {
+                return dir;
+            }
+
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        throw new InvalidOperationException("Could not locate Cadence.slnx from test base directory.");
     }
 }
