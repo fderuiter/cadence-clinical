@@ -31,6 +31,8 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
 
     public DbSet<AtlasEssentialDocumentRecord> EssentialDocumentRecords => Set<AtlasEssentialDocumentRecord>();
 
+    public DbSet<AtlasEssentialDocumentBlobRecord> EssentialDocumentBlobs => Set<AtlasEssentialDocumentBlobRecord>();
+
     public DbSet<SiteComplianceCache> SiteComplianceCaches => Set<SiteComplianceCache>();
 
     public DbSet<SiteActivationPeriod> SiteActivationPeriods => Set<SiteActivationPeriod>();
@@ -114,7 +116,7 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.Property(e => e.TmfZone).IsRequired().HasDefaultValue(1);
             entity.Property(e => e.TmfSection).HasMaxLength(32).IsRequired().HasDefaultValue("01.01");
             entity.Property(e => e.ArtifactName).HasMaxLength(256).IsRequired().HasDefaultValue(string.Empty);
-            entity.Property(e => e.Status).HasMaxLength(32).IsRequired().HasDefaultValue("APPROVED");
+            entity.Property(e => e.Status).HasMaxLength(32).IsRequired().HasDefaultValue("DRAFT");
             entity.Property(e => e.Title).HasMaxLength(256).IsRequired();
             entity.Property(e => e.FileName).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ContentType).HasMaxLength(128).IsRequired();
@@ -129,6 +131,28 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SiteKey, e.TmfZoneCode });
+        });
+
+        modelBuilder.Entity<AtlasEssentialDocumentBlobRecord>(entity =>
+        {
+            entity.ToTable("atlas_essential_document_blobs", AtlasSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.DocumentId).HasColumnName("document_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.StorageKey).HasColumnName("storage_key").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ContentType).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.SizeBytes).IsRequired();
+            entity.Property(e => e.Sha256Digest).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.ContentBytes).HasColumnType("bytea").IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasOne<AtlasEssentialDocumentRecord>()
+                .WithMany()
+                .HasForeignKey(e => e.DocumentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(e => new { e.TenantId, e.StorageKey }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.DocumentId });
         });
 
         modelBuilder.Entity<SiteComplianceCache>(entity =>

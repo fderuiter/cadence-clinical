@@ -29,12 +29,14 @@ internal static class AtlasTestHostHelper
         IGxPClinicalWriteLock? writeLock = null,
         bool useInMemorySignatureReceipts = false,
         Action<IServiceCollection>? configureServices = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<SingleProductTestHostBuilder>? configureBuilder = null)
     {
         return SingleProductTestHost.StartAsync<AtlasModule>(
             builder =>
             {
                 builder.Clock = SystemClock.Instance;
+                configureBuilder?.Invoke(builder);
                 builder.ConfigureServices(services =>
                 {
                     ReplaceInMemoryDb<AtlasDbContext>(services, dbPrefix);

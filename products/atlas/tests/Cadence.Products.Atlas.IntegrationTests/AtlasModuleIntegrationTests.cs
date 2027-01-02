@@ -101,19 +101,41 @@ public sealed class AtlasModuleIntegrationTests : IAsyncLifetime
             IsParticipant: false,
             ParticipantSubject: null);
 
-        await documents.FileDocumentAsync(
-            piCaller,
-            new EssentialDocumentFilingRequest(
+        (string Code, string Title, string File)[] requiredDocs =
+        [
+            ("05.02.01", "Form FDA 1572", "fda-1572-host.pdf"),
+            ("05.02.02", "Financial Disclosure", "fin-disclosure-host.pdf"),
+            ("05.02.03", "Principal Investigator CV", "pi-cv-host.pdf"),
+            ("05.02.04", "Medical License", "medical-license-host.pdf"),
+        ];
+
+        for (int i = 0; i < requiredDocs.Length; i++)
+        {
+            (string code, string title, string file) = requiredDocs[i];
+            EssentialDocumentDescriptor draft = await documents.FileDocumentAsync(
+                piCaller,
+                new EssentialDocumentFilingRequest(
+                    tenantKey,
+                    studyKey,
+                    siteKey,
+                    code,
+                    title,
+                    file,
+                    "application/pdf",
+                    Encoding.UTF8.GetBytes($"%PDF-1.7 Host {title}"),
+                    $"Essential document filing ({code}) for host greenlight test"),
+                ct);
+            await documents.SignOffDocumentAsync(
+                piCaller,
                 tenantKey,
-                studyKey,
-                siteKey,
-                "05.02.01",
-                "Form FDA 1572",
-                "fda-1572-host.pdf",
-                "application/pdf",
-                Encoding.UTF8.GetBytes("%PDF-1.7 Host FDA 1572"),
-                "Essential document filing for host greenlight test"),
-            ct);
+                draft.DocumentId,
+                "APPROVE_ESSENTIAL_DOCUMENT",
+                $"Approve {title} for host greenlight test",
+                "pi-host-test-1",
+                $"sig-host-doc-{i + 1}",
+                expectedVersionIndex: 1,
+                ct);
+        }
 
         DoaPropagationReceipt grant = await delegation.GrantDelegationAsync(
             piCaller,

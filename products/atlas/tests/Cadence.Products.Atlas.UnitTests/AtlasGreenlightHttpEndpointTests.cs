@@ -162,19 +162,41 @@ public sealed class AtlasGreenlightHttpEndpointTests : IAsyncLifetime
                 false,
                 null);
 
-            await documents.FileDocumentAsync(
-                piCaller,
-                new EssentialDocumentFilingRequest(
+            (string Code, string Title, string File)[] requiredDocs =
+            [
+                ("05.02.01", "Form FDA 1572", "fda-1572-gl.pdf"),
+                ("05.02.02", "Financial Disclosure", "fin-disclosure-gl.pdf"),
+                ("05.02.03", "Principal Investigator CV", "pi-cv-gl.pdf"),
+                ("05.02.04", "Medical License", "medical-license-gl.pdf"),
+            ];
+
+            for (int i = 0; i < requiredDocs.Length; i++)
+            {
+                (string code, string title, string file) = requiredDocs[i];
+                EssentialDocumentDescriptor draft = await documents.FileDocumentAsync(
+                    piCaller,
+                    new EssentialDocumentFilingRequest(
+                        tenantId,
+                        studyId,
+                        siteId,
+                        code,
+                        title,
+                        file,
+                        "application/pdf",
+                        Encoding.UTF8.GetBytes($"%PDF-1.7 {title}"),
+                        $"File {title} for greenlight"),
+                    ct);
+                await documents.SignOffDocumentAsync(
+                    piCaller,
                     tenantId,
-                    studyId,
-                    siteId,
-                    "05.02.01",
-                    "Form FDA 1572",
-                    "fda-1572-gl.pdf",
-                    "application/pdf",
-                    Encoding.UTF8.GetBytes("%PDF-1.7 FDA 1572"),
-                    "File FDA 1572 for greenlight"),
-                ct);
+                    draft.DocumentId,
+                    "APPROVE_ESSENTIAL_DOCUMENT",
+                    $"Sign off {title} for greenlight",
+                    "Dr. Elena Vance, MD",
+                    $"sig-gl-doc-{i + 1}",
+                    expectedVersionIndex: 1,
+                    ct);
+            }
 
             await delegation.GrantDelegationAsync(
                 piCaller,

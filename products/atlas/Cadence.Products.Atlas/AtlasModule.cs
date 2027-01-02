@@ -42,7 +42,7 @@ public sealed class AtlasModule : ICadenceProductModule
             static options => options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
         services.AddGxPProductSignatureTokens<AtlasDbContext>();
 
-        services.TryAddSingleton<IAtlasEssentialDocumentStoragePort, InMemoryAtlasEssentialDocumentStoragePort>();
+        services.TryAddScoped<IAtlasEssentialDocumentStoragePort, PostgresAtlasEssentialDocumentStoragePort>();
         services.TryAddScoped<IAtlasSiteStartupService, AtlasSiteStartupService>();
         services.TryAddScoped<IAtlasDelegationService, AtlasDelegationService>();
         services.TryAddScoped<IAtlasMonitoringService, AtlasMonitoringService>();

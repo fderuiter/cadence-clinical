@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,6 +18,7 @@ using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Cadence.Products.Atlas.Documents;
 
@@ -23,16 +26,26 @@ namespace Cadence.Products.Atlas.Documents;
 /// eTMF/eISF essential clinical document filing and retrieval service backed by
 /// <see cref="AtlasDbContext"/>, <see cref="IAtlasEssentialDocumentStoragePort"/>, and Merkle-chained audit records.
 /// </summary>
-public sealed class AtlasDocumentService(
+public sealed partial class AtlasDocumentService(
     AtlasDbContext db,
     IAtlasEssentialDocumentStoragePort storagePort,
     IGxPClock clock,
-    IGxPMerkleAuditService<AtlasDbContext> auditService) : IAtlasDocumentService
+    IGxPMerkleAuditService<AtlasDbContext> auditService,
+    IConfiguration? configuration = null) : IAtlasDocumentService
 {
+    public const long DefaultMaxPayloadBytes = 25L * 1024L * 1024L;
+
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IAtlasEssentialDocumentStoragePort _storagePort = storagePort ?? throw new ArgumentNullException(nameof(storagePort));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly long _maxPayloadBytes = ResolveMaxPayloadBytes(configuration);
+
+    internal static long ResolveMaxPayloadBytes(IConfiguration? configuration)
+    {
+        long? configured = configuration?.GetValue<long?>("Atlas:Documents:MaxPayloadBytes");
+        return configured is > 0 ? configured.Value : DefaultMaxPayloadBytes;
+    }
 
     public async Task<EssentialDocumentDescriptor> FileDocumentAsync(
         GxPCallerContext caller,
@@ -61,6 +74,13 @@ public sealed class AtlasDocumentService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
         ArgumentNullException.ThrowIfNull(request.ContentBytes);
 
+        if (request.ContentBytes.LongLength > _maxPayloadBytes)
+        {
+            throw new AtlasDocumentPayloadTooLargeException(request.ContentBytes.LongLength, _maxPayloadBytes);
+        }
+
+        ValidateUploadHasNoClientSignatureOrApprovalAssertion(request);
+
         Result<DiaTmfArtifactDefinition> taxonomyResult = DiaTmfTaxonomy.ValidateArtifactCode(request.TmfZoneCode);
         if (taxonomyResult.IsFailure)
         {
@@ -75,18 +95,16 @@ public sealed class AtlasDocumentService(
         string fileName = request.FileName.Trim();
         string contentType = request.ContentType.Trim();
         string trimmedReason = request.ReasonForChange.Trim();
-        string status = string.IsNullOrWhiteSpace(request.Status) ? "APPROVED" : request.Status.Trim().ToUpperInvariant();
-        string? signer = string.IsNullOrWhiteSpace(request.Signer) ? null : request.Signer.Trim();
-        DateTimeOffset? signedAtUtc = signer is not null ? (request.SignedAtUtc ?? filedAtUtc) : request.SignedAtUtc;
-        string? signatureReceiptId = string.IsNullOrWhiteSpace(request.SignatureReceiptId) ? null : request.SignatureReceiptId.Trim();
-        string? signatureManifestation = string.IsNullOrWhiteSpace(request.SignatureManifestation) ? null : request.SignatureManifestation.Trim();
-
-        (string storageKey, string sha256Digest) = await _storagePort
-            .StoreAsync(request.TenantKey, documentId, contentType, request.ContentBytes, cancellationToken)
-            .ConfigureAwait(false);
+        string status = string.IsNullOrWhiteSpace(request.Status)
+            ? "DRAFT"
+            : request.Status.Trim().ToUpperInvariant();
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            (string storageKey, string sha256Digest) = await _storagePort
+                .StoreAsync(request.TenantKey, documentId, contentType, request.ContentBytes, ct)
+                .ConfigureAwait(false);
+
             string payloadJson = JsonSerializer.Serialize(new
             {
                 document_id = documentId,
@@ -103,9 +121,6 @@ public sealed class AtlasDocumentService(
                 size_bytes = request.ContentBytes.LongLength,
                 sha256_digest = sha256Digest,
                 storage_key = storageKey,
-                signer,
-                signed_at_utc = signedAtUtc,
-                signature_receipt_id = signatureReceiptId,
             });
 
             GxPAuditChainEntry audit = await _auditService.StageAppendAsync(
@@ -139,10 +154,10 @@ public sealed class AtlasDocumentService(
                 Sha256Digest = sha256Digest,
                 StorageKey = storageKey,
                 AuditBlockHash = audit.BlockHash,
-                Signer = signer,
-                SignedAtUtc = signedAtUtc,
-                SignatureReceiptId = signatureReceiptId,
-                SignatureManifestation = signatureManifestation,
+                Signer = null,
+                SignedAtUtc = null,
+                SignatureReceiptId = null,
+                SignatureManifestation = null,
                 FiledAtUtc = filedAtUtc,
                 CreatedAt = filedAtUtc.UtcDateTime,
                 CreatedBy = caller.ActorId,
@@ -180,7 +195,21 @@ public sealed class AtlasDocumentService(
             .RetrieveAsync(tenantKey, record.StorageKey, cancellationToken)
             .ConfigureAwait(false);
 
-        return payload is null ? null : (MapToDescriptor(record), payload);
+        if (payload is null)
+        {
+            return null;
+        }
+
+        byte[] expectedDigestBytes = Encoding.UTF8.GetBytes(record.Sha256Digest);
+        byte[] payloadDigestBytes = Encoding.UTF8.GetBytes(payload.Sha256Digest);
+        if (expectedDigestBytes.Length != payloadDigestBytes.Length
+            || !CryptographicOperations.FixedTimeEquals(expectedDigestBytes, payloadDigestBytes))
+        {
+            throw new InvalidOperationException(
+                $"Essential document '{documentId:D}' digest mismatch between metadata record and stored binary payload.");
+        }
+
+        return (MapToDescriptor(record), payload);
     }
 
     public async Task<IReadOnlyList<EssentialDocumentDescriptor>> ListDocumentsAsync(
@@ -298,7 +327,7 @@ public sealed class AtlasDocumentService(
             r.TmfZoneCode,
             r.FileName,
             r.VersionIndex,
-            !string.IsNullOrWhiteSpace(r.Signer) && r.SignedAtUtc.HasValue,
+            IsVerifiedSigned(r),
             r.FiledAtUtc)).ToArray();
 
         TmfCompletenessEvaluation evaluation = TmfCompletenessEvaluator.Evaluate(
@@ -355,7 +384,7 @@ public sealed class AtlasDocumentService(
                 ? def.ArtifactName
                 : record.Title);
 
-        bool isSigned = !string.IsNullOrWhiteSpace(record.Signer) && record.SignedAtUtc.HasValue;
+        bool isSigned = IsVerifiedSigned(record);
 
         return new EssentialDocumentSignatureEvidence(
             record.Id,
@@ -397,6 +426,34 @@ public sealed class AtlasDocumentService(
             record.SignedAtUtc,
             record.SignatureReceiptId,
             record.SignatureManifestation);
+
+    private static bool IsVerifiedSigned(AtlasEssentialDocumentRecord record) =>
+        !string.IsNullOrWhiteSpace(record.Signer)
+        && record.SignedAtUtc.HasValue
+        && !string.IsNullOrWhiteSpace(record.SignatureReceiptId);
+
+    private static void ValidateUploadHasNoClientSignatureOrApprovalAssertion(EssentialDocumentFilingRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.Signer)
+            || request.SignedAtUtc.HasValue
+            || !string.IsNullOrWhiteSpace(request.SignatureReceiptId)
+            || !string.IsNullOrWhiteSpace(request.SignatureManifestation))
+        {
+            throw new AtlasClientSignatureAssertionException(
+                "Client-supplied 21 CFR Part 11 signature fields are forbidden on document upload; execute server-verified sign-off via POST /api/v1/atlas/documents/{documentId}/sign-off.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Status))
+        {
+            string normalizedStatus = request.Status.Trim().ToUpperInvariant();
+            if (!string.Equals(normalizedStatus, "DRAFT", StringComparison.Ordinal)
+                && !string.Equals(normalizedStatus, "PENDING_QC", StringComparison.Ordinal))
+            {
+                throw new AtlasClientSignatureAssertionException(
+                    $"Client-asserted status '{normalizedStatus}' is forbidden on document upload; initial status must be DRAFT or PENDING_QC.");
+            }
+        }
+    }
 
     private static void EnsureValidCallerAndTenant(GxPCallerContext caller, ClinicalTenantId tenantKey)
     {

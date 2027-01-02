@@ -217,6 +217,44 @@ public interface IAtlasDocumentService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Retrieves descriptor metadata for a filed essential document without streaming the binary payload.
+    /// </summary>
+    /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>
+    /// <param name="documentId">Unique essential document identifier.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>Document descriptor, or null when not found within <paramref name="tenantKey"/>.</returns>
+    Task<EssentialDocumentDescriptor?> RetrieveDocumentMetadataAsync(
+        ClinicalTenantId tenantKey,
+        Guid documentId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Executes a server-verified 21 CFR Part 11 electronic signature sign-off, binding the signature
+    /// to <c>(documentId, versionIndex, sha256Digest)</c>, transitioning eligible documents to <c>APPROVED</c>,
+    /// and appending a Merkle audit entry.
+    /// </summary>
+    /// <param name="caller">Authenticated staff caller context.</param>
+    /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>
+    /// <param name="documentId">Unique essential document identifier.</param>
+    /// <param name="signingIntent">Explicit 21 CFR Part 11 signing meaning.</param>
+    /// <param name="reasonForChange">Mandatory 21 CFR Part 11 reason for change.</param>
+    /// <param name="verifiedSignerDisplayName">Signer display name derived from the verified Part 11 <c>X-Sig-Token</c>.</param>
+    /// <param name="signatureReceiptId">Single-use verified Part 11 signature token receipt identifier (<c>jti</c>).</param>
+    /// <param name="expectedVersionIndex">Optional optimistic concurrency version index reviewed by the signer.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>Updated descriptor of the signed and approved essential document.</returns>
+    Task<EssentialDocumentDescriptor> SignOffDocumentAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        Guid documentId,
+        string signingIntent,
+        string reasonForChange,
+        string verifiedSignerDisplayName,
+        string signatureReceiptId,
+        long? expectedVersionIndex,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Lists filed essential document descriptors for a study and optional site within <paramref name="tenantKey"/>.
     /// </summary>
     /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>

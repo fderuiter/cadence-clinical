@@ -126,7 +126,49 @@ public sealed class AtlasSiteComplianceServiceTests
         });
         await db.SaveChangesAsync(ct);
 
-        var startup = new AtlasSiteStartupService(db, clock, audit, configuration);
+        var documents = new Cadence.Products.Atlas.Documents.AtlasDocumentService(
+            db,
+            new Cadence.Products.Atlas.Documents.PostgresAtlasEssentialDocumentStoragePort(db, clock),
+            clock,
+            audit,
+            configuration);
+
+        (string Code, string Title, string File)[] requiredDocs =
+        [
+            ("05.02.01", "Form FDA 1572", "fda-1572.pdf"),
+            ("05.02.02", "Financial Disclosure", "fin-disclosure.pdf"),
+            ("05.02.03", "Principal Investigator CV", "pi-cv.pdf"),
+            ("05.02.04", "Medical License", "medical-license.pdf"),
+        ];
+        for (int i = 0; i < requiredDocs.Length; i++)
+        {
+            (string code, string title, string file) = requiredDocs[i];
+            EssentialDocumentDescriptor draft = await documents.FileDocumentAsync(
+                caller,
+                new EssentialDocumentFilingRequest(
+                    caller.TenantId,
+                    studyId,
+                    siteId,
+                    code,
+                    title,
+                    file,
+                    "application/pdf",
+                    System.Text.Encoding.UTF8.GetBytes($"%PDF-1.7 {title}"),
+                    $"File {title} for compliance activation test"),
+                ct);
+            await documents.SignOffDocumentAsync(
+                caller,
+                caller.TenantId,
+                draft.DocumentId,
+                "APPROVE_ESSENTIAL_DOCUMENT",
+                $"Approve {title} for compliance activation test",
+                "dm-01",
+                $"sig-comp-doc-{i + 1}",
+                expectedVersionIndex: 1,
+                ct);
+        }
+
+        var startup = new AtlasSiteStartupService(db, clock, audit, configuration, documents);
         var greenlightRequest = new SiteGreenlightRequest(
             caller.TenantId,
             studyId,

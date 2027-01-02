@@ -166,7 +166,7 @@ public sealed class AtlasEssentialDocumentRecord : IGxPAuditable
 
     public string ArtifactName { get; init; } = string.Empty;
 
-    public string Status { get; set; } = "APPROVED";
+    public string Status { get; set; } = "DRAFT";
 
     public string Title { get; init; } = string.Empty;
 
@@ -180,7 +180,7 @@ public sealed class AtlasEssentialDocumentRecord : IGxPAuditable
 
     public string StorageKey { get; init; } = string.Empty;
 
-    public string AuditBlockHash { get; init; } = string.Empty;
+    public string AuditBlockHash { get; set; } = string.Empty;
 
     public string? Signer { get; set; }
 
@@ -191,6 +191,37 @@ public sealed class AtlasEssentialDocumentRecord : IGxPAuditable
     public string? SignatureManifestation { get; set; }
 
     public DateTimeOffset FiledAtUtc { get; init; }
+
+    public DateTime CreatedAt { get; init; }
+
+    public string CreatedBy { get; init; } = string.Empty;
+
+    public string ReasonForChange { get; set; } = string.Empty;
+
+    public long VersionIndex { get; set; } = 1;
+}
+
+/// <summary>
+/// Persisted tenant-isolated binary payload for an eTMF/eISF essential document in schema <c>atlas</c>,
+/// protected by forced PostgreSQL Row-Level Security.
+/// </summary>
+public sealed class AtlasEssentialDocumentBlobRecord : IGxPAuditable
+{
+    public Guid Id { get; init; }
+
+    public ClinicalTenantId TenantId { get; init; }
+
+    public Guid DocumentId { get; init; }
+
+    public string StorageKey { get; init; } = string.Empty;
+
+    public string ContentType { get; init; } = "application/pdf";
+
+    public long SizeBytes { get; init; }
+
+    public string Sha256Digest { get; init; } = string.Empty;
+
+    public byte[] ContentBytes { get; init; } = [];
 
     public DateTime CreatedAt { get; init; }
 

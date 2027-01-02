@@ -231,12 +231,7 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
             site.Caller,
             new EssentialDocumentFilingRequest(
                 site.Tenant, site.Study, site.Site, "05.02.01", "Form FDA 1572", "fda-1572.pdf", "application/pdf",
-                Encoding.UTF8.GetBytes("%PDF-1.7 atomicity"), "File FDA 1572",
-                Status: "APPROVED",
-                Signer: "Dr. Atomic PI",
-                SignedAtUtc: new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero),
-                SignatureReceiptId: "sig-doc-atomic",
-                SignatureManifestation: "Signed by Dr. Atomic PI"),
+                Encoding.UTF8.GetBytes("%PDF-1.7 atomicity"), "File FDA 1572"),
             ct);
 
     private static Task<DoaPropagationReceipt> GrantAsync(IServiceProvider services, SiteUnderTest site, CancellationToken ct) =>
@@ -267,7 +262,36 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
 
     private static async Task PrepareReadySiteAsync(IServiceProvider services, SiteUnderTest site, CancellationToken ct)
     {
-        await FileDocumentAsync(services, site, ct);
+        IAtlasDocumentService documents = services.GetRequiredService<IAtlasDocumentService>();
+        (string Code, string Title, string File)[] requiredDocs =
+        [
+            ("05.02.01", "Form FDA 1572", "fda-1572.pdf"),
+            ("05.02.02", "Financial Disclosure", "fin-disclosure.pdf"),
+            ("05.02.03", "Principal Investigator CV", "pi-cv.pdf"),
+            ("05.02.04", "Medical License", "medical-license.pdf"),
+        ];
+
+        for (int i = 0; i < requiredDocs.Length; i++)
+        {
+            (string code, string title, string file) = requiredDocs[i];
+            EssentialDocumentDescriptor draft = await documents.FileDocumentAsync(
+                site.Caller,
+                new EssentialDocumentFilingRequest(
+                    site.Tenant, site.Study, site.Site, code, title, file, "application/pdf",
+                    Encoding.UTF8.GetBytes($"%PDF-1.7 atomicity {code}"), $"File {title}"),
+                ct);
+            await documents.SignOffDocumentAsync(
+                site.Caller,
+                site.Tenant,
+                draft.DocumentId,
+                "APPROVE_ESSENTIAL_DOCUMENT",
+                $"Approve {title}",
+                "Dr. Atomic PI",
+                $"sig-doc-atomic-{i + 1}",
+                expectedVersionIndex: 1,
+                ct);
+        }
+
         await GrantAsync(services, site, ct);
         site.ReadinessRevision = (await EvaluateGreenlightAsync(services, site, ct)).ReadinessRevision;
     }

@@ -108,25 +108,53 @@ public sealed class AtlasGreenlightConcurrencyPostgresTests(AtlasPostgresFixture
             ChangeReason: ChangeReason,
             StudyIds: [StudyCode, studyKeyStr]);
 
-        // Seed essential document + active DoA assignment via real HTTP API against PostgreSQL.
+        // Seed all four required site essential documents (05.02.01-05.02.04) + Part 11 sign-off + active DoA via real HTTP API against PostgreSQL.
         using (HttpClient piClient = host.CreateSignedClient(piIdentity))
         {
-            HttpResponseMessage docResp = await piClient.PostAsJsonAsync(
-                "/api/v1/atlas/documents",
-                new
-                {
-                    study_key = studyId.Value,
-                    site_key = siteId.Value,
-                    tmf_zone_code = "05.02.01",
-                    title = "Form FDA 1572",
-                    file_name = "fda-1572-pg.pdf",
-                    content_type = "application/pdf",
-                    content_base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("%PDF-1.7 FDA 1572")),
-                    reason_for_change = "File FDA 1572 for PostgreSQL greenlight test",
-                },
-                SingleProductTestHost.PlatformJsonOptions,
-                ct);
-            docResp.StatusCode.Should().Be(HttpStatusCode.Created);
+            (string Code, string Title, string File)[] requiredDocs =
+            [
+                ("05.02.01", "Form FDA 1572", "fda-1572-pg.pdf"),
+                ("05.02.02", "Financial Disclosure", "fin-disclosure-pg.pdf"),
+                ("05.02.03", "Principal Investigator CV", "pi-cv-pg.pdf"),
+                ("05.02.04", "Medical License", "medical-license-pg.pdf"),
+            ];
+
+            foreach ((string code, string title, string file) in requiredDocs)
+            {
+                HttpResponseMessage docResp = await piClient.PostAsJsonAsync(
+                    "/api/v1/atlas/documents",
+                    new
+                    {
+                        study_key = studyId.Value,
+                        site_key = siteId.Value,
+                        tmf_zone_code = code,
+                        title,
+                        file_name = file,
+                        content_type = "application/pdf",
+                        content_base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes($"%PDF-1.7 {title}")),
+                        reason_for_change = $"File {title} for PostgreSQL greenlight test",
+                    },
+                    SingleProductTestHost.PlatformJsonOptions,
+                    ct);
+                docResp.StatusCode.Should().Be(HttpStatusCode.Created);
+                EssentialDocumentDescriptor? createdDoc = await docResp.Content.ReadFromJsonAsync<EssentialDocumentDescriptor>(
+                    SingleProductTestHost.PlatformJsonOptions, ct);
+                createdDoc.Should().NotBeNull();
+
+                string signOffPath = $"/api/v1/atlas/documents/{createdDoc!.DocumentId:D}/sign-off";
+                string docSigToken = TestSecurityContext.CreateSigToken(
+                    userId: piIdentity.UserId,
+                    action: signOffPath,
+                    semanticAction: "atlas.documents.sign_off",
+                    roles: ["principal_investigator"]);
+                using HttpClient signedPiDoc = host.CreateSignedClient(piIdentity with { SigToken = docSigToken });
+                HttpResponseMessage signOffResp = await signedPiDoc.PostAsJsonAsync(
+                    signOffPath,
+                    new SignOffEssentialDocumentRequest("APPROVE_ESSENTIAL_DOCUMENT", ExpectedVersionIndex: 1),
+                    SingleProductTestHost.PlatformJsonOptions,
+                    ct);
+                signOffResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            }
 
             string grantSigToken = TestSecurityContext.CreateSigToken(
                 userId: piIdentity.UserId,

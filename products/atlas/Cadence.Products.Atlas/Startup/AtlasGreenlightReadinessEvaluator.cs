@@ -30,7 +30,8 @@ internal static class AtlasGreenlightReadinessEvaluator
         bool HasActiveDoa,
         string ComplianceFingerprint,
         string DocumentsFingerprint,
-        string DoaFingerprint);
+        string DoaFingerprint,
+        IReadOnlyList<string> MissingEssentialDocuments);
 
     internal sealed record FacetVerificationResult(
         bool EssentialDocumentsFiled,
@@ -40,6 +41,7 @@ internal static class AtlasGreenlightReadinessEvaluator
 
     internal static async Task<ExternalReadinessSnapshot> LoadExternalReadinessSnapshotAsync(
         AtlasDbContext db,
+        IAtlasDocumentService documentService,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalSiteId siteKey,
@@ -73,6 +75,10 @@ internal static class AtlasGreenlightReadinessEvaluator
             }
         }
 
+        AtlasFilingCompletenessReport completeness = await documentService
+            .EvaluateCompletenessAsync(tenantKey, studyKey, siteKey, [], cutoffUtc: null, cancellationToken)
+            .ConfigureAwait(false);
+
         var documents = await db.EssentialDocumentRecords
             .AsNoTracking()
             .Where(d => d.TenantId == tenantKey && d.StudyKey == studyKey && d.SiteKey == siteKey)
@@ -82,12 +88,22 @@ internal static class AtlasGreenlightReadinessEvaluator
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        bool hasVerifiedEssentialDocs = complianceComplete ?? documents.Count > 0;
+        bool hasVerifiedEssentialDocs = complianceComplete.HasValue
+            ? (complianceComplete.Value && completeness.IsComplete)
+            : completeness.IsComplete;
+
+        string[] missingEssentialDocs = completeness.Items
+            .Where(static i => i.Status is not ("SIGNED" or "PRESENT"))
+            .Select(static i => string.IsNullOrWhiteSpace(i.ArtifactCode)
+                ? i.ArtifactName
+                : $"{i.ArtifactCode} ({i.ArtifactName})")
+            .ToArray();
+
         string documentsFingerprint = documents.Count == 0
-            ? "0"
-            : string.Join(
-                ",",
-                documents.Select(static d => string.Create(CultureInfo.InvariantCulture, $"{d.Id:D}:{d.VersionIndex}:{d.Status}")));
+            ? $"0|complete={completeness.IsComplete}|present={completeness.PresentCount}"
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{string.Join(",", documents.Select(static d => string.Create(CultureInfo.InvariantCulture, $"{d.Id:D}:{d.VersionIndex}:{d.Status}")))}|complete={completeness.IsComplete}|present={completeness.PresentCount}");
 
         List<AtlasDoaAssignmentRecord> assignments = await db.DoaAssignmentRecords
             .AsNoTracking()
@@ -118,7 +134,8 @@ internal static class AtlasGreenlightReadinessEvaluator
             hasActiveDoa,
             complianceFingerprint,
             documentsFingerprint,
-            doaFingerprint);
+            doaFingerprint,
+            missingEssentialDocs);
     }
 
     internal static string ComputeReadinessRevision(
@@ -161,7 +178,8 @@ internal static class AtlasGreenlightReadinessEvaluator
             essentialDocsVerified,
             staffDelegatedVerified,
             trainingComplete,
-            supplyReady);
+            supplyReady,
+            external.MissingEssentialDocuments);
 
         return new FacetVerificationResult(essentialDocsVerified, staffDelegatedVerified, completedCount, unfulfilled);
     }
@@ -172,7 +190,8 @@ internal static class AtlasGreenlightReadinessEvaluator
         bool essentialDocumentsFiled,
         bool staffDelegated,
         bool trainingComplete,
-        bool supplyReady)
+        bool supplyReady,
+        IReadOnlyList<string>? missingEssentialDocuments = null)
     {
         var unfulfilled = new List<string>();
         if (!regulatoryApproved)
@@ -187,7 +206,10 @@ internal static class AtlasGreenlightReadinessEvaluator
 
         if (!essentialDocumentsFiled)
         {
-            unfulfilled.Add("EssentialDocumentsFiled: Verified eTMF/eISF essential documents are incomplete or missing.");
+            string missingDetail = missingEssentialDocuments is { Count: > 0 }
+                ? $" Missing DIA TMF artifacts: {string.Join(", ", missingEssentialDocuments)}."
+                : string.Empty;
+            unfulfilled.Add($"EssentialDocumentsFiled: Verified eTMF/eISF essential documents are incomplete or missing.{missingDetail}");
         }
 
         if (!staffDelegated)

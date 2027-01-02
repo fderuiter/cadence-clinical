@@ -26,7 +26,8 @@ public sealed class AtlasSiteStartupService(
     AtlasDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
-    IConfiguration configuration) : IAtlasSiteStartupService
+    IConfiguration configuration,
+    IAtlasDocumentService documentService) : IAtlasSiteStartupService
 {
     private const long TokenLifetimeSeconds = 86400L * 365L;
 
@@ -34,6 +35,7 @@ public sealed class AtlasSiteStartupService(
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IConfiguration _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+    private readonly IAtlasDocumentService _documentService = documentService ?? throw new ArgumentNullException(nameof(documentService));
 
     public Task<SiteGreenlightStatus> EvaluateGreenlightAsync(
         GxPCallerContext caller,
@@ -86,6 +88,7 @@ public sealed class AtlasSiteStartupService(
         AtlasGreenlightReadinessEvaluator.ExternalReadinessSnapshot external = await AtlasGreenlightReadinessEvaluator
             .LoadExternalReadinessSnapshotAsync(
                 _db,
+                _documentService,
                 record.TenantId,
                 record.StudyKey,
                 record.SiteKey,
@@ -152,6 +155,7 @@ public sealed class AtlasSiteStartupService(
             AtlasGreenlightReadinessEvaluator.ExternalReadinessSnapshot external = await AtlasGreenlightReadinessEvaluator
                 .LoadExternalReadinessSnapshotAsync(
                     _db,
+                    _documentService,
                     request.TenantKey,
                     request.StudyKey,
                     request.SiteKey,
@@ -305,6 +309,7 @@ public sealed class AtlasSiteStartupService(
             AtlasGreenlightReadinessEvaluator.ExternalReadinessSnapshot external = await AtlasGreenlightReadinessEvaluator
                 .LoadExternalReadinessSnapshotAsync(
                     _db,
+                    _documentService,
                     existing.TenantId,
                     existing.StudyKey,
                     existing.SiteKey,

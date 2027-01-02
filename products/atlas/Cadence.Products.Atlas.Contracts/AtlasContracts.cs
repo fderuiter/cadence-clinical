@@ -220,11 +220,11 @@ public sealed record MonitoringVisitSummary(
 /// <param name="ContentType">MIME content type (e.g. <c>application/pdf</c>).</param>
 /// <param name="ContentBytes">Raw binary document payload.</param>
 /// <param name="ReasonForChange">Mandatory 21 CFR Part 11 reason for filing the essential document.</param>
-/// <param name="Status">Optional lifecycle review state (defaults to <c>APPROVED</c>).</param>
-/// <param name="Signer">Optional verified 21 CFR Part 11 signer identity.</param>
-/// <param name="SignedAtUtc">Optional UTC signing timestamp.</param>
-/// <param name="SignatureReceiptId">Optional single-use Part 11 signature token receipt ID.</param>
-/// <param name="SignatureManifestation">Optional Part 11 signature manifestation text.</param>
+/// <param name="Status">Optional initial staging state (<c>DRAFT</c> or <c>PENDING_QC</c>; defaults to <c>DRAFT</c>). Approval states are rejected on upload.</param>
+/// <param name="Signer">Disallowed on upload; must be null. Populated exclusively via server-verified Part 11 sign-off.</param>
+/// <param name="SignedAtUtc">Disallowed on upload; must be null. Populated exclusively via server-verified Part 11 sign-off.</param>
+/// <param name="SignatureReceiptId">Disallowed on upload; must be null. Populated exclusively via server-verified Part 11 sign-off.</param>
+/// <param name="SignatureManifestation">Disallowed on upload; must be null. Populated exclusively via server-verified Part 11 sign-off.</param>
 public sealed record EssentialDocumentFilingRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -240,6 +240,16 @@ public sealed record EssentialDocumentFilingRequest(
     DateTimeOffset? SignedAtUtc = null,
     string? SignatureReceiptId = null,
     string? SignatureManifestation = null);
+
+/// <summary>
+/// Request payload to execute a server-verified 21 CFR Part 11 electronic signature sign-off
+/// on an essential clinical document.
+/// </summary>
+/// <param name="SigningIntent">Explicit 21 CFR Part 11 signing meaning (e.g. <c>APPROVE_ESSENTIAL_DOCUMENT</c>).</param>
+/// <param name="ExpectedVersionIndex">Optional optimistic concurrency version index reviewed by the signer.</param>
+public sealed record SignOffEssentialDocumentRequest(
+    string SigningIntent,
+    long? ExpectedVersionIndex = null);
 
 /// <summary>
 /// Immutable descriptor of a filed eTMF/eISF essential clinical document.
@@ -283,7 +293,7 @@ public sealed record EssentialDocumentDescriptor(
     int? TmfZone = null,
     string? TmfSection = null,
     string? ArtifactName = null,
-    string Status = "APPROVED",
+    string Status = "DRAFT",
     long VersionIndex = 1,
     string? Signer = null,
     DateTimeOffset? SignedAtUtc = null,

@@ -18,7 +18,7 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261215025200_AddAtlasDoaKernelGrantId";
+    public override string LastMigrationId => "20270102065432_AddAtlasEssentialDocumentBlobStorageAndDraftDefault";
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new AtlasDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -28,7 +28,7 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
 #pragma warning disable 612, 618
         modelBuilder
             .HasDefaultSchema("atlas")
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -351,6 +351,72 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("atlas_doa_assignment_records", "atlas");
             });
 
+        modelBuilder.Entity("Cadence.Products.Atlas.Persistence.AtlasEssentialDocumentBlobRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<byte[]>("ContentBytes")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<Guid>("DocumentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("document_id");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<string>("Sha256Digest")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("storage_key");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DocumentId");
+
+                b.HasIndex("TenantId", "DocumentId");
+
+                b.HasIndex("TenantId", "StorageKey")
+                    .IsUnique();
+
+                b.ToTable("atlas_essential_document_blobs", "atlas");
+            });
+
         modelBuilder.Entity("Cadence.Products.Atlas.Persistence.AtlasEssentialDocumentRecord", b =>
             {
                 b.Property<Guid>("Id")
@@ -427,7 +493,7 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
-                    .HasDefaultValue("APPROVED");
+                    .HasDefaultValue("DRAFT");
 
                 b.Property<string>("StorageKey")
                     .IsRequired()
@@ -671,6 +737,15 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Cadence.Products.Atlas.Compliance.SiteComplianceCache", null)
                     .WithMany()
                     .HasForeignKey("SiteComplianceCacheId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Products.Atlas.Persistence.AtlasEssentialDocumentBlobRecord", b =>
+            {
+                b.HasOne("Cadence.Products.Atlas.Persistence.AtlasEssentialDocumentRecord", null)
+                    .WithMany()
+                    .HasForeignKey("DocumentId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

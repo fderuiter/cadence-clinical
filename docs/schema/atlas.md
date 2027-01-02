@@ -34,6 +34,35 @@ Indexes:
 - `IX_atlas_doa_assignment_records_tenant_id_kernel_grant_id`: (`tenant_id`, `kernel_grant_id`)
 - `IX_atlas_doa_assignment_records_tenant_id_study_key_site_key_A~`: (`tenant_id`, `study_key`, `site_key`, `AssigneeActorId`, `Capability`)
 
+## atlas.atlas_essential_document_blobs
+
+Entity: `AtlasEssentialDocumentBlobRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `ContentBytes` | `bytea` | no |  |  |
+| `ContentType` | `character varying(128)` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `Sha256Digest` | `character varying(128)` | no |  |  |
+| `SizeBytes` | `bigint` | no |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `document_id` | `uuid` | no |  |  |
+| `storage_key` | `character varying(256)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Foreign keys:
+
+- `FK_atlas_essential_document_blobs_atlas_essential_document_rec~`: (`document_id`) references `atlas.atlas_essential_document_records` (`Id`), on delete restrict
+
+Indexes:
+
+- `IX_atlas_essential_document_blobs_document_id`: (`document_id`)
+- `IX_atlas_essential_document_blobs_tenant_id_document_id`: (`tenant_id`, `document_id`)
+- `IX_atlas_essential_document_blobs_tenant_id_storage_key`: unique (`tenant_id`, `storage_key`)
+
 ## atlas.atlas_essential_document_records
 
 Entity: `AtlasEssentialDocumentRecord`
@@ -55,7 +84,7 @@ Entity: `AtlasEssentialDocumentRecord`
 | `SignedAtUtc` | `timestamp with time zone` | yes |  |  |
 | `Signer` | `character varying(256)` | yes |  |  |
 | `SizeBytes` | `bigint` | no |  |  |
-| `Status` | `character varying(32)` | no | `APPROVED` |  |
+| `Status` | `character varying(32)` | no | `DRAFT` |  |
 | `StorageKey` | `character varying(256)` | no |  |  |
 | `Title` | `character varying(256)` | no |  |  |
 | `TmfSection` | `character varying(32)` | no | `01.01` |  |

@@ -111,6 +111,7 @@ public sealed class AtlasDelegationAndIsolationTests
 
         Type[] expectedScoped =
         [
+            typeof(IAtlasEssentialDocumentStoragePort),
             typeof(IAtlasSiteStartupService),
             typeof(IAtlasDelegationService),
             typeof(IAtlasMonitoringService),
@@ -169,7 +170,7 @@ public sealed class AtlasDelegationAndIsolationTests
             unverified.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
         }
 
-        // 2. File an essential document and grant an active DoA assignment in a separate scope.
+        // 2. File all four required site DIA TMF essential documents (05.02.01-05.02.04), sign them off, and grant active DoA.
         using (IServiceScope evidenceScope = sp.CreateScope())
         {
             IAtlasDocumentService documents = evidenceScope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
@@ -177,19 +178,44 @@ public sealed class AtlasDelegationAndIsolationTests
             IGxPAuthorityStore authorityStore = evidenceScope.ServiceProvider.GetRequiredService<IGxPAuthorityStore>();
             authorityStore.Grant(tenantKey, piCaller.ActorId, "folio.ecrf.enter", "SITE-101");
 
-            await documents.FileDocumentAsync(
-                caller,
-                new EssentialDocumentFilingRequest(
+            (string Code, string Title, string File)[] requiredDocs =
+            [
+                ("05.02.01", "Form FDA 1572", "fda-1572.pdf"),
+                ("05.02.02", "Financial Disclosure", "fin-disclosure.pdf"),
+                ("05.02.03", "Principal Investigator CV", "pi-cv.pdf"),
+                ("05.02.04", "Medical License", "medical-license.pdf"),
+            ];
+
+            for (int i = 0; i < requiredDocs.Length; i++)
+            {
+                (string code, string title, string file) = requiredDocs[i];
+                EssentialDocumentDescriptor draft = await documents.FileDocumentAsync(
+                    caller,
+                    new EssentialDocumentFilingRequest(
+                        tenantKey,
+                        studyKey,
+                        siteKey,
+                        code,
+                        title,
+                        file,
+                        "application/pdf",
+                        Encoding.UTF8.GetBytes($"%PDF-1.7 {title}"),
+                        $"File {title} for startup verification"),
+                    ct);
+                draft.Status.Should().Be("DRAFT");
+
+                EssentialDocumentDescriptor approved = await documents.SignOffDocumentAsync(
+                    caller,
                     tenantKey,
-                    studyKey,
-                    siteKey,
-                    "05.02.01",
-                    "Form FDA 1572",
-                    "fda-1572.pdf",
-                    "application/pdf",
-                    Encoding.UTF8.GetBytes("%PDF-1.7 FDA 1572"),
-                    "File FDA 1572 for startup verification"),
-                ct);
+                    draft.DocumentId,
+                    "APPROVE_ESSENTIAL_DOCUMENT",
+                    $"Approve {title} for site greenlight",
+                    "ctm-atlas-1",
+                    $"sig-doc-unit-{i + 1}",
+                    expectedVersionIndex: 1,
+                    ct);
+                approved.Status.Should().Be("APPROVED");
+            }
 
             await delegation.GrantDelegationAsync(
                 piCaller,
@@ -460,6 +486,8 @@ public sealed class AtlasDelegationAndIsolationTests
                 "Initial regulatory filing for site activation"),
             ct);
 
+        descriptor.Status.Should().Be("DRAFT");
+        descriptor.Signer.Should().BeNull();
         descriptor.SizeBytes.Should().Be(content.LongLength);
         descriptor.Sha256Digest.Should().NotBeNullOrWhiteSpace();
         descriptor.StorageKey.Should().StartWith($"atlas-etmf/{tenantA.Value:D}/");
@@ -582,5 +610,16 @@ public sealed class AtlasDelegationAndIsolationTests
                     && sql.Contains("FORCE ROW LEVEL SECURITY", StringComparison.OrdinalIgnoreCase),
                 $"InitialAtlasSchema must enable and force tenant RLS on atlas.{table}");
         }
+
+        var blobMigration = new AddAtlasEssentialDocumentBlobStorageAndDraftDefault();
+        string[] blobMigrationSql = blobMigration.UpOperations
+            .OfType<SqlOperation>()
+            .Select(static op => op.Sql)
+            .ToArray();
+        blobMigrationSql.Should().Contain(
+            sql => sql.Contains("\"atlas\".\"atlas_essential_document_blobs\"", StringComparison.OrdinalIgnoreCase)
+                && sql.Contains("ENABLE ROW LEVEL SECURITY", StringComparison.OrdinalIgnoreCase)
+                && sql.Contains("FORCE ROW LEVEL SECURITY", StringComparison.OrdinalIgnoreCase),
+            "AddAtlasEssentialDocumentBlobStorageAndDraftDefault must enable and force tenant RLS on atlas.atlas_essential_document_blobs");
     }
 }
