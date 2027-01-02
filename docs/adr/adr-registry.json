@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 676,
-    "active": 454,
+    "total": 677,
+    "active": 455,
     "byStatus": {
-      "Accepted": 196,
+      "Accepted": 197,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 324,
+    "activeWithConcreteEnforcement": 325,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.37
+    "enforcementCoveragePercent": 71.43
   },
   "adrs": [
     {
@@ -16879,6 +16879,40 @@
         "packages/ui/tests/sessionCrossTabAndIdle.spec.js",
         "apps/web/tests/workspace_identity_readiness_and_convergence.spec.ts",
         "apps/web/tests/signature_stepup_mfa.spec.ts"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20270101-workspace-http-security-boundary-sri-and-contribution-admission",
+      "title": "Workspace HTTP Security Boundary, Build-Time SRI, and Sealed Contribution Admission (WORK-ADR-703)",
+      "category": "security",
+      "path": "docs/adr/security/2027-01-01-workspace-http-security-boundary-sri-and-contribution-admission.md",
+      "date": "2027-01-01",
+      "lastRevised": "2027-01-01",
+      "status": "Accepted",
+      "scope": [
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-2498"
+      ],
+      "relatedAdrs": [
+        "ADR-2498",
+        "ADR-2455",
+        "ADR-2548",
+        "ADR-SECURITY-20261214-kernel-mediated-durable-authority-session-and-revocation-control-plane"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Packages/WorkspaceHttpSecurityHeadersTests.cs",
+        "apps/web/tests/vite_csp_profiles.test.js",
+        "apps/web/tests/destination_registry_work_feat_701.spec.ts",
+        "apps/web/tests/router_rbac.test.js",
+        "apps/web/tests/assure_quality_cockpit_live.spec.ts"
       ]
     },
     {
