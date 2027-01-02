@@ -99,10 +99,14 @@ public sealed class SynonymImportService(
 
         string normalizedScope = scope.Trim().ToUpperInvariant();
         string? normalizedStudy = string.IsNullOrWhiteSpace(studyKey) ? null : studyKey.Trim();
-        if (normalizedStudy is not null && writeLock is not null
-            && !await writeLock.IsWritableAsync(normalizedStudy, null, null, cancellationToken).ConfigureAwait(false))
+        if (normalizedStudy is not null && writeLock is not null)
         {
-            throw new InvalidOperationException($"Clinical scope for study '{normalizedStudy}' is locked.");
+            await writeLock.EnsureWritableOrThrowAsync(
+                normalizedStudy,
+                siteCode: null,
+                subjectCode: null,
+                enrollmentId: null,
+                cancellationToken).ConfigureAwait(false);
         }
 
         ParsedSynonymFileResult parsed = SynonymFileParser.Parse(fileBytes, fileName);
@@ -277,10 +281,14 @@ public sealed class SynonymImportService(
                 return false;
             }
 
-            if (rule.StudyKey is not null && writeLock is not null
-                && !await writeLock.IsWritableAsync(rule.StudyKey, null, null, ct).ConfigureAwait(false))
+            if (rule.StudyKey is not null && writeLock is not null)
             {
-                throw new InvalidOperationException($"Clinical scope for study '{rule.StudyKey}' is locked.");
+                await writeLock.EnsureWritableOrThrowAsync(
+                    rule.StudyKey,
+                    siteCode: null,
+                    subjectCode: null,
+                    enrollmentId: null,
+                    ct).ConfigureAwait(false);
             }
 
             string trimmedReason = changeReason.Trim();

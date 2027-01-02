@@ -412,7 +412,8 @@ public static class GxPEnrollmentEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         return endpoints;
     }
@@ -433,6 +434,13 @@ public static class GxPEnrollmentEndpoints
                 new GxPChangeEnrollmentStatusRequest(caller.TenantId, enrollmentId, request.TargetStatus, request.ReasonForChange, request.EffectiveAtUtc),
                 cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(updated);
+        }
+        catch (GxPClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status423Locked,
+                title: GxPClinicalScopeLockedException.LockActiveCode,
+                detail: ex.Message);
         }
         catch (KeyNotFoundException ex)
         {

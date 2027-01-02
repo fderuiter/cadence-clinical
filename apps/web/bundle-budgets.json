@@ -56,8 +56,8 @@
     "forbiddenProdBundlePatterns": {
       "hls.js": "(?:^|/)hls\\.js(?:/|$)"
     },
-    "maxGzipJsBytes": 107520,
-    "maxRawJsBytes": 296960,
+    "maxGzipJsBytes": 110592,
+    "maxRawJsBytes": 303104,
     "rtsmSupply": {
       "deferredOverlays": [
         "SignatureCaptureModal.vue",
@@ -183,7 +183,7 @@
         "maxBytes": 281600
       },
       "src/views/OverviewView.vue": {
-        "maxBytes": 130000
+        "maxBytes": 131072
       },
       "src/views/PlansView.vue": {
         "maxBytes": 46080

@@ -32,6 +32,24 @@ public interface IGxPClinicalWriteLock
         Guid? enrollmentId,
         CancellationToken cancellationToken) =>
         IsWritableAsync(studyCode, siteCode, subjectCode, cancellationToken);
+
+    /// <summary>
+    /// Verifies that the requested clinical scope is writable, throwing <see cref="GxPClinicalScopeLockedException"/>
+    /// whenever the study, site, subject, or enrollment is frozen, locked, or cannot be verified.
+    /// </summary>
+    async Task EnsureWritableOrThrowAsync(
+        string studyCode,
+        string? siteCode,
+        string? subjectCode,
+        Guid? enrollmentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await IsWritableAsync(studyCode, siteCode, subjectCode, enrollmentId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new GxPClinicalScopeLockedException(
+                $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{studyCode}' is locked.");
+        }
+    }
 }
 
 internal sealed class UnavailableClinicalWriteLock : IGxPClinicalWriteLock

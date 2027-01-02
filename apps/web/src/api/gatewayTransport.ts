@@ -11,6 +11,7 @@ import {
   buildNormalizedGatewayHeaders,
   fetchWithSingleFlightRetry,
   getBearerTokenOrPromise,
+  notifyScopeRevokedIfNeeded,
   notifySubscriptionExpiredIfNeeded,
 } from "./authorization.js";
 import { ApiError } from "../utils/apiErrors.js";
@@ -112,9 +113,12 @@ async function parseErrorPayload(response: Response): Promise<unknown> {
 function buildGatewayApiError(
   status: number | null,
   statusText: string | null,
-  errData: unknown
+  errData: unknown,
+  url: string | null = null
 ): ApiError {
   const expiredGuidance = notifySubscriptionExpiredIfNeeded(status, errData);
+  if (status === 403 && !expiredGuidance)
+    notifyScopeRevokedIfNeeded(status, errData, url);
   const extracted = errData ? extractProblemDetail(errData) : "";
   const detail =
     expiredGuidance ||
@@ -233,16 +237,15 @@ export async function requestGatewayResponse(
     throw buildGatewayApiError(
       response.status ?? null,
       response.statusText ?? null,
-      errData
+      errData,
+      url
     );
   }
 
   return response;
 }
 
-/**
- * Executes an authenticated JSON or multipart gateway request and parses the JSON payload.
- */
+/** Executes an authenticated JSON/multipart gateway request and parses JSON. */
 export async function requestGatewayJson<T = unknown>(
   path: string,
   options: GatewayRequestOptions = {}
@@ -261,10 +264,7 @@ export async function requestGatewayJson<T = unknown>(
   return undefined as T;
 }
 
-/**
- * Executes an authenticated binary/stream gateway request and returns the Blob,
- * parsed `Content-Disposition` filename, content-type, status, and response headers.
- */
+/** Executes an authenticated binary/stream gateway request and returns metadata. */
 export async function requestGatewayStream(
   path: string,
   fallbackFilename = "download.bin",
