@@ -11,6 +11,8 @@ Generated from `docs/openapi/atlas_openapi.json` by `pnpm cadence generate-api-d
 | `GET` | `/api/v1/atlas/documents/studies/{studyKey}` |  |  |
 | `GET` | `/api/v1/atlas/documents/studies/{studyKey}/completeness` | AtlasGetDocumentCompleteness |  |
 | `GET` | `/api/v1/atlas/documents/{documentId}` |  |  |
+| `GET` | `/api/v1/atlas/documents/{documentId}/content` | AtlasDownloadDocumentContent |  |
+| `POST` | `/api/v1/atlas/documents/{documentId}/sign-off` | AtlasSignOffDocument |  |
 | `GET` | `/api/v1/atlas/documents/{documentId}/signature-evidence` | AtlasGetDocumentSignatureEvidence |  |
 | `GET` | `/api/v1/atlas/monitoring/studies/{studyKey}/visits` |  |  |
 | `POST` | `/api/v1/atlas/monitoring/visits` |  |  |
