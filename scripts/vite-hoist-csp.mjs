@@ -100,14 +100,15 @@ export function computeSha384Sri(content) {
 }
 
 /**
- * Resolves a local emitted asset URL from `index.html` back to a file inside `outDir`.
+ * Resolves and reads a local emitted asset URL from `index.html` inside `outDir`
+ * via a single file descriptor open to avoid TOCTOU file system races.
  *
  * @param {string} rawUrl
  * @param {string} outDir
  * @param {string} base
- * @returns {string | null}
+ * @returns {Buffer | null}
  */
-function resolveEmittedAssetFile(rawUrl, outDir, base) {
+function readEmittedAssetBytes(rawUrl, outDir, base) {
   const trimmed = String(rawUrl || "").trim();
   if (!trimmed || /^(?:https?:|\/\/|data:|blob:|javascript:)/i.test(trimmed)) {
     return null;
@@ -129,9 +130,23 @@ function resolveEmittedAssetFile(rawUrl, outDir, base) {
   ) {
     return null;
   }
-  return fs.existsSync(candidate) && fs.statSync(candidate).isFile()
-    ? candidate
-    : null;
+  let fd;
+  try {
+    fd = fs.openSync(candidate, "r");
+    if (!fs.fstatSync(fd).isFile()) {
+      return null;
+    }
+    return fs.readFileSync(fd);
+  } catch (err) {
+    if (err?.code === "ENOENT" || err?.code === "EISDIR") {
+      return null;
+    }
+    throw err;
+  } finally {
+    if (fd !== undefined) {
+      fs.closeSync(fd);
+    }
+  }
 }
 
 /**
@@ -165,9 +180,9 @@ export function injectSubresourceIntegrity(html, outDir, base = "/") {
   const withScriptSri = html.replace(
     /<script\b([^>]*?)\bsrc=(["'])([^"']+)\2([^>]*)>/gi,
     (fullMatch, beforeSrc, quote, src, afterSrc) => {
-      const filePath = resolveEmittedAssetFile(src, outDir, base);
-      if (!filePath) return fullMatch;
-      const sri = computeSha384Sri(fs.readFileSync(filePath));
+      const assetBytes = readEmittedAssetBytes(src, outDir, base);
+      if (!assetBytes) return fullMatch;
+      const sri = computeSha384Sri(assetBytes);
       const combinedAttrs = `${beforeSrc}src=${quote}${src}${quote}${afterSrc}`;
       return `<script${withSriAttributes(combinedAttrs, sri)}>`;
     }
@@ -187,9 +202,9 @@ export function injectSubresourceIntegrity(html, outDir, base = "/") {
       /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i
     );
     const hrefValue = hrefMatch?.[1] || hrefMatch?.[2] || hrefMatch?.[3] || "";
-    const filePath = resolveEmittedAssetFile(hrefValue, outDir, base);
-    if (!filePath) return fullMatch;
-    const sri = computeSha384Sri(fs.readFileSync(filePath));
+    const assetBytes = readEmittedAssetBytes(hrefValue, outDir, base);
+    if (!assetBytes) return fullMatch;
+    const sri = computeSha384Sri(assetBytes);
     const selfClosing = /\/\s*$/.test(attrs.trim());
     return `<link${withSriAttributes(attrs, sri)}${selfClosing ? " />" : ">"}`;
   });

@@ -148,4 +148,61 @@ describe("apps/web mode-aware CSP profiles", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("rewrites emitted index.html and silent-check-sso.html in place via writeBundle and tolerates missing files", () => {
+    const htmlTransformPlugin = (viteConfig.plugins || []).find(
+      (plugin) => plugin && plugin.name === "html-transform"
+    );
+    expect(htmlTransformPlugin).toBeTruthy();
+
+    htmlTransformPlugin.configResolved({
+      base: "/cadence-clinical/",
+      mode: "demo",
+      isProduction: true,
+      env: {},
+      build: { outDir: "dist" },
+    });
+
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "cadence-write-bundle-test-")
+    );
+    try {
+      // Tolerate missing index.html and silent-check-sso.html (ENOENT)
+      expect(() =>
+        htmlTransformPlugin.writeBundle({ dir: tmpDir })
+      ).not.toThrow();
+
+      const entryJs = "export const booted = true;\n";
+      fs.mkdirSync(path.join(tmpDir, "assets"), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, "assets/app.js"), entryJs, "utf8");
+      fs.writeFileSync(
+        path.join(tmpDir, "index.html"),
+        '<!doctype html><html><head><script type="module" src="/cadence-clinical/assets/app.js"></script></head><body></body></html>',
+        "utf8"
+      );
+      fs.writeFileSync(
+        path.join(tmpDir, "silent-check-sso.html"),
+        "<!doctype html><html><head></head><body></body></html>",
+        "utf8"
+      );
+
+      htmlTransformPlugin.writeBundle({ dir: tmpDir });
+
+      const rewrittenIndex = fs.readFileSync(
+        path.join(tmpDir, "index.html"),
+        "utf8"
+      );
+      expect(rewrittenIndex).toContain(
+        `integrity="${computeSha384Sri(entryJs)}" crossorigin="anonymous"`
+      );
+
+      const rewrittenSso = fs.readFileSync(
+        path.join(tmpDir, "silent-check-sso.html"),
+        "utf8"
+      );
+      expect(rewrittenSso).toContain('http-equiv="Content-Security-Policy"');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
