@@ -91,39 +91,15 @@ public static class KernelObservationEndpoints
             return ObservationRefInvalid(observationRef);
         }
 
-        var tenant = KernelRequestTenant.Get(context);
-        var observationNode = NodeRef.For(observation);
-        var observationMask = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [observationNode], cancellationToken).ConfigureAwait(false);
-        var unblinded = observationMask.For(observationNode) != MaskReason.Blinded;
-        var record = asOfRevision is { } requestedRevision
-            ? await observations.FindAtRevisionForReaderAsync(tenant, observation, requestedRevision, unblinded, cancellationToken).ConfigureAwait(false)
-            : await observations.FindForReaderAsync(tenant, observation, unblinded, cancellationToken).ConfigureAwait(false);
-        if (record is null)
-        {
-            return KernelProblems.NotFound(observationNode);
-        }
-
-        // An observation requires both enrollment scope visibility (ADR-2457) and unblinded access when blinded (K-AUTH-4).
-        var enrollment = NodeRef.For(record.EnrollmentId);
-        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [enrollment, observationNode], cancellationToken).ConfigureAwait(false);
-        var enrollmentMask = masks.For(enrollment);
-        var obsMask = masks.For(observationNode);
-        if (enrollmentMask == MaskReason.NotPermitted || obsMask == MaskReason.NotPermitted)
-        {
-            return KernelProblems.NotFound(observationNode);
-        }
-
-        if (enrollmentMask is not null || obsMask is not null || record.ObservationId.IsEmpty)
-        {
-            return KernelProblems.NotVisible($"You may not see {observationNode}.");
-        }
-
-        var projected = actor.Actor is { } currentReader
-            ? await new CompositeProjectionMasker(visibility)
-                .ProjectObservationAsync(tenant, currentReader, record, cancellationToken)
-                .ConfigureAwait(false)
-            : record;
-        return TypedResults.Ok(KernelObservationResponse.From(projected));
+        var (projected, error) = await LoadAuthorizedObservationAsync(
+            KernelRequestTenant.Get(context),
+            observation,
+            asOfRevision,
+            observations,
+            visibility,
+            actor,
+            cancellationToken).ConfigureAwait(false);
+        return projected is not null ? TypedResults.Ok(KernelObservationResponse.From(projected)) : error!;
     }
 
     internal static async Task<Results<Created<KernelObservationStateResponse>, ProblemHttpResult>> RecordAsync(
@@ -141,37 +117,16 @@ public static class KernelObservationEndpoints
                 "Invalid observation", "Name the enrollment as an enrollment NodeRef and the concept as <concept id>@<version>.");
         }
 
-        EncounterId? encounterId = null;
-        if (!string.IsNullOrWhiteSpace(request.EncounterRef))
+        if (!TryParseOptionalObservationLinks(
+            request.EncounterRef,
+            request.ParentGroupRef,
+            request.ParticipantRef,
+            out var encounterId,
+            out var parentGroupId,
+            out var submittedParticipantId,
+            out var linkError))
         {
-            if (!NodeRef.TryParse(request.EncounterRef, out var encounterNode) || encounterNode.Kind != NodeKinds.ClinicalEncounter)
-            {
-                return KernelProblems.BadRequest("Invalid encounter", "Name the encounter as an encounter NodeRef (encounter:<uuid>).");
-            }
-
-            encounterId = EncounterId.FromGuid(encounterNode.Id);
-        }
-
-        ObservationId? parentGroupId = null;
-        if (!string.IsNullOrWhiteSpace(request.ParentGroupRef))
-        {
-            if (!NodeRef.TryParse(request.ParentGroupRef, out var parentNode) || parentNode.Kind != NodeKinds.Observation)
-            {
-                return KernelProblems.BadRequest("Invalid parent group", "Name the parent group as an observation NodeRef (observation:<uuid>).");
-            }
-
-            parentGroupId = ObservationId.FromGuid(parentNode.Id);
-        }
-
-        ParticipantId? submittedParticipantId = null;
-        if (!string.IsNullOrWhiteSpace(request.ParticipantRef))
-        {
-            if (!NodeRef.TryParse(request.ParticipantRef, out var participantNode) || participantNode.Kind != NodeKinds.Participant)
-            {
-                return KernelProblems.BadRequest("Invalid participant", "Name the participant as a participant NodeRef (participant:<uuid>).");
-            }
-
-            submittedParticipantId = ParticipantId.FromGuid(participantNode.Id);
+            return linkError!;
         }
 
         var observation = request.ObservationId is { } given ? ObservationId.FromGuid(given) : ObservationId.New();
@@ -394,6 +349,99 @@ public static class KernelObservationEndpoints
         }
 
         concept = new ConceptRef(id, version);
+        return true;
+    }
+
+    internal static async Task<(ObservationRecord? Record, ProblemHttpResult? Error)> LoadAuthorizedObservationAsync(
+        TenantId tenant,
+        ObservationId observation,
+        int? asOfRevision,
+        IObservationRecords observations,
+        INodeVisibility visibility,
+        ICurrentActor actor,
+        CancellationToken cancellationToken)
+    {
+        var observationNode = NodeRef.For(observation);
+        var observationMask = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [observationNode], cancellationToken).ConfigureAwait(false);
+        var unblinded = observationMask.For(observationNode) != MaskReason.Blinded;
+        var record = asOfRevision is { } requestedRevision
+            ? await observations.FindAtRevisionForReaderAsync(tenant, observation, requestedRevision, unblinded, cancellationToken).ConfigureAwait(false)
+            : await observations.FindForReaderAsync(tenant, observation, unblinded, cancellationToken).ConfigureAwait(false);
+        if (record is null)
+        {
+            return (null, KernelProblems.NotFound(observationNode));
+        }
+
+        // An observation requires both enrollment scope visibility (ADR-2457) and unblinded access when blinded (K-AUTH-4).
+        var enrollment = NodeRef.For(record.EnrollmentId);
+        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [enrollment, observationNode], cancellationToken).ConfigureAwait(false);
+        var enrollmentMask = masks.For(enrollment);
+        var obsMask = masks.For(observationNode);
+        if (enrollmentMask == MaskReason.NotPermitted || obsMask == MaskReason.NotPermitted)
+        {
+            return (null, KernelProblems.NotFound(observationNode));
+        }
+
+        if (enrollmentMask is not null || obsMask is not null || record.ObservationId.IsEmpty)
+        {
+            return (null, KernelProblems.NotVisible($"You may not see {observationNode}."));
+        }
+
+        var projected = actor.Actor is { } currentReader
+            ? await new CompositeProjectionMasker(visibility)
+                .ProjectObservationAsync(tenant, currentReader, record, cancellationToken)
+                .ConfigureAwait(false)
+            : record;
+        return (projected, null);
+    }
+
+    internal static bool TryParseOptionalObservationLinks(
+        string? encounterRef,
+        string? parentGroupRef,
+        string? participantRef,
+        out EncounterId? encounterId,
+        out ObservationId? parentGroupId,
+        out ParticipantId? submittedParticipantId,
+        out ProblemHttpResult? error)
+    {
+        encounterId = null;
+        parentGroupId = null;
+        submittedParticipantId = null;
+        error = null;
+
+        if (!string.IsNullOrWhiteSpace(encounterRef))
+        {
+            if (!NodeRef.TryParse(encounterRef, out var encounterNode) || encounterNode.Kind != NodeKinds.ClinicalEncounter)
+            {
+                error = KernelProblems.BadRequest("Invalid encounter", "Name the encounter as an encounter NodeRef (encounter:<uuid>).");
+                return false;
+            }
+
+            encounterId = EncounterId.FromGuid(encounterNode.Id);
+        }
+
+        if (!string.IsNullOrWhiteSpace(parentGroupRef))
+        {
+            if (!NodeRef.TryParse(parentGroupRef, out var parentNode) || parentNode.Kind != NodeKinds.Observation)
+            {
+                error = KernelProblems.BadRequest("Invalid parent group", "Name the parent group as an observation NodeRef (observation:<uuid>).");
+                return false;
+            }
+
+            parentGroupId = ObservationId.FromGuid(parentNode.Id);
+        }
+
+        if (!string.IsNullOrWhiteSpace(participantRef))
+        {
+            if (!NodeRef.TryParse(participantRef, out var participantNode) || participantNode.Kind != NodeKinds.Participant)
+            {
+                error = KernelProblems.BadRequest("Invalid participant", "Name the participant as a participant NodeRef (participant:<uuid>).");
+                return false;
+            }
+
+            submittedParticipantId = ParticipantId.FromGuid(participantNode.Id);
+        }
+
         return true;
     }
 }

@@ -77,37 +77,16 @@ public static class KernelObservationHierarchyEndpoints
                 "Name the enrollment as an enrollment NodeRef and the concept as <concept id>@<version>.");
         }
 
-        EncounterId? encounterId = null;
-        if (!string.IsNullOrWhiteSpace(request.EncounterRef))
+        if (!KernelObservationEndpoints.TryParseOptionalObservationLinks(
+            request.EncounterRef,
+            request.ParentGroupRef,
+            request.ParticipantRef,
+            out var encounterId,
+            out var parentGroupId,
+            out var submittedParticipantId,
+            out var linkError))
         {
-            if (!NodeRef.TryParse(request.EncounterRef, out var encounterNode) || encounterNode.Kind != NodeKinds.ClinicalEncounter)
-            {
-                return KernelProblems.BadRequest("Invalid encounter", "Name the encounter as an encounter NodeRef (encounter:<uuid>).");
-            }
-
-            encounterId = EncounterId.FromGuid(encounterNode.Id);
-        }
-
-        ObservationId? parentGroupId = null;
-        if (!string.IsNullOrWhiteSpace(request.ParentGroupRef))
-        {
-            if (!NodeRef.TryParse(request.ParentGroupRef, out var parentNode) || parentNode.Kind != NodeKinds.Observation)
-            {
-                return KernelProblems.BadRequest("Invalid parent group", "Name the parent group as an observation NodeRef (observation:<uuid>).");
-            }
-
-            parentGroupId = ObservationId.FromGuid(parentNode.Id);
-        }
-
-        ParticipantId? submittedParticipantId = null;
-        if (!string.IsNullOrWhiteSpace(request.ParticipantRef))
-        {
-            if (!NodeRef.TryParse(request.ParticipantRef, out var participantNode) || participantNode.Kind != NodeKinds.Participant)
-            {
-                return KernelProblems.BadRequest("Invalid participant", "Name the participant as a participant NodeRef (participant:<uuid>).");
-            }
-
-            submittedParticipantId = ParticipantId.FromGuid(participantNode.Id);
+            return linkError!;
         }
 
         if (!TryMapMembers(request.Members, out var mappedMembers, out var memberError))
@@ -239,38 +218,18 @@ public static class KernelObservationHierarchyEndpoints
         }
 
         var effectiveRevision = refVersion ?? asOfRevision;
-        var tenant = KernelRequestTenant.Get(context);
-        var observationNode = NodeRef.For(observation);
-        var observationMask = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [observationNode], cancellationToken).ConfigureAwait(false);
-        var unblinded = observationMask.For(observationNode) != MaskReason.Blinded;
-
-        var record = effectiveRevision is { } rev
-            ? await observations.FindAtRevisionForReaderAsync(tenant, observation, rev, unblinded, cancellationToken).ConfigureAwait(false)
-            : await observations.FindForReaderAsync(tenant, observation, unblinded, cancellationToken).ConfigureAwait(false);
-        if (record is null)
+        var (projected, error) = await KernelObservationEndpoints.LoadAuthorizedObservationAsync(
+            KernelRequestTenant.Get(context),
+            observation,
+            effectiveRevision,
+            observations,
+            visibility,
+            actor,
+            cancellationToken).ConfigureAwait(false);
+        if (projected is null)
         {
-            return KernelProblems.NotFound(observationNode);
+            return error!;
         }
-
-        var enrollment = NodeRef.For(record.EnrollmentId);
-        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [enrollment, observationNode], cancellationToken).ConfigureAwait(false);
-        var enrollmentMask = masks.For(enrollment);
-        var obsMask = masks.For(observationNode);
-        if (enrollmentMask == MaskReason.NotPermitted || obsMask == MaskReason.NotPermitted)
-        {
-            return KernelProblems.NotFound(observationNode);
-        }
-
-        if (enrollmentMask is not null || obsMask is not null || record.ObservationId.IsEmpty)
-        {
-            return KernelProblems.NotVisible($"You may not see {observationNode}.");
-        }
-
-        var projected = actor.Actor is { } currentReader
-            ? await new CompositeProjectionMasker(visibility)
-                .ProjectObservationAsync(tenant, currentReader, record, cancellationToken)
-                .ConfigureAwait(false)
-            : record;
 
         return TypedResults.Ok(new KernelObservationHistoryResponse(
             NodeRef.For(projected.ObservationId).ToString(),
