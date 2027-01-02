@@ -25,7 +25,7 @@ public sealed partial class BeaconConsentService
     private const int FallbackTagBytes = 16;
     private static readonly byte[] FallbackKeyInfo = Encoding.UTF8.GetBytes("cadence.beacon.coordinator_fallback_token.v1");
 
-    public async Task<ParticipantLivenessVerificationOutcome> IssueCoordinatorLivenessFallbackAsync(
+    public async Task<CoordinatorLivenessFallbackIssueOutcome> IssueCoordinatorLivenessFallbackAsync(
         GxPCallerContext caller,
         CoordinatorLivenessFallbackRequest request,
         CancellationToken cancellationToken = default)
@@ -36,8 +36,8 @@ public sealed partial class BeaconConsentService
 
         if (caller.IsParticipant)
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
                 "Participant callers cannot issue coordinator liveness fallback tokens.");
         }
 
@@ -46,22 +46,22 @@ public sealed partial class BeaconConsentService
             || request.SiteKey.IsEmpty
             || request.ParticipantKey.IsEmpty)
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "REJECTED", "BEACON.LIVENESS_FALLBACK_INVALID",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "REJECTED", "BEACON.LIVENESS_FALLBACK_INVALID",
                 "TenantKey, StudyKey, SiteKey, and ParticipantKey must be non-empty.");
         }
 
         if (request.TenantKey != caller.TenantId)
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
                 "Coordinator fallback request tenant does not match the authenticated staff tenant.");
         }
 
         if (string.IsNullOrWhiteSpace(request.Reason))
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "REJECTED", "BEACON.LIVENESS_FALLBACK_REASON_REQUIRED",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "REJECTED", "BEACON.LIVENESS_FALLBACK_REASON_REQUIRED",
                 "A documented reason is required when issuing a coordinator liveness fallback attestation.");
         }
 
@@ -72,29 +72,29 @@ public sealed partial class BeaconConsentService
             cancellationToken).ConfigureAwait(false);
         if (enrolledSite is null || enrolledSite.Value.IsEmpty)
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "REJECTED", "BEACON.PARTICIPANT_NOT_ENROLLED",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "REJECTED", "BEACON.PARTICIPANT_NOT_ENROLLED",
                 "Participant is not enrolled in the requested study and site.");
         }
 
         if (enrolledSite.Value != request.SiteKey)
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
                 "Requested site_key does not match the participant's enrolled site.");
         }
 
         if (!CanCallerAccessSite(caller, enrolledSite.Value))
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
                 "Staff caller is not authorized for the participant's enrolled site.");
         }
 
         if (_biometricLivenessIssuer is null)
         {
-            return new ParticipantLivenessVerificationOutcome(
-                false, 0m, null, null, "UNAVAILABLE", "BEACON.LIVENESS_UNAVAILABLE",
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                false, null, null, null, "UNAVAILABLE", "BEACON.LIVENESS_UNAVAILABLE",
                 "Biometric liveness token issuer is unavailable.");
         }
 
@@ -110,15 +110,15 @@ public sealed partial class BeaconConsentService
 
             if (!status.IsEligible)
             {
-                return new ParticipantLivenessVerificationOutcome(
-                    false, 0m, null, null, "REJECTED", "BEACON.PARTICIPANT_INELIGIBLE",
+                return new CoordinatorLivenessFallbackIssueOutcome(
+                    false, null, null, null, "REJECTED", "BEACON.PARTICIPANT_INELIGIBLE",
                     "Participant eligibility has been revoked; coordinator liveness fallback is blocked.");
             }
 
             if (status.IsWithdrawn)
             {
-                return new ParticipantLivenessVerificationOutcome(
-                    false, 0m, null, null, "REJECTED", "BEACON.CONSENT_WITHDRAWN",
+                return new CoordinatorLivenessFallbackIssueOutcome(
+                    false, null, null, null, "REJECTED", "BEACON.CONSENT_WITHDRAWN",
                     "Consent has been withdrawn; coordinator liveness fallback is blocked.");
             }
 
@@ -136,8 +136,8 @@ public sealed partial class BeaconConsentService
                 || issuedToken is null
                 || string.IsNullOrWhiteSpace(issuedToken.Jti))
             {
-                return new ParticipantLivenessVerificationOutcome(
-                    false, 0m, null, null, "UNAVAILABLE", "BEACON.LIVENESS_UNAVAILABLE",
+                return new CoordinatorLivenessFallbackIssueOutcome(
+                    false, null, null, null, "UNAVAILABLE", "BEACON.LIVENESS_UNAVAILABLE",
                     issueError ?? "Biometric liveness token issuer is unavailable.");
             }
 
@@ -204,12 +204,12 @@ public sealed partial class BeaconConsentService
                 }),
                 now), ct).ConfigureAwait(false);
 
-            return new ParticipantLivenessVerificationOutcome(
-                true,
-                0m,
-                issuedToken.Token,
-                issuedToken.ExpiresAtUtc,
-                "VERIFIED");
+            return new CoordinatorLivenessFallbackIssueOutcome(
+                Issued: true,
+                FallbackId: stagedFallback.Id,
+                LivenessJti: livenessJti,
+                ExpiresAtUtc: issuedToken.ExpiresAtUtc,
+                Status: "STAGED");
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -269,17 +269,20 @@ public sealed partial class BeaconConsentService
                     "Consent has been withdrawn; coordinator liveness fallback claim is blocked.");
             }
 
-            BeaconCoordinatorLivenessFallback? pending = await _db.CoordinatorLivenessFallbacks
+            List<BeaconCoordinatorLivenessFallback> pendingCandidates = await _db.CoordinatorLivenessFallbacks
                 .Where(f => f.TenantId == tenantKey
                     && f.StudyKey == studyKey
                     && f.SiteKey == authoritativeSite
                     && f.ParticipantKey == participantKey
                     && f.ConsumedAtUtc == null
                     && f.SupersededAtUtc == null)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+            BeaconCoordinatorLivenessFallback? pending = pendingCandidates
                 .OrderByDescending(f => f.IssuedAtUtc)
                 .ThenByDescending(f => f.Id)
-                .FirstOrDefaultAsync(ct)
-                .ConfigureAwait(false);
+                .FirstOrDefault();
 
             if (pending is null)
             {

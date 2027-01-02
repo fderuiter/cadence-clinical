@@ -459,14 +459,32 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
 
         HttpResponseMessage authorizedRes = await staffClient.SendAsync(issueReq, ct);
         authorizedRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        ParticipantLivenessVerificationOutcome? fallbackResult = await authorizedRes.Content.ReadFromJsonAsync<ParticipantLivenessVerificationOutcome>(
-            SingleProductTestHost.PlatformJsonOptions,
-            ct);
-        fallbackResult.Should().NotBeNull();
-        fallbackResult!.Status.Should().Be("VERIFIED");
-        fallbackResult.IsLive.Should().BeTrue();
-        fallbackResult.AntiSpoofScore.Should().Be(0m);
-        fallbackResult.LivenessToken.Should().NotBeNullOrWhiteSpace();
+        string rawIssueJson = await authorizedRes.Content.ReadAsStringAsync(ct);
+        rawIssueJson.Should().NotContain("liveness_token");
+        rawIssueJson.Should().NotContain("livenessToken");
+
+        using (JsonDocument issueDoc = JsonDocument.Parse(rawIssueJson))
+        {
+            issueDoc.RootElement.TryGetProperty("liveness_token", out _).Should().BeFalse();
+            foreach (JsonProperty prop in issueDoc.RootElement.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    string val = prop.Value.GetString() ?? string.Empty;
+                    val.Split('.').Length.Should().NotBe(3, "staff issue receipt must never return a JWT-shaped token");
+                }
+            }
+        }
+
+        CoordinatorLivenessFallbackIssueReceipt? fallbackReceipt = JsonSerializer.Deserialize<CoordinatorLivenessFallbackIssueReceipt>(
+            rawIssueJson,
+            SingleProductTestHost.PlatformJsonOptions);
+        fallbackReceipt.Should().NotBeNull();
+        fallbackReceipt!.Issued.Should().BeTrue();
+        fallbackReceipt.FallbackId.Should().NotBeEmpty();
+        fallbackReceipt.LivenessJti.Should().NotBeNullOrWhiteSpace();
+        fallbackReceipt.ExpiresAtUtc.Should().NotBe(default);
+        fallbackReceipt.Status.Should().Be("STAGED");
 
         // 1c. Participant claims staged fallback ONCE via stateless Cadence.Beacon.Portal BFF proxy, then replay returns 409
         using HttpClient portalParticipantClient = _portalFactory.CreateClient();
@@ -482,7 +500,9 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
         claimedResult!.IsLive.Should().BeTrue();
         claimedResult.AntiSpoofScore.Should().Be(0m);
         claimedResult.Status.Should().Be("VERIFIED");
-        claimedResult.LivenessToken.Should().Be(fallbackResult.LivenessToken);
+        claimedResult.LivenessToken.Should().NotBeNullOrWhiteSpace();
+        claimedResult.ExpiresAtUtc.Should().Be(fallbackReceipt.ExpiresAtUtc);
+        rawIssueJson.Should().NotContain(claimedResult.LivenessToken!);
 
         HttpResponseMessage replayClaimRes = await portalParticipantClient.PostAsJsonAsync(claimPath, new { }, ct);
         replayClaimRes.StatusCode.Should().Be(HttpStatusCode.Conflict);
@@ -545,6 +565,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
             string? captureJti = captureDoc.RootElement.GetProperty("liveness_jti").GetString();
 
             issuedJti.Should().NotBeNullOrWhiteSpace();
+            issuedJti.Should().Be(fallbackReceipt.LivenessJti);
             claimedJti.Should().Be(issuedJti);
             captureJti.Should().Be(issuedJti);
 

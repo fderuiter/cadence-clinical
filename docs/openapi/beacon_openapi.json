@@ -630,7 +630,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Platform_ParticipantLivenessVerificationOutcome"
+                  "$ref": "#/components/schemas/Platform_CoordinatorLivenessFallbackIssueReceipt"
                 }
               }
             }
@@ -1767,6 +1767,35 @@
           }
         }
       },
+      "Platform_CoordinatorLivenessFallbackIssueReceipt": {
+        "required": [
+          "issued",
+          "fallback_id",
+          "liveness_jti",
+          "expires_at_utc",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "issued": {
+            "type": "boolean"
+          },
+          "fallback_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "liveness_jti": {
+            "type": "string"
+          },
+          "expires_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "Platform_DemographicsPayload": {
         "required": [
           "name",
@@ -1914,57 +1943,6 @@
               "string"
             ],
             "format": "int32"
-          }
-        }
-      },
-      "Platform_ParticipantLivenessVerificationOutcome": {
-        "required": [
-          "is_live",
-          "anti_spoof_score",
-          "liveness_token",
-          "expires_at_utc",
-          "status"
-        ],
-        "type": "object",
-        "properties": {
-          "is_live": {
-            "type": "boolean"
-          },
-          "anti_spoof_score": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "liveness_token": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "expires_at_utc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "status": {
-            "type": "string"
-          },
-          "failure_code": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "failure_detail": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },

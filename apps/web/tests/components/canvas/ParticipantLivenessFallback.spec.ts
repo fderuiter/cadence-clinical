@@ -58,9 +58,11 @@ describe("InspectorParticipantDetails: Coordinator Liveness Verification", () =>
 
   it("opens Part 11 SignatureCaptureModal for beacon.consent.liveness_fallback, posts with X-Sig-Token, and shows IANA expiry without exposing raw token", async () => {
     vi.mocked(executionApi.issueCoordinatorLivenessFallback).mockResolvedValue({
+      issued: true,
+      fallback_id: "01950000-0000-7000-8000-000000000901",
+      liveness_jti: "jti-01950000-0000-7000-8000-000000000902",
       expires_at_utc: "2027-01-02T15:45:00Z",
-      status: "VERIFIED",
-      mode: "coordinator_fallback",
+      status: "STAGED",
     });
 
     const wrapper = mount(InspectorParticipantDetails, {

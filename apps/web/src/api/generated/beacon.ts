@@ -513,7 +513,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            "application/json": components["schemas"]["Platform_ParticipantLivenessVerificationOutcome"];
+            "application/json": components["schemas"]["Platform_CoordinatorLivenessFallbackIssueReceipt"];
           };
         };
         /** @description Bad Request */
@@ -882,6 +882,15 @@ export interface components {
       /** Format: uuid */
       tenant_key?: null | string;
     };
+    Platform_CoordinatorLivenessFallbackIssueReceipt: {
+      issued: boolean;
+      /** Format: uuid */
+      fallback_id: string;
+      liveness_jti: string;
+      /** Format: date-time */
+      expires_at_utc: string;
+      status: string;
+    };
     Platform_DemographicsPayload: {
       name: null | string;
       birthdate: null | string;
@@ -913,17 +922,6 @@ export interface components {
       pending_reconsent_revisions: string[];
       /** Format: int32 */
       prior_signed_evidence_count: number | string;
-    };
-    Platform_ParticipantLivenessVerificationOutcome: {
-      is_live: boolean;
-      /** Format: double */
-      anti_spoof_score: number | string;
-      liveness_token: null | string;
-      /** Format: date-time */
-      expires_at_utc: null | string;
-      status: string;
-      failure_code?: null | string;
-      failure_detail?: null | string;
     };
     Platform_ProblemDetails: {
       type?: null | string;

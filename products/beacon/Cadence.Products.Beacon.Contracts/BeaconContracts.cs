@@ -116,6 +116,42 @@ public sealed record CoordinatorLivenessFallbackRequest(
     string Reason);
 
 /// <summary>
+/// Service-layer result of staff coordinator liveness fallback issuance carrying only staging receipt metadata.
+/// The raw single-use liveness token is encrypted and stored server-side for participant claiming and is never returned to staff callers.
+/// </summary>
+/// <param name="Issued">True when the single-use fallback attestation was staged for participant claiming.</param>
+/// <param name="FallbackId">Unique identifier of the staged fallback record when <paramref name="Issued"/> is true.</param>
+/// <param name="LivenessJti">Unique liveness token identifier (<c>jti</c>) for 1:1 audit correlation when <paramref name="Issued"/> is true.</param>
+/// <param name="ExpiresAtUtc">UTC expiry timestamp (15 minutes from issue) when <paramref name="Issued"/> is true.</param>
+/// <param name="Status">Machine-readable issuance status (STAGED, REJECTED, or UNAVAILABLE).</param>
+/// <param name="FailureCode">Optional machine-readable failure code when rejected or unavailable.</param>
+/// <param name="FailureDetail">Optional human-readable guidance when rejected or unavailable.</param>
+public sealed record CoordinatorLivenessFallbackIssueOutcome(
+    bool Issued,
+    Guid? FallbackId,
+    string? LivenessJti,
+    DateTimeOffset? ExpiresAtUtc,
+    string Status,
+    string? FailureCode = null,
+    string? FailureDetail = null);
+
+/// <summary>
+/// HTTP response receipt returned to staff coordinators after staging a single-use liveness fallback attestation.
+/// Intentionally excludes the raw liveness token so it remains server-side until claimed once by the participant.
+/// </summary>
+/// <param name="Issued">True when the fallback attestation was staged for participant claiming.</param>
+/// <param name="FallbackId">Unique identifier of the staged fallback record.</param>
+/// <param name="LivenessJti">Unique liveness token identifier (<c>jti</c>) recorded on the GxP audit trail.</param>
+/// <param name="ExpiresAtUtc">UTC expiry timestamp (15 minutes from issue).</param>
+/// <param name="Status">Machine-readable issuance status (STAGED).</param>
+public sealed record CoordinatorLivenessFallbackIssueReceipt(
+    bool Issued,
+    Guid FallbackId,
+    string LivenessJti,
+    DateTimeOffset ExpiresAtUtc,
+    string Status);
+
+/// <summary>
 /// Request payload for participant-scoped camera liveness verification on the isolated participant edge.
 /// </summary>
 /// <param name="TenantKey">Typed tenant identifier.</param>

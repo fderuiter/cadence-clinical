@@ -33,10 +33,11 @@ export type {
  * live in `./execution/rtsm.ts` and load on demand so cold-boot shell chunks stay lean.
  */
 export interface CoordinatorLivenessFallbackResponse {
-  expires_at_utc?: string;
-  expires_at?: string;
-  mode?: string;
-  status?: string;
+  issued: boolean;
+  fallback_id: string;
+  liveness_jti: string;
+  expires_at_utc: string;
+  status: string;
 }
 
 export interface CoordinatorLivenessFallbackParams {

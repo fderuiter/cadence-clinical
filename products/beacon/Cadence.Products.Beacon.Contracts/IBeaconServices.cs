@@ -129,14 +129,16 @@ public interface IBeaconConsentService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Issues a 15-minute, single-use, scope-bound biometric liveness attestation token in <c>coordinator_fallback</c>
+    /// Stages a 15-minute, single-use, scope-bound biometric liveness attestation token in <c>coordinator_fallback</c>
     /// mode on behalf of an authorized staff coordinator after verifying participant eligibility and consent state.
+    /// Returns only receipt metadata (<c>issued</c>, <c>fallback_id</c>, <c>liveness_jti</c>, <c>expires_at_utc</c>)
+    /// while keeping the raw token encrypted server-side for the participant's single-use claim.
     /// </summary>
     /// <param name="caller">Authenticated staff caller context.</param>
     /// <param name="request">Coordinator fallback issuance request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Liveness attestation outcome carrying a signed <c>coordinator_fallback</c> token or rejection metadata.</returns>
-    Task<ParticipantLivenessVerificationOutcome> IssueCoordinatorLivenessFallbackAsync(
+    /// <returns>Issuance outcome carrying staging receipt metadata or rejection details without exposing the raw token.</returns>
+    Task<CoordinatorLivenessFallbackIssueOutcome> IssueCoordinatorLivenessFallbackAsync(
         GxPCallerContext caller,
         CoordinatorLivenessFallbackRequest request,
         CancellationToken cancellationToken = default);

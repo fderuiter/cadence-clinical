@@ -212,7 +212,6 @@ async function handleSignatureCompleted(
     const response = await issueMutation.mutateAsync({ sigToken, reasonText });
     const rawExpiry =
       response?.expires_at_utc ||
-      response?.expires_at ||
       new Date(Date.now() + 15 * 60 * 1000).toISOString();
     stagedConfirmation.value = {
       expiresDisplay: formatClinicalInstant(rawExpiry, { fallback: rawExpiry }),
@@ -267,14 +266,14 @@ async function handleSignatureCompleted(
   line-height: 1.4;
 }
 .liveness-status--success {
-  background: var(--semantic-color-success-bg-soft, #ecfdf5);
-  color: var(--semantic-color-success-dark, #065f46);
-  border: 1px solid var(--semantic-color-success, #059669);
+  background: var(--semantic-color-success-bg-soft);
+  color: var(--semantic-color-success-dark);
+  border: 1px solid var(--semantic-color-success);
 }
 .liveness-status--error {
-  background: var(--semantic-color-error-bg-soft, #fef2f2);
-  color: var(--semantic-color-error-text-dark, #991b1b);
-  border: 1px solid var(--semantic-color-error, #dc2626);
+  background: var(--semantic-color-error-bg-soft);
+  color: var(--semantic-color-error-text-dark);
+  border: 1px solid var(--semantic-color-error);
 }
 .note {
   margin: 0;

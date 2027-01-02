@@ -395,31 +395,34 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
             CancellationToken.None);
 
         // 1. Participant cannot call coordinator fallback
-        ParticipantLivenessVerificationOutcome participantAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+        CoordinatorLivenessFallbackIssueOutcome participantAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
             participantCaller,
             new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, participantKey, "Participant has no camera on clinic tablet"),
             CancellationToken.None);
-        participantAttempt.IsLive.Should().BeFalse();
+        participantAttempt.Issued.Should().BeFalse();
         participantAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
-        participantAttempt.LivenessToken.Should().BeNull();
+        participantAttempt.FallbackId.Should().BeNull();
+        participantAttempt.LivenessJti.Should().BeNull();
 
         // 1b. Unknown participant is refused
-        ParticipantLivenessVerificationOutcome unknownAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+        CoordinatorLivenessFallbackIssueOutcome unknownAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
             staffCaller,
             new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, unknownParticipantKey, "Unknown participant attempt"),
             CancellationToken.None);
-        unknownAttempt.IsLive.Should().BeFalse();
+        unknownAttempt.Issued.Should().BeFalse();
         unknownAttempt.FailureCode.Should().Be("BEACON.PARTICIPANT_NOT_ENROLLED");
-        unknownAttempt.LivenessToken.Should().BeNull();
+        unknownAttempt.FallbackId.Should().BeNull();
+        unknownAttempt.LivenessJti.Should().BeNull();
 
         // 1c. Site-A coordinator cannot issue fallback for a participant enrolled at Site B
-        ParticipantLivenessVerificationOutcome crossSiteAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+        CoordinatorLivenessFallbackIssueOutcome crossSiteAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
             staffCaller,
             new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, otherSiteParticipantKey, "Cross-site attempt"),
             CancellationToken.None);
-        crossSiteAttempt.IsLive.Should().BeFalse();
+        crossSiteAttempt.Issued.Should().BeFalse();
         crossSiteAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
-        crossSiteAttempt.LivenessToken.Should().BeNull();
+        crossSiteAttempt.FallbackId.Should().BeNull();
+        crossSiteAttempt.LivenessJti.Should().BeNull();
 
         // 1d. Study-wide staff with empty AssignedSites cannot issue fallback without explicit site assignment
         var studyWideNoSitesCaller = new GxPCallerContext(
@@ -431,28 +434,53 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
             IsParticipant: false,
             ParticipantSubject: null,
             DisplayName: "Study Manager");
-        ParticipantLivenessVerificationOutcome studyWideAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+        CoordinatorLivenessFallbackIssueOutcome studyWideAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
             studyWideNoSitesCaller,
             new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, participantKey, "Study-wide caller without explicit site assignment"),
             CancellationToken.None);
-        studyWideAttempt.IsLive.Should().BeFalse();
+        studyWideAttempt.Issued.Should().BeFalse();
         studyWideAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
-        studyWideAttempt.LivenessToken.Should().BeNull();
+        studyWideAttempt.FallbackId.Should().BeNull();
+        studyWideAttempt.LivenessJti.Should().BeNull();
 
-        // 2. Authorized staff issues coordinator fallback token
-        ParticipantLivenessVerificationOutcome fallbackResult = await consent.IssueCoordinatorLivenessFallbackAsync(
+        // 2. Authorized staff stages coordinator fallback receipt (raw token remains server-side)
+        CoordinatorLivenessFallbackIssueOutcome fallbackResult = await consent.IssueCoordinatorLivenessFallbackAsync(
             staffCaller,
             new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, participantKey, "Verified government ID in person at clinic"),
             CancellationToken.None);
 
-        fallbackResult.Status.Should().Be("VERIFIED");
-        fallbackResult.IsLive.Should().BeTrue();
-        fallbackResult.AntiSpoofScore.Should().Be(0m);
-        fallbackResult.LivenessToken.Should().NotBeNullOrWhiteSpace();
+        fallbackResult.Status.Should().Be("STAGED");
+        fallbackResult.Issued.Should().BeTrue();
+        fallbackResult.FallbackId.Should().NotBeNull();
+        fallbackResult.FallbackId!.Value.Should().NotBeEmpty();
+        fallbackResult.LivenessJti.Should().NotBeNullOrWhiteSpace();
         fallbackResult.ExpiresAtUtc.Should().Be(initial.AddMinutes(15));
 
         IReadOnlyList<GxPAuditChainEntry> auditEntries = await audit.GetChainAsync(tenant, cancellationToken: CancellationToken.None);
         auditEntries.Should().Contain(e => e.Action == "LIVENESS_COORDINATOR_FALLBACK_ISSUED");
+
+        // 2b. Participant claims the staged fallback token once; replay is rejected
+        ParticipantLivenessVerificationOutcome claimedFallback = await consent.ClaimCoordinatorLivenessFallbackAsync(
+            participantCaller,
+            tenant,
+            studyKey,
+            participantKey,
+            CancellationToken.None);
+        claimedFallback.IsLive.Should().BeTrue();
+        claimedFallback.Status.Should().Be("VERIFIED");
+        claimedFallback.AntiSpoofScore.Should().Be(0m);
+        claimedFallback.LivenessToken.Should().NotBeNullOrWhiteSpace();
+        claimedFallback.ExpiresAtUtc.Should().Be(initial.AddMinutes(15));
+
+        ParticipantLivenessVerificationOutcome replayClaim = await consent.ClaimCoordinatorLivenessFallbackAsync(
+            participantCaller,
+            tenant,
+            studyKey,
+            participantKey,
+            CancellationToken.None);
+        replayClaim.IsLive.Should().BeFalse();
+        replayClaim.FailureCode.Should().Be("BEACON.LIVENESS_FALLBACK_ALREADY_CONSUMED");
+        replayClaim.LivenessToken.Should().BeNull();
 
         // 3. Token is accepted by SubmitConsentAsync and records fallback mode + coordinator actor (not score 1.0)
         ParticipantComprehensionAttemptOutcome comp = await consent.SubmitComprehensionAttemptAsync(
@@ -480,7 +508,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
                 "v1.0",
                 "en",
                 ComprehensionAttestationToken: comp.AttestationToken!,
-                LivenessAttestationToken: fallbackResult.LivenessToken!,
+                LivenessAttestationToken: claimedFallback.LivenessToken!,
                 SigningIntent: "I voluntarily consent",
                 DocumentDigestSha256: SampleDigest),
             CancellationToken.None);
@@ -506,11 +534,11 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
 
         // 4. Withdrawn participant cannot receive fallback token
         await consent.WithdrawConsentAsync(participantCaller, tenant, studyKey, participantKey, "Withdrawing", CancellationToken.None);
-        ParticipantLivenessVerificationOutcome withdrawnAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+        CoordinatorLivenessFallbackIssueOutcome withdrawnAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
             staffCaller,
             new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, participantKey, "Retry after withdrawal"),
             CancellationToken.None);
-        withdrawnAttempt.IsLive.Should().BeFalse();
+        withdrawnAttempt.Issued.Should().BeFalse();
         withdrawnAttempt.FailureCode.Should().Be("BEACON.CONSENT_WITHDRAWN");
     }
 

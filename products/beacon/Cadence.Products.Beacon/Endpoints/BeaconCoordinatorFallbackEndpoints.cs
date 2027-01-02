@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -46,7 +47,7 @@ public static class BeaconCoordinatorFallbackEndpoints
                 IssueCoordinatorLivenessFallbackAsync)
             .RequireGxPCapability("beacon.consent.manage")
             .RequireGxPProductSignature("beacon.consent.liveness_fallback", static http => http.Request.Path.Value ?? string.Empty)
-            .Produces<ParticipantLivenessVerificationOutcome>(StatusCodes.Status200OK)
+            .Produces<CoordinatorLivenessFallbackIssueReceipt>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -108,10 +109,44 @@ public static class BeaconCoordinatorFallbackEndpoints
             new ClinicalParticipantId(participantKey),
             body.Reason);
 
-        ParticipantLivenessVerificationOutcome outcome = await consentService
+        CoordinatorLivenessFallbackIssueOutcome outcome = await consentService
             .IssueCoordinatorLivenessFallbackAsync(caller, request, cancellationToken)
             .ConfigureAwait(false);
 
-        return BeaconParticipantConsentEndpoints.MapLivenessResult(outcome);
+        return MapIssueResult(outcome);
+    }
+
+    private static IResult MapIssueResult(CoordinatorLivenessFallbackIssueOutcome outcome)
+    {
+        if (outcome.Issued
+            && outcome.FallbackId.HasValue
+            && outcome.ExpiresAtUtc.HasValue
+            && !string.IsNullOrWhiteSpace(outcome.LivenessJti))
+        {
+            return TypedResults.Ok(new CoordinatorLivenessFallbackIssueReceipt(
+                Issued: true,
+                FallbackId: outcome.FallbackId.Value,
+                LivenessJti: outcome.LivenessJti,
+                ExpiresAtUtc: outcome.ExpiresAtUtc.Value,
+                Status: outcome.Status));
+        }
+
+        int statusCode = outcome.FailureCode switch
+        {
+            "BEACON.SCOPE_DENIED" or "BEACON.CONSENT_WITHDRAWN" or "BEACON.PARTICIPANT_INELIGIBLE" => StatusCodes.Status403Forbidden,
+            "BEACON.PARTICIPANT_NOT_ENROLLED" => StatusCodes.Status404NotFound,
+            "BEACON.LIVENESS_UNAVAILABLE" => StatusCodes.Status503ServiceUnavailable,
+            _ => StatusCodes.Status400BadRequest,
+        };
+
+        return TypedResults.Problem(
+            statusCode: statusCode,
+            title: outcome.FailureCode ?? "BEACON.LIVENESS_FAILED",
+            detail: outcome.FailureDetail ?? "Coordinator liveness fallback issuance failed.",
+            extensions: new Dictionary<string, object?>
+            {
+                ["issued"] = outcome.Issued,
+                ["status"] = outcome.Status,
+            });
     }
 }
