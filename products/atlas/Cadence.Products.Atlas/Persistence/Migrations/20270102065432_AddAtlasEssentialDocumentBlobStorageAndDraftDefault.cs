@@ -90,7 +90,7 @@ public partial class AddAtlasEssentialDocumentBlobStorageAndDraftDefault : Migra
             DO $$
             DECLARE
                 rec RECORD;
-                v_reason CONSTANT text := 'Migration 20270102065432: downgraded legacy pre-Part-11 essential document lacking verified blob and server-issued sign-off to LEGACY_UNVERIFIED and cleared unverified signature fields.';
+                v_reason CONSTANT text := 'Migration 20270102065432: downgraded legacy pre-Part-11 essential document lacking verified blob and server-issued sign-off to LEGACY_UNVERIFIED and cleared unverified signature fields.'; -- deid-ignore: EF Core migration timestamp ID, not a telephone/fax number
                 v_actor CONSTANT text := 'migration:20270102065432_AddAtlasEssentialDocumentBlobStorageAndDraftDefault';
                 v_action CONSTANT text := 'MIGRATE_DOWNGRADE_LEGACY_UNVERIFIED_DOCUMENT';
                 v_entity_name CONSTANT text := 'AtlasEssentialDocumentRecord';
