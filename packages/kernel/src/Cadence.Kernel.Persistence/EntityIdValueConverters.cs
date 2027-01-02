@@ -169,3 +169,18 @@ public class ClinicalNotificationSubscriptionIdValueConverter() : ValueConverter
     id => id.Value,
     guid => new Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId(guid)
 );
+
+public class VisitIdValueConverter() : ValueConverter<Cadence.Kernel.Clinical.VisitId, Guid>(
+    id => id.Value,
+    guid => new Cadence.Kernel.Clinical.VisitId(guid)
+);
+
+public class EncounterIdValueConverter() : ValueConverter<Cadence.Kernel.Clinical.EncounterId, Guid>(
+    id => id.Value,
+    guid => new Cadence.Kernel.Clinical.EncounterId(guid)
+);
+
+public class ParticipationIdValueConverter() : ValueConverter<Cadence.Kernel.Clinical.ParticipationId, Guid>(
+    id => id.Value,
+    guid => new Cadence.Kernel.Clinical.ParticipationId(guid)
+);

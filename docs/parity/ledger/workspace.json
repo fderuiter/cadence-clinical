@@ -1948,25 +1948,37 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
-    "target_phase": "Stage D candidate",
+    "target_phase": null,
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Application/Evidence/CollectionCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Domain/Entities/Observation.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationGroupCommandHandler.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/ObservationGroupMultiAggregateRule.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/KernelObservationHierarchyRecords.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelObservationHierarchyEndpoints.cs",
+      "apps/web/src/components/observation/ObservationGroupHierarchySection.vue",
+      "apps/web/src/views/ObservationView.vue"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelCollectionPostgresTests.cs"
+      "tests/Cadence.UnitTests/Kernel/ObservationParityTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelObservationHierarchyHostPostgresTests.cs",
+      "apps/web/tests/views/ObservationView.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Atomic saves group observations under a collection. Recursive observation groups and cycle rejection are absent.",
+    "adr_refs": [
+      "ADR-KERNEL-20270102-observation-history-and-scope-disclosure-contract"
+    ],
+    "amb_refs": [
+      "WORK-AMB-716"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -1980,30 +1992,36 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
-    "target_phase": "Stage D candidate",
+    "target_phase": null,
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Evidence/CollectionCommandHandlers.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Configurations/ClinicalEncounterConfigurations.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Migrations/20270102145103_AddObservationGroupsAndPersistedEncounters.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/KernelObservationHierarchyRecords.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelObservationHierarchyEndpoints.cs",
+      "apps/web/src/components/observation/ObservationSummaryList.vue"
     ],
     "test_evidence": [
-      "apps/web/tests/views/ObservationView.spec.ts",
-      "tests/Cadence.IntegrationTests/Kernel/KernelCollectionPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs"
+      "tests/Cadence.UnitTests/Kernel/ObservationParityTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelObservationHierarchyHostPostgresTests.cs",
+      "apps/web/tests/views/ObservationView.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Observations bind authorized enrollment. Prove encounter subject derivation and conflicting subject handling.",
+    "adr_refs": [
+      "ADR-KERNEL-20270102-observation-history-and-scope-disclosure-contract"
+    ],
+    "amb_refs": [
+      "WORK-AMB-716"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -2053,28 +2071,36 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
-    "target_phase": "Stage D candidate",
+    "target_phase": null,
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Api/KernelObservationHierarchyEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/KernelObservationHierarchyRecords.cs",
+      "apps/web/src/api/kernel/observations.transport.ts",
+      "apps/web/src/composables/useObservationHierarchy.ts",
+      "apps/web/src/components/observation/ObservationRevisionAnchorBar.vue"
     ],
     "test_evidence": [
-      "apps/web/tests/views/ObservationView.spec.ts",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs"
+      "tests/Cadence.UnitTests/Kernel/ObservationParityTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelObservationHierarchyHostPostgresTests.cs",
+      "apps/web/tests/views/ObservationView.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Authorized reads include revisions. Exact intermediate predecessor-only projection and retained historical payloads need evidence.",
+    "adr_refs": [
+      "ADR-KERNEL-20270102-observation-history-and-scope-disclosure-contract"
+    ],
+    "amb_refs": [
+      "WORK-AMB-716"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

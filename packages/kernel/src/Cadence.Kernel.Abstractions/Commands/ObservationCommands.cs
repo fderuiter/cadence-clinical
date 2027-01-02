@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Clinical;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Tenancy;
@@ -30,7 +31,13 @@ namespace Cadence.Kernel.Commands;
     nameof(ObservationErrors.ValueInvalid),
     nameof(ObservationErrors.ObservedAtInvalid),
     nameof(ObservationErrors.Locked),
-    nameof(ObservationErrors.ParticipantWithdrawn))]
+    nameof(ObservationErrors.ParticipantWithdrawn),
+    nameof(ObservationErrors.GroupCycleDetected),
+    nameof(ObservationErrors.GroupParentUnknown),
+    nameof(ObservationErrors.GroupParentNotGroup),
+    nameof(ObservationErrors.GroupParentEnrollmentMismatch),
+    nameof(ObservationErrors.EncounterUnknown),
+    nameof(ObservationErrors.EncounterSubjectMismatch))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RecordObservation(
     TenantId TenantId,
@@ -41,7 +48,63 @@ public sealed record RecordObservation(
     DateTimeOffset ObservedAt,
     string IdempotencyKey,
     string ReasonForChange,
-    string? ObservedAtTimeZone = null) : ICommand<ObservationState>;
+    string? ObservedAtTimeZone = null,
+    EncounterId? EncounterId = null,
+    ObservationId? ParentGroupId = null,
+    ParticipantId? SubmittedParticipantId = null) : ICommand<ObservationState>;
+
+/// <summary>
+/// Atomically records a valueless parent observation group and its typed child members or nested child groups
+/// (<c>WORK-FEAT-755</c>), rejecting any self-reference or descendant cycle with
+/// <see cref="ObservationErrors.GroupCycleDetected"/>.
+/// </summary>
+[KernelCapability("observation.record", VerbClass.Execute, Resource = nameof(RecordObservationGroup.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
+[RaisesKernelErrors(
+    typeof(ObservationErrors),
+    nameof(ObservationErrors.EnrollmentUnknown),
+    nameof(ObservationErrors.ValueInvalid),
+    nameof(ObservationErrors.ObservedAtInvalid),
+    nameof(ObservationErrors.Locked),
+    nameof(ObservationErrors.ParticipantWithdrawn),
+    nameof(ObservationErrors.GroupCycleDetected),
+    nameof(ObservationErrors.GroupParentUnknown),
+    nameof(ObservationErrors.GroupParentNotGroup),
+    nameof(ObservationErrors.GroupParentEnrollmentMismatch),
+    nameof(ObservationErrors.GroupMembersRequired),
+    nameof(ObservationErrors.EncounterUnknown),
+    nameof(ObservationErrors.EncounterSubjectMismatch))]
+[NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
+public sealed record RecordObservationGroup(
+    TenantId TenantId,
+    ObservationId GroupObservationId,
+    EnrollmentId EnrollmentId,
+    ConceptRef Concept,
+    DateTimeOffset ObservedAt,
+    IReadOnlyList<ObservationGroupMemberInput> Members,
+    string IdempotencyKey,
+    string ReasonForChange,
+    string? ObservedAtTimeZone = null,
+    ObservationId? ParentGroupId = null,
+    EncounterId? EncounterId = null,
+    ParticipantId? SubmittedParticipantId = null) : ICommand<ObservationGroupState>;
+
+/// <summary>One child member or nested child group submitted under <see cref="RecordObservationGroup"/>.</summary>
+public sealed record ObservationGroupMemberInput(
+    ObservationId ObservationId,
+    ConceptRef Concept,
+    ObservationValue? Value = null,
+    DateTimeOffset? ObservedAt = null,
+    string? ObservedAtTimeZone = null,
+    bool IsGroup = false,
+    ObservationId? ParentGroupId = null,
+    IReadOnlyList<ObservationGroupMemberInput>? Members = null);
+
+/// <summary>Result of atomically recording an observation group and all its descendant members.</summary>
+public sealed record ObservationGroupState(
+    ObservationState Group,
+    IReadOnlyList<ObservationState> Members);
 
 /// <summary>
 /// Corrects an observation's value (K-FACT-1): a new revision supersedes the current one, with the reason for change.
@@ -86,7 +149,10 @@ public sealed record ObservationState(
     ConceptRef Concept,
     ObservationValue Value,
     long Version,
-    int Revision);
+    int Revision,
+    bool IsGroup = false,
+    ObservationId? ParentGroupId = null,
+    EncounterId? EncounterId = null);
 
 /// <summary>Errors raised by the observation commands (spec §8.1, ADR-2620).</summary>
 public static class ObservationErrors
@@ -117,7 +183,43 @@ public static class ObservationErrors
     public static readonly KernelError ParticipantWithdrawn =
         new("K.Observation.ParticipantWithdrawn", 409, "The participant is withdrawn; no new data is captured for this enrollment.");
 
+    public static readonly KernelError GroupCycleDetected =
+        new("K.Observation.GroupCycleDetected", 422, "Observation group membership cannot contain a cycle.");
+
+    public static readonly KernelError GroupParentUnknown =
+        new("K.Observation.GroupParentUnknown", 404, "The specified parent observation group does not exist.");
+
+    public static readonly KernelError GroupParentNotGroup =
+        new("K.Observation.GroupParentNotGroup", 422, "The specified parent observation is not an observation group.");
+
+    public static readonly KernelError GroupParentEnrollmentMismatch =
+        new("K.Observation.GroupParentEnrollmentMismatch", 422, "The specified parent observation group belongs to a different enrollment, study, or tenant.");
+
+    public static readonly KernelError GroupMembersRequired =
+        new("K.Observation.GroupMembersRequired", 422, "An observation group must contain at least one member or nested group.");
+
+    public static readonly KernelError EncounterUnknown =
+        new("K.Observation.EncounterUnknown", 404, "The specified clinical encounter does not exist.");
+
+    public static readonly KernelError EncounterSubjectMismatch =
+        new("K.Observation.EncounterSubjectMismatch", 422, "The clinical encounter belongs to a different participant than the enrollment.");
+
     /// <summary>Every observation error, for the API's documented problem set.</summary>
     public static IReadOnlyList<KernelError> All { get; } =
-        [ValueInvalid, ObservedAtInvalid, EnrollmentUnknown, ValueUnchanged, VersionStale, Locked, ParticipantWithdrawn];
+    [
+        ValueInvalid,
+        ObservedAtInvalid,
+        EnrollmentUnknown,
+        ValueUnchanged,
+        VersionStale,
+        Locked,
+        ParticipantWithdrawn,
+        GroupCycleDetected,
+        GroupParentUnknown,
+        GroupParentNotGroup,
+        GroupParentEnrollmentMismatch,
+        GroupMembersRequired,
+        EncounterUnknown,
+        EncounterSubjectMismatch,
+    ];
 }

@@ -5,7 +5,9 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Clinical;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Domain.Clinical;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
 using Cadence.Kernel.Evidence;
@@ -29,6 +31,16 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
 {
     public async Task<CommandResult<ObservationState>> HandleAsync(RecordObservation command, ICommandContext context, CancellationToken cancellationToken)
     {
+        if (command.ParentGroupId is { } parentGroupId)
+        {
+            if (parentGroupId == command.ObservationId)
+            {
+                return ObservationErrors.GroupCycleDetected;
+            }
+
+            await context.Work.LockAsync<Observation>(parentGroupId, cancellationToken).ConfigureAwait(false);
+        }
+
         if (await context.Work.ExistsAsync<Observation>(command.ObservationId, cancellationToken).ConfigureAwait(false))
         {
             return KernelErrors.AlreadyExists;
@@ -56,6 +68,26 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
             return refused;
         }
 
+        if (command.ParentGroupId is { } checkedParentId
+            && await ValidateParentGroupAsync(context.Work, enrollment, checkedParentId, new HashSet<ObservationId> { command.ObservationId }, cancellationToken).ConfigureAwait(false) is { } parentError)
+        {
+            return parentError;
+        }
+
+        var subjectResolution = await ResolveEncounterSubjectAsync(
+            context.Work,
+            enrollment,
+            command.EncounterId,
+            command.SubmittedParticipantId,
+            command.ReasonForChange,
+            cancellationToken).ConfigureAwait(false);
+        if (!subjectResolution.IsSuccess)
+        {
+            return subjectResolution.Error!;
+        }
+
+        var (authoritativeParticipantId, reasonForChange) = subjectResolution.Value;
+
         if (ObservationValue.CallerProblemOf(command.Value) is { } callerProblem)
         {
             return ObservationErrors.ValueInvalid.WithMessage(callerProblem);
@@ -65,15 +97,17 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
             command.ObservationId,
             command.TenantId,
             enrollment.Id,
-            enrollment.ParticipantId,
+            authoritativeParticipantId,
             enrollment.StudyId,
             command.Concept,
             command.Value,
             command.ObservedAt,
-            command.ReasonForChange,
+            reasonForChange,
             context.Actor.Id,
             context.RecordedAt,
-            command.ObservedAtTimeZone);
+            command.ObservedAtTimeZone,
+            parentGroupId: command.ParentGroupId,
+            encounterId: command.EncounterId);
         if (recorded.Value is not { } observation)
         {
             return recorded.Error!;
@@ -95,6 +129,100 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
 
         // A new aggregate is stamped at version 1 when the pipeline commits.
         return ObservationStates.Of(observation, version: 1);
+    }
+
+    internal static async Task<CommandResult<(ParticipantId ParticipantId, string ReasonForChange)>> ResolveEncounterSubjectAsync(
+        IKernelUnitOfWork work,
+        Enrollment enrollment,
+        EncounterId? encounterId,
+        ParticipantId? submittedParticipantId,
+        string reasonForChange,
+        CancellationToken cancellationToken)
+    {
+        if (encounterId is not { } id)
+        {
+            return CommandResult<(ParticipantId, string)>.Success((enrollment.ParticipantId, reasonForChange));
+        }
+
+        var encounter = await work.ReadAsync<ClinicalEncounter>(id, cancellationToken).ConfigureAwait(false);
+        if (encounter is null || encounter.IsVoided || encounter.TenantId != enrollment.TenantId)
+        {
+            return ObservationErrors.EncounterUnknown;
+        }
+
+        if (encounter.ParticipantId != enrollment.ParticipantId)
+        {
+            return ObservationErrors.EncounterSubjectMismatch;
+        }
+
+        var authoritativeParticipantId = encounter.ParticipantId;
+        if (submittedParticipantId is { } submitted && !submitted.IsEmpty && submitted != authoritativeParticipantId)
+        {
+            reasonForChange = string.IsNullOrWhiteSpace(reasonForChange)
+                ? "Encounter subject reconciled to authoritative encounter patient."
+                : $"{reasonForChange.Trim()} [Encounter subject reconciled to authoritative encounter patient]";
+        }
+
+        return CommandResult<(ParticipantId, string)>.Success((authoritativeParticipantId, reasonForChange));
+    }
+
+    internal static async Task<KernelError?> ValidateParentGroupAsync(
+        IKernelUnitOfWork work,
+        Enrollment enrollment,
+        ObservationId parentGroupId,
+        IReadOnlySet<ObservationId> proposedIds,
+        CancellationToken cancellationToken)
+    {
+        if (proposedIds.Contains(parentGroupId))
+        {
+            return ObservationErrors.GroupCycleDetected;
+        }
+
+        var parent = await work.ReadHeadAsync<Observation>(parentGroupId, cancellationToken).ConfigureAwait(false);
+        if (parent is null)
+        {
+            return ObservationErrors.GroupParentUnknown;
+        }
+
+        if (parent.TenantId != enrollment.TenantId
+            || parent.StudyId != enrollment.StudyId
+            || parent.EnrollmentId != enrollment.Id)
+        {
+            return ObservationErrors.GroupParentEnrollmentMismatch;
+        }
+
+        if (!parent.IsGroup)
+        {
+            return ObservationErrors.GroupParentNotGroup;
+        }
+
+        var seen = new HashSet<ObservationId> { parent.Id };
+        var cursor = parent.ParentGroupId;
+        int hops = 0;
+        while (cursor is { } ancestorId && hops++ < 64)
+        {
+            if (proposedIds.Contains(ancestorId) || !seen.Add(ancestorId))
+            {
+                return ObservationErrors.GroupCycleDetected;
+            }
+
+            var ancestor = await work.ReadHeadAsync<Observation>(ancestorId, cancellationToken).ConfigureAwait(false);
+            if (ancestor is null)
+            {
+                break;
+            }
+
+            if (ancestor.TenantId != enrollment.TenantId
+                || ancestor.StudyId != enrollment.StudyId
+                || ancestor.EnrollmentId != enrollment.Id)
+            {
+                return ObservationErrors.GroupParentEnrollmentMismatch;
+            }
+
+            cursor = ancestor.ParentGroupId;
+        }
+
+        return null;
     }
 }
 
@@ -224,8 +352,17 @@ internal static class ObservationStates
 {
     public static CommandResult<ObservationState> Of(Observation observation, long version) =>
         CommandResult<ObservationState>.Success(new ObservationState(
-            observation.Id, observation.EnrollmentId, observation.ParticipantId, observation.StudyId, observation.Concept,
-            observation.Value, version, observation.Revisions.Max(r => r.Number)));
+            observation.Id,
+            observation.EnrollmentId,
+            observation.ParticipantId,
+            observation.StudyId,
+            observation.Concept,
+            observation.Value,
+            version,
+            observation.Revisions.Max(r => r.Number),
+            observation.IsGroup,
+            observation.ParentGroupId,
+            observation.EncounterId));
 }
 
 /// <summary>Registers the observation command handlers (spec §8.1, ADR-2620).</summary>
@@ -235,6 +372,7 @@ public static class ObservationServiceCollectionExtensions
     public static IServiceCollection AddKernelObservationHandlers(this IServiceCollection services)
     {
         services.AddTransient<ICommandHandler<RecordObservation, ObservationState>, RecordObservationHandler>();
+        services.AddTransient<ICommandHandler<RecordObservationGroup, ObservationGroupState>, RecordObservationGroupHandler>();
         services.AddTransient<ICommandHandler<CorrectObservation, ObservationState>, CorrectObservationHandler>();
         return services;
     }

@@ -27,20 +27,35 @@ export type KernelObservationLock = Omit<
 };
 export type KernelObservation = Omit<
   GeneratedKernelObservation,
-  "locks" | "sdv_required" | "medical_review_required"
+  "locks" | "sdv_required" | "medical_review_required" | "is_group"
 > & {
   locks: KernelObservationLock[];
   sdv_required?: boolean;
   medical_review_required?: boolean;
+  is_group?: boolean;
 };
-export type KernelObservationState =
-  KernelSchemas["Kernel_KernelObservationStateResponse"];
+export type KernelObservationState = Omit<
+  KernelSchemas["Kernel_KernelObservationStateResponse"],
+  "is_group"
+> & {
+  is_group?: boolean;
+};
 export type KernelObservationRevision =
   KernelSchemas["Kernel_ObservationRevisionView"];
 export type KernelObservationAuditEntry =
   KernelSchemas["Kernel_ObservationAuditView"];
 export type KernelAssertionState =
   KernelSchemas["Kernel_KernelAssertionStateResponse"];
+export type KernelObservationHistory =
+  KernelSchemas["Kernel_KernelObservationHistoryResponse"];
+export type KernelObservationGroupMembers =
+  KernelSchemas["Kernel_KernelObservationGroupMembersResponse"];
+export type KernelObservationGroupMember =
+  KernelSchemas["Kernel_KernelObservationGroupMemberResponse"];
+export type KernelObservationEncounterSummary =
+  KernelSchemas["Kernel_KernelObservationEncounterSummaryResponse"];
+export type KernelEncounterObservations =
+  KernelSchemas["Kernel_KernelEncounterObservationsResponse"];
 
 /** Source data verification of one observation's current revision (`VerifyObservation`). */
 export interface KernelObservationVerification {
@@ -136,6 +151,24 @@ export function describeAssertionError(
 export const kernelObservationsApi = {
   /** One observation with its revisions, the locks covering it, the assertions about it and its kernel audit trail (GET /api/v1/kernel/observations/{observationRef}). */
   getObservation: lazyKernelAction(loadRouteTransport, "executeGetObservation"),
+
+  /** Predecessor-only revision history of an observation, optionally anchored at revision N via `@N` or `asOfRevision` (GET /api/v1/kernel/observations/{observationRef}/history). */
+  getObservationHistory: lazyKernelAction(
+    loadRouteTransport,
+    "executeGetObservationHistory"
+  ),
+
+  /** Descendant members and nested child groups of an observation group (GET /api/v1/kernel/observations/{observationRef}/members). */
+  getObservationGroupMembers: lazyKernelAction(
+    loadRouteTransport,
+    "executeGetObservationGroupMembers"
+  ),
+
+  /** Observations associated with a persisted clinical encounter (GET /api/v1/kernel/encounters/{encounterRef}/observations). */
+  getEncounterObservations: lazyKernelAction(
+    loadRouteTransport,
+    "executeGetEncounterObservations"
+  ),
 
   /**
    * Corrects an observation's value (POST /api/v1/kernel/observations/{observationRef}/corrections). The promise

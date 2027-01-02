@@ -174,6 +174,101 @@ public sealed class ObservationParityTests
         (await _service.CountObservationsAsync(defaultFilter, noGrants, ct)).Error.Should().Be(ObservationParityErrors.Unauthorized);
     }
 
+    [Fact]
+    public void WorkFeat755_RecordGroup_CreatesValuelessContainerAndLinksChildMembers()
+    {
+        var enrollmentId = EnrollmentId.New();
+        var participantId = ParticipantId.New();
+        var studyId = StudyId.New();
+        var panelConcept = new ConceptRef(ConceptId.New(), 1);
+        var systolicConcept = new ConceptRef(ConceptId.New(), 1);
+
+        var groupResult = Observation.RecordGroup(
+            ObservationId.New(),
+            _tenant,
+            enrollmentId,
+            participantId,
+            studyId,
+            panelConcept,
+            Now.AddMinutes(-10),
+            "Vitals panel capture",
+            "crc@site.test",
+            Now);
+
+        groupResult.IsSuccess.Should().BeTrue();
+        var group = groupResult.Value!;
+        group.IsGroup.Should().BeTrue();
+        group.Value.Should().Be(new MissingValue(NullFlavor.NotApplicable));
+        group.ParentGroupId.Should().BeNull();
+
+        var childResult = Observation.Record(
+            ObservationId.New(),
+            _tenant,
+            enrollmentId,
+            participantId,
+            studyId,
+            systolicConcept,
+            new QuantityValue(122m, "mm[Hg]"),
+            Now.AddMinutes(-10),
+            "Systolic member",
+            "crc@site.test",
+            Now,
+            parentGroupId: group.Id);
+
+        childResult.IsSuccess.Should().BeTrue();
+        childResult.Value!.IsGroup.Should().BeFalse();
+        childResult.Value.ParentGroupId.Should().Be(group.Id);
+    }
+
+    [Fact]
+    public void WorkFeat756_ObservationLinkedToEncounter_PreservesEncounterIdAndAuthoritativeParticipant()
+    {
+        var encounterId = Cadence.Kernel.Clinical.EncounterId.New();
+        var authoritativeParticipant = ParticipantId.New();
+        var obsResult = Observation.Record(
+            ObservationId.New(),
+            _tenant,
+            EnrollmentId.New(),
+            authoritativeParticipant,
+            StudyId.New(),
+            new ConceptRef(ConceptId.New(), 1),
+            new QuantityValue(98.6m, "[degF]"),
+            Now.AddMinutes(-5),
+            "Encounter-linked temperature",
+            "crc@site.test",
+            Now,
+            encounterId: encounterId);
+
+        obsResult.IsSuccess.Should().BeTrue();
+        obsResult.Value!.EncounterId.Should().Be(encounterId);
+        obsResult.Value.ParticipantId.Should().Be(authoritativeParticipant);
+    }
+
+    [Fact]
+    public void WorkFeat758_MultiRevisionObservation_PreservesOrderedPredecessorChain()
+    {
+        var obs = Observation.Record(
+            ObservationId.New(),
+            _tenant,
+            EnrollmentId.New(),
+            ParticipantId.New(),
+            StudyId.New(),
+            new ConceptRef(ConceptId.New(), 1),
+            new QuantityValue(182m, "mm[Hg]"),
+            Now.AddHours(-3),
+            "Initial entry",
+            "crc@site.test",
+            Now.AddHours(-3)).Value!;
+
+        obs.Correct(new QuantityValue(140m, "mm[Hg]"), "First correction", "crc@site.test", Now.AddHours(-2)).Should().BeNull();
+        obs.Correct(new QuantityValue(126m, "mm[Hg]"), "Second correction", "crc@site.test", Now.AddHours(-1)).Should().BeNull();
+
+        obs.Revisions.Select(r => r.Number).Should().Equal(1, 2, 3);
+        var asOf2 = obs.Revisions.Where(r => r.Number <= 2).OrderBy(r => r.Number).ToList();
+        asOf2.Should().HaveCount(2);
+        asOf2[^1].Value.Should().Be(new QuantityValue(140m, "mm[Hg]"));
+    }
+
     private sealed class InMemoryObservationParityStore : IObservationParityStore
     {
         private readonly Dictionary<ObservationId, ManagedObservationEntry> _entries = [];

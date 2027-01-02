@@ -130,7 +130,7 @@
             }
           },
           "404": {
-            "description": "Not Found. Kernel errors: \u0060K.Observation.EnrollmentUnknown\u0060.",
+            "description": "Not Found. Kernel errors: \u0060K.Observation.EncounterUnknown\u0060, \u0060K.Observation.EnrollmentUnknown\u0060, \u0060K.Observation.GroupParentUnknown\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -150,7 +150,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.EncounterSubjectMismatch\u0060, \u0060K.Observation.GroupCycleDetected\u0060, \u0060K.Observation.GroupParentEnrollmentMismatch\u0060, \u0060K.Observation.GroupParentNotGroup\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -184,7 +184,15 @@
             "status": 403
           },
           {
+            "code": "K.Observation.EncounterUnknown",
+            "status": 404
+          },
+          {
             "code": "K.Observation.EnrollmentUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Observation.GroupParentUnknown",
             "status": 404
           },
           {
@@ -221,6 +229,22 @@
           },
           {
             "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.EncounterSubjectMismatch",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupCycleDetected",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupParentEnrollmentMismatch",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupParentNotGroup",
             "status": 422
           },
           {
@@ -769,6 +793,335 @@
         ]
       }
     },
+    "/api/v1/kernel/observations/groups": {
+      "post": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Atomically records a valueless observation group and its typed child members or nested groups (observation.record).",
+        "operationId": "KernelRecordObservationGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelRecordObservationGroupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelObservationGroupStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Observation.EncounterUnknown\u0060, \u0060K.Observation.EnrollmentUnknown\u0060, \u0060K.Observation.GroupParentUnknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Observation.ParticipantWithdrawn\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.EncounterSubjectMismatch\u0060, \u0060K.Observation.GroupCycleDetected\u0060, \u0060K.Observation.GroupMembersRequired\u0060, \u0060K.Observation.GroupParentEnrollmentMismatch\u0060, \u0060K.Observation.GroupParentNotGroup\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Observation.EncounterUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Observation.EnrollmentUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Observation.GroupParentUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Observation.ParticipantWithdrawn",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.EncounterSubjectMismatch",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupCycleDetected",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupMembersRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupParentEnrollmentMismatch",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.GroupParentNotGroup",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.ObservedAtInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.ValueInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/observations/{observationRef}/members": {
+      "get": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Lists the descendant members and nested child groups of an observation group.",
+        "operationId": "KernelListObservationGroupMembers",
+        "parameters": [
+          {
+            "name": "observationRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelObservationGroupMembersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/observations/{observationRef}/history": {
+      "get": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Returns the predecessor-only revision history of an observation, optionally anchored at revision N via @N or asOfRevision.",
+        "operationId": "KernelGetObservationHistory",
+        "parameters": [
+          {
+            "name": "observationRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOfRevision",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelObservationHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/assertions/{assertionRef}/retraction": {
       "post": {
         "tags": [
@@ -940,6 +1293,91 @@
             "status": 423
           }
         ]
+      }
+    },
+    "/api/v1/kernel/encounters/{encounterRef}/observations": {
+      "get": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Lists observations associated with a persisted clinical encounter, filtered by caller visibility and blinding.",
+        "operationId": "KernelListEncounterObservations",
+        "parameters": [
+          {
+            "name": "encounterRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelEncounterObservationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/kernel/enrollments/screen": {
@@ -1713,6 +2151,112 @@
           }
         }
       },
+      "Kernel_KernelEncounterObservationItemResponse": {
+        "required": [
+          "ref",
+          "enrollment_ref",
+          "participant_ref",
+          "concept",
+          "value",
+          "observed_at",
+          "version",
+          "revision",
+          "is_group",
+          "parent_group_ref"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "participant_ref": {
+            "type": "string"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Kernel_ObservationValue"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "is_group": {
+            "type": "boolean"
+          },
+          "parent_group_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "observed_offset_minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelEncounterObservationsResponse": {
+        "required": [
+          "encounter",
+          "items",
+          "total_count"
+        ],
+        "type": "object",
+        "properties": {
+          "encounter": {
+            "$ref": "#/components/schemas/Kernel_KernelObservationEncounterSummaryResponse"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelEncounterObservationItemResponse"
+            }
+          },
+          "total_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "Kernel_KernelEnrollmentStateResponse": {
         "required": [
           "ref",
@@ -1768,6 +2312,249 @@
           },
           "content_hash": {
             "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelObservationEncounterSummaryResponse": {
+        "required": [
+          "encounter_ref",
+          "participant_ref",
+          "encounter_type",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "encounter_ref": {
+            "type": "string"
+          },
+          "participant_ref": {
+            "type": "string"
+          },
+          "encounter_type": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Kernel_KernelObservationGroupMemberRequest": {
+        "required": [
+          "observation_id",
+          "concept"
+        ],
+        "type": "object",
+        "properties": {
+          "observation_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_ObservationValue"
+              }
+            ]
+          },
+          "observed_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_group": {
+            "type": "boolean",
+            "default": false
+          },
+          "parent_group_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "members": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelObservationGroupMemberRequest"
+            }
+          }
+        }
+      },
+      "Kernel_KernelObservationGroupMemberResponse": {
+        "required": [
+          "ref",
+          "parent_group_ref",
+          "enrollment_ref",
+          "participant_ref",
+          "concept",
+          "value",
+          "observed_at",
+          "version",
+          "revision",
+          "is_group",
+          "depth"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "parent_group_ref": {
+            "type": "string"
+          },
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "participant_ref": {
+            "type": "string"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Kernel_ObservationValue"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "is_group": {
+            "type": "boolean"
+          },
+          "depth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "observed_offset_minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelObservationGroupMembersResponse": {
+        "required": [
+          "group_ref",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "group_ref": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelObservationGroupMemberResponse"
+            }
+          }
+        }
+      },
+      "Kernel_KernelObservationGroupStateResponse": {
+        "required": [
+          "group",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/Kernel_KernelObservationStateResponse"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelObservationStateResponse"
+            }
+          }
+        }
+      },
+      "Kernel_KernelObservationHistoryResponse": {
+        "required": [
+          "ref",
+          "enrollment_ref",
+          "current_version",
+          "as_of_revision",
+          "revisions"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "current_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "as_of_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_ObservationRevisionView"
+            }
           }
         }
       },
@@ -1902,6 +2689,41 @@
               "null",
               "string"
             ]
+          },
+          "is_group": {
+            "type": "boolean",
+            "default": false
+          },
+          "parent_group_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "encounter_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "as_of_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "encounter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_KernelObservationEncounterSummaryResponse"
+              }
+            ]
           }
         }
       },
@@ -1939,6 +2761,87 @@
               "string"
             ],
             "format": "int32"
+          },
+          "is_group": {
+            "type": "boolean",
+            "default": false
+          },
+          "parent_group_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "encounter_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "participant_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelRecordObservationGroupRequest": {
+        "required": [
+          "group_observation_id",
+          "enrollment_ref",
+          "concept",
+          "observed_at",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "group_observation_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelObservationGroupMemberRequest"
+            }
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parent_group_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "encounter_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "participant_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1980,6 +2883,24 @@
             "format": "date-time"
           },
           "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "encounter_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parent_group_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "participant_ref": {
             "type": [
               "null",
               "string"
@@ -2291,6 +3212,35 @@
             "format": "int16"
           },
           "recorded_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "revision_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "predecessor_revision_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "predecessor_revision_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "superseded_by_reason": {
             "type": [
               "null",
               "string"

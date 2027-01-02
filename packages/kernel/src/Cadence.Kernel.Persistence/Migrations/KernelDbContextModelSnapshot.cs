@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230204947_AddExportSignatureSidecars"; // pragma: allowlist secret
+    public override string LastMigrationId => "20270102145103_AddObservationGroupsAndPersistedEncounters";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -30,6 +30,196 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "btree_gist");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Cadence.Kernel.Domain.Clinical.ClinicalEncounter", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("created_by");
+
+                b.Property<string>("EncounterType")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("encounter_type");
+
+                b.Property<bool>("IsVoided")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_voided");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("occurred_at");
+
+                b.Property<Guid>("ParticipantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_id");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("reason_for_change");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version_index");
+
+                b.Property<Guid?>("VisitId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("visit_id");
+
+                b.Property<string>("VoidReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("void_reason");
+
+                b.Property<DateTimeOffset?>("VoidedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("voided_at");
+
+                b.Property<string>("VoidedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("voided_by");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "ParticipantId");
+
+                b.HasIndex("TenantId", "VisitId");
+
+                b.ToTable("clinical_encounters", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Domain.Clinical.ClinicalVisit", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsVoided")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_voided");
+
+                b.Property<Guid>("ParticipantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_id");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("reason_for_change");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<DateTimeOffset?>("StoppedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("stopped_at");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version_index");
+
+                b.Property<string>("VoidReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("void_reason");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "ParticipantId");
+
+                b.ToTable("clinical_visits", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Domain.Clinical.EncounterParticipation", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("EncounterId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("encounter_id");
+
+                b.Property<bool>("IsVoided")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_voided");
+
+                b.Property<string>("ProviderId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("provider_id");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("role");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<string>("VoidReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("void_reason");
+
+                b.Property<DateTimeOffset?>("VoidedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("voided_at");
+
+                b.Property<string>("VoidedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("voided_by");
+
+                b.Property<bool>("VoidedByEncounter")
+                    .HasColumnType("boolean")
+                    .HasColumnName("voided_by_encounter");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "EncounterId");
+
+                b.ToTable("encounter_participations", "kernel");
+            });
 
         modelBuilder.Entity("Cadence.Kernel.Domain.Entities.Artifact", b =>
             {
@@ -1233,9 +1423,19 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(255)")
                     .HasColumnName("created_by");
 
+                b.Property<Guid?>("EncounterId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("encounter_id");
+
                 b.Property<Guid>("EnrollmentId")
                     .HasColumnType("uuid")
                     .HasColumnName("enrollment_id");
+
+                b.Property<bool>("IsGroup")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("is_group");
 
                 b.Property<DateTimeOffset>("ObservedAt")
                     .HasColumnType("timestamp with time zone")
@@ -1249,6 +1449,10 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
                     .HasColumnName("observed_at_time_zone");
+
+                b.Property<Guid?>("ParentGroupId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("parent_group_id");
 
                 b.Property<Guid>("ParticipantId")
                     .HasColumnType("uuid")
@@ -1284,7 +1488,11 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("TenantId", "EncounterId");
+
                 b.HasIndex("TenantId", "EnrollmentId");
+
+                b.HasIndex("TenantId", "ParentGroupId");
 
                 b.HasIndex("TenantId", "StudyId");
 
@@ -1292,6 +1500,8 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("observations", "kernel", t =>
                     {
+                        t.HasCheckConstraint("ck_observations_no_self_parent", "parent_group_id IS NULL OR parent_group_id <> id");
+
                         t.HasCheckConstraint("ck_observations_revision", "revision > 0");
                     });
             });
@@ -5928,6 +6138,60 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("refresh_token_generations", "kernel");
             });
 
+        modelBuilder.Entity("Cadence.Kernel.Domain.Clinical.ClinicalEncounter", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Domain.Entities.Participant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ParticipantId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Domain.Clinical.ClinicalVisit", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "VisitId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Domain.Clinical.ClinicalVisit", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Domain.Entities.Participant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ParticipantId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Domain.Clinical.EncounterParticipation", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Domain.Clinical.ClinicalEncounter", null)
+                    .WithMany("Participations")
+                    .HasForeignKey("TenantId", "EncounterId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Cadence.Kernel.Domain.Entities.Artifact", b =>
             {
                 b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
@@ -6192,12 +6456,24 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
+                b.HasOne("Cadence.Kernel.Domain.Clinical.ClinicalEncounter", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "EncounterId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Cadence.Kernel.Domain.Entities.Enrollment", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "EnrollmentId")
                     .HasPrincipalKey("TenantId", "Id")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Domain.Entities.Observation", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ParentGroupId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne("Cadence.Kernel.Domain.Entities.Participant", null)
                     .WithMany()
@@ -6838,6 +7114,11 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasPrincipalKey("TenantId", "FamilyId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Domain.Clinical.ClinicalEncounter", b =>
+            {
+                b.Navigation("Participations");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Domain.Entities.Artifact", b =>

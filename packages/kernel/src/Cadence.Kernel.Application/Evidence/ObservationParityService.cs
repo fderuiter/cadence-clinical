@@ -67,7 +67,7 @@ public sealed class ManagedObservationEntry
     {
         Observation = observation;
         ConceptCode = conceptCode;
-        ParentGroupId = parentGroupId;
+        ParentGroupId = parentGroupId ?? observation.ParentGroupId;
     }
 
     public Observation Observation { get; }
