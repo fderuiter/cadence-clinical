@@ -244,6 +244,58 @@ public sealed class BeaconWriteLockEnforcementTests
     }
 
     [Fact]
+    public async Task EproIngestion_WhenSubjectExistsOnlyInAnotherStudy_FallsThroughToParticipantEnrollmentAndRejectsStudyXLock()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        (BeaconDbContext db, FakeGxPClock clock, IGxPMerkleAuditService<BeaconDbContext> audit, _, _) = CreateHarness();
+        await using (db)
+        {
+            ClinicalTenantId tenantId = ClinicalTenantId.New();
+            ClinicalStudyId studyX = ClinicalStudyId.New();
+            var subjectId = BeaconSubjectId.New();
+            ClinicalParticipantId participantId = subjectId.AsParticipantId();
+            Guid studyYEnrollmentId = Guid.CreateVersion7();
+
+            // Seed a single Beacon subject in Study Y with a non-GUID study code that does NOT map to studyX.
+            ClinicalSubject studyYSubject = ClinicalSubject.Create(
+                tenantId,
+                new BeaconSubjectCode("SUBJ-STUDY-Y-001"),
+                new BeaconStudyCode("STUDY-Y-NON-GUID"),
+                new BeaconSiteCode("SITE-Y-01"),
+                enrollmentIndex: 1,
+                encryptedDemographics: null,
+                stratFactors: null,
+                kernelEnrollmentId: studyYEnrollmentId,
+                id: subjectId);
+            db.ClinicalSubjects.Add(studyYSubject);
+            await db.SaveChangesAsync(ct);
+
+            // Only lock (studyX, enrollmentId == participantId.Value). If Study Y's subject were wrongly reused,
+            // studyYEnrollmentId would be passed instead and this write would slip through.
+            var scopedLock = new ScopedEnrollmentWriteLock(studyX.ToString(), participantId.Value);
+            var epro = new BeaconEproIngestionService(db, clock, audit, scopedLock);
+            GxPCallerContext participant = ParticipantCaller(tenantId, studyX, participantId);
+
+            Func<Task> act = () => epro.IngestSubmissionAsync(
+                participant,
+                tenantId,
+                studyX,
+                new BeaconEproSubmissionRequest(participantId, "DIARY-X", "idem-cross-study-1", "v1.0", FixedNow, "{\"pain\":5}"),
+                ct);
+
+            await act.Should().ThrowAsync<GxPClinicalScopeLockedException>();
+            scopedLock.Calls.Should().ContainSingle();
+            (string StudyCode, string? SiteCode, string? SubjectCode, Guid? EnrollmentId) call = scopedLock.Calls[0];
+            call.StudyCode.Should().Be(studyX.ToString());
+            call.SiteCode.Should().BeNull();
+            call.SubjectCode.Should().BeNull();
+            call.EnrollmentId.Should().Be(participantId.Value);
+            (await db.EproSubmissions.CountAsync(ct)).Should().Be(0);
+            (await audit.GetChainAsync(tenantId, cancellationToken: ct)).Should().BeEmpty();
+        }
+    }
+
+    [Fact]
     public async Task SubmitConsent_WhenLockedBetweenPreCheckAndTransaction_ThrowsScopeLockedAndPersistsZeroRows()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -394,6 +446,22 @@ public sealed class BeaconWriteLockEnforcementTests
         {
             int index = Calls++;
             return Task.FromResult(index < outcomes.Length && outcomes[index]);
+        }
+    }
+
+    private sealed class ScopedEnrollmentWriteLock(string lockedStudyCode, Guid lockedEnrollmentId) : IGxPClinicalWriteLock
+    {
+        public List<(string StudyCode, string? SiteCode, string? SubjectCode, Guid? EnrollmentId)> Calls { get; } = [];
+
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            IsWritableAsync(studyCode, siteCode, subjectCode, enrollmentId: null, cancellationToken);
+
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, Guid? enrollmentId, CancellationToken cancellationToken)
+        {
+            Calls.Add((studyCode, siteCode, subjectCode, enrollmentId));
+            bool isLocked = string.Equals(studyCode, lockedStudyCode, StringComparison.OrdinalIgnoreCase)
+                && enrollmentId == lockedEnrollmentId;
+            return Task.FromResult(!isLocked);
         }
     }
 }

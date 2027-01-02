@@ -63,10 +63,6 @@ internal sealed class BeaconStaffSiteScopeGuard(BeaconDbContext db, BeaconEligib
 
         ClinicalSubject? linkedSubject = candidates.FirstOrDefault(
             s => BeaconSubjectService.ToKernelStudyId(s.StudyCode.Value) == studyKey);
-        if (linkedSubject is null && candidates.Count == 1 && !Guid.TryParse(candidates[0].StudyCode.Value, out _))
-        {
-            linkedSubject = candidates[0];
-        }
 
         string? siteCode;
         if (linkedSubject?.SiteCode is { } subjectSite && !string.IsNullOrWhiteSpace(subjectSite.Value))
