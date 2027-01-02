@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230204947_AddExportSignatureSidecars"; // pragma: allowlist secret
+    public override string LastMigrationId => "20270102144838_AddAccountSecurityRecordsAndAuditModificationColumns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -52,6 +52,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
                     .HasColumnName("kind");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -196,6 +205,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("milestone");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
                     .HasMaxLength(1000)
@@ -297,6 +315,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
                     .HasColumnName("method");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("Reason")
                     .IsRequired()
@@ -402,6 +429,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(1000)")
                     .HasColumnName("last_status_reason");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("ProfileVersion")
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
@@ -502,6 +538,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("LastSavedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("last_saved_at");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<DateTimeOffset>("OpenedAt")
                     .HasColumnType("timestamp with time zone")
@@ -627,6 +672,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(255)
                     .HasColumnType("character varying(255)")
                     .HasColumnName("created_by");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<Guid>("ProtocolVersionId")
                     .HasColumnType("uuid")
@@ -757,6 +811,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("EnrollmentNumber")
                     .HasColumnType("integer")
                     .HasColumnName("enrollment_number");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<Guid>("ParticipantId")
                     .HasColumnType("uuid")
@@ -934,6 +997,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(128)")
                     .HasColumnName("form_id");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("OdmXml")
                     .HasColumnType("text")
                     .HasColumnName("odm_xml");
@@ -1027,6 +1099,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(300)
                     .HasColumnType("character varying(300)")
                     .HasColumnName("issued_by");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<Guid?>("ParentGrantId")
                     .HasColumnType("uuid")
@@ -1173,6 +1254,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasDefaultValue(3)
                     .HasColumnName("min_search_length");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
                     .HasMaxLength(1000)
@@ -1236,6 +1326,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("EnrollmentId")
                     .HasColumnType("uuid")
                     .HasColumnName("enrollment_id");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<DateTimeOffset>("ObservedAt")
                     .HasColumnType("timestamp with time zone")
@@ -1387,6 +1486,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("kind");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(255)
@@ -1432,6 +1540,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(255)")
                     .HasColumnName("created_by");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
                     .HasMaxLength(1000)
@@ -1472,6 +1589,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("FromParticipantId")
                     .HasColumnType("uuid")
                     .HasColumnName("from_participant_id");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<DateTimeOffset>("MovedAt")
                     .HasColumnType("timestamp with time zone")
@@ -1540,6 +1666,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean")
                     .HasColumnName("is_active");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -1729,6 +1864,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(200)")
                     .HasColumnName("model_id");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<Guid>("PlanArtifactVersionId")
                     .HasColumnType("uuid")
                     .HasColumnName("plan_artifact_version_id");
@@ -1857,6 +2001,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(255)")
                     .HasColumnName("created_by");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<int>("Number")
                     .HasColumnType("integer")
                     .HasColumnName("number");
@@ -1962,6 +2115,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("kind");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<Guid?>("ProtocolVersionId")
                     .HasColumnType("uuid")
                     .HasColumnName("protocol_version_id");
@@ -2064,6 +2226,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(300)
                     .HasColumnType("character varying(300)")
                     .HasColumnName("defined_by");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<Guid?>("ProtocolVersionId")
                     .HasColumnType("uuid")
@@ -2180,6 +2351,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(255)")
                     .HasColumnName("created_by");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -2241,6 +2421,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean")
                     .HasColumnName("is_active");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -2309,6 +2498,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasDefaultValue(false)
                     .HasColumnName("legal_hold_active");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("Phase")
                     .IsRequired()
@@ -2409,6 +2607,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("is_active");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
                     .HasMaxLength(1000)
@@ -2472,6 +2679,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(255)
                     .HasColumnType("character varying(255)")
                     .HasColumnName("created_by");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -2635,6 +2851,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("is_active");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(255)
@@ -2687,6 +2912,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean")
                     .HasColumnName("is_active");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<Guid>("PersonId")
                     .HasColumnType("uuid")
@@ -2746,6 +2980,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(255)
                     .HasColumnType("character varying(255)")
                     .HasColumnName("created_by");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -2818,6 +3061,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
                     .HasColumnName("license");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -2941,6 +3193,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer")
                     .HasColumnName("entry_count");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<long>("PackageByteLength")
                     .HasColumnType("bigint")
                     .HasColumnName("package_byte_length");
@@ -3035,6 +3296,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("kind");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("Origin")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -3120,6 +3390,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)")
                     .HasColumnName("evidence");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -3245,6 +3524,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
                     .HasColumnName("kind");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -3524,6 +3812,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("date")
                     .HasColumnName("effective_date");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(500)
@@ -3612,6 +3909,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("uuid[]")
                     .HasColumnName("library_pins");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -3797,6 +4103,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(4000)")
                     .HasColumnName("decision_text");
 
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
+
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
                     .HasMaxLength(1000)
@@ -3861,6 +4176,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("DetectionCount")
                     .HasColumnType("integer")
                     .HasColumnName("detection_count");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at");
+
+                b.Property<string>("ModifiedBy")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("modified_by");
 
                 b.Property<string>("ReasonForChange")
                     .IsRequired()
@@ -5722,6 +6046,96 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("release_promotions", "kernel");
             });
 
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.AccountSecurityEntityRecord", b =>
+            {
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("account_id");
+
+                b.Property<DateTimeOffset>("CreatedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at_utc");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("created_by");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("email");
+
+                b.Property<int>("FailedAttemptCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("failed_attempt_count");
+
+                b.Property<bool>("IsLocked")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_locked");
+
+                b.Property<DateTimeOffset?>("LastUnlockedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_unlocked_at");
+
+                b.Property<string>("LastUnlockedBy")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("last_unlocked_by");
+
+                b.Property<DateTimeOffset?>("LockedUntilUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("locked_until_utc");
+
+                b.Property<int>("LockoutWindowSeconds")
+                    .HasColumnType("integer")
+                    .HasColumnName("lockout_window_seconds");
+
+                b.Property<Guid?>("RoleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("role_id");
+
+                b.Property<string>("SecurityCounterValue")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("security_counter_value");
+
+                b.Property<long>("SecurityRevision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("security_revision");
+
+                b.Property<string>("StoredRole")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("stored_role");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at_utc");
+
+                b.Property<string>("Username")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("username");
+
+                b.HasKey("AccountId");
+
+                b.HasIndex("TenantId", "AccountId")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "StoredRole");
+
+                b.ToTable("account_security_records", "kernel");
+            });
+
         modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.AuthorityRevocationRecord", b =>
             {
                 b.Property<Guid>("Id")
@@ -6789,6 +7203,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Lineage.LineageNodeRecord", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.AccountSecurityEntityRecord", b =>
             {
                 b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
                     .WithMany()

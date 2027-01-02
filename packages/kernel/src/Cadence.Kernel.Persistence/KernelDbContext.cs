@@ -167,6 +167,8 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
 
     internal DbSet<RefreshTokenGenerationRecord> RefreshTokenGenerations => Set<RefreshTokenGenerationRecord>();
 
+    internal DbSet<AccountSecurityEntityRecord> AccountSecurityRecords => Set<AccountSecurityEntityRecord>();
+
     private int _permittedWriters;
     private bool _leaseEnabled;
     private bool _connectionLeased;

@@ -253,6 +253,18 @@ public class KernelPostgresFixture : IAsyncLifetime
     /// <summary>The grant and role reads behind the authority evaluator.</summary>
     public IAuthorityStore AuthorityStore => Scope().GetRequiredService<IAuthorityStore>();
 
+    /// <summary>The bitemporal trust read port for roles, grants, and qualifications.</summary>
+    public Cadence.Kernel.Trust.IKernelTrustReader TrustReader =>
+        Scope().GetRequiredService<Cadence.Kernel.Trust.IKernelTrustReader>();
+
+    /// <summary>The persistent account security store backed by <c>kernel.account_security_records</c>.</summary>
+    public IAccountSecurityStore AccountSecurityStore =>
+        Scope().GetRequiredService<IAccountSecurityStore>();
+
+    /// <summary>The account security stewardship service wired to PostgreSQL and <see cref="Clock"/>.</summary>
+    public AccountSecurityStewardshipService AccountSecurityStewardship =>
+        Scope().GetRequiredService<AccountSecurityStewardshipService>();
+
     public Cadence.Kernel.Trust.IKernelAuthorityControlPlane AuthorityControlPlane =>
         Scope().GetRequiredService<Cadence.Kernel.Trust.IKernelAuthorityControlPlane>();
 

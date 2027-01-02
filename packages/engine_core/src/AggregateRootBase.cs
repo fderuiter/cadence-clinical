@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace Cadence.Core.Domain;
 
 /// <summary>
@@ -15,4 +17,19 @@ public abstract class AggregateRootBase : IGxPAuditable
     public string CreatedBy { get; set; } = string.Empty;
     public string ReasonForChange { get; set; } = string.Empty;
     public long VersionIndex { get; set; } = 1;
+
+    /// <summary>
+    /// When the aggregate was last substantively modified, in UTC. Unmapped by default so unmigrated product
+    /// <c>DbContext</c> models remain drift-free; <c>KernelDbContext</c> and opted-in product contexts map it explicitly.
+    /// </summary>
+    [NotMapped]
+    public DateTime? ModifiedAt { get; set; }
+
+    /// <summary>
+    /// Authoritative actor identifier that last substantively modified the aggregate. Unmapped by default so
+    /// unmigrated product <c>DbContext</c> models remain drift-free; <c>KernelDbContext</c> and opted-in product
+    /// contexts map it explicitly.
+    /// </summary>
+    [NotMapped]
+    public string? ModifiedBy { get; set; }
 }

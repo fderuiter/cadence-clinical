@@ -15,6 +15,8 @@ internal static class AuditColumns
     {
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.CreatedBy).HasMaxLength(255).IsRequired();
+        builder.Property(x => x.ModifiedAt);
+        builder.Property(x => x.ModifiedBy).HasMaxLength(255);
         builder.Property(x => x.ReasonForChange).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.VersionIndex).IsRequired().IsConcurrencyToken();
     }

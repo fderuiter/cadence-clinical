@@ -140,6 +140,16 @@ public sealed record GrantState(
     DateTimeOffset? ValidTo,
     bool Revoked);
 
+/// <summary>Canonical Kernel read capabilities for role inspection and listing (<c>WORK-FEAT-767</c>).</summary>
+public static class RoleCapabilities
+{
+    /// <summary>Retrieve a single role by reference (<c>GET /api/v1/kernel/roles/{roleRef}</c>).</summary>
+    public const string Read = "role.read";
+
+    /// <summary>List all roles defined in the caller's tenant (<c>GET /api/v1/kernel/roles</c>).</summary>
+    public const string List = "role.list";
+}
+
 /// <summary>Errors raised by the authority commands (spec §9.3).</summary>
 public static class AuthorityErrors
 {

@@ -25,6 +25,13 @@ public interface IKernelTrustReader
         string code,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Finds one role by identifier in <paramref name="tenant"/>, or null when absent.</summary>
+    Task<KernelRoleReadModel?> FindRoleByIdAsync(
+        TenantId tenant,
+        RoleId roleId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<KernelRoleReadModel?>(null);
+
     /// <summary>Queries grants and delegations in <paramref name="tenant"/> evaluated at <paramref name="query"/>.</summary>
     Task<IReadOnlyList<KernelGrantReadModel>> ListGrantsAsync(
         TenantId tenant,

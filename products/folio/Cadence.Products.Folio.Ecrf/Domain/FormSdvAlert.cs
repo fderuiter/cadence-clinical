@@ -87,10 +87,10 @@ public sealed class FormSdvAlert : AggregateRoot<Guid>
     public DateTimeOffset VerifiedAt { get; private set; }
 
     /// <summary>Actor who recorded the superseding correction.</summary>
-    public string ModifiedBy { get; private set; } = string.Empty;
+    public new string ModifiedBy { get; private set; } = string.Empty;
 
     /// <summary>When the superseding correction was recorded.</summary>
-    public DateTimeOffset ModifiedAt { get; private set; }
+    public new DateTimeOffset ModifiedAt { get; private set; }
 
     /// <summary>Verbatim GxP reason for change recorded on the correction.</summary>
     public string ModifiedReason { get; private set; } = string.Empty;

@@ -1,5 +1,6 @@
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Identity;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Modules;
@@ -26,6 +27,7 @@ internal sealed class AuditAndTrustPersistenceSlice : IKernelPersistenceSlice
         services.TryAddSingleton<IAttestationVerifier, KernelAttestationVerifier>();
         services.TryAddSingleton<IKernelTrustReader, KernelTrustReader>();
         services.TryAddSingleton<IKernelAuthorityControlPlane, KernelAuthorityControlPlane>();
+        services.TryAddSingleton<IAccountSecurityStore, KernelAccountSecurityStore>();
         services.TryAddSingleton<IAuthorityStore, KernelAuthorityStore>();
         services.TryAddScoped<IAuditEvidenceReader, KernelAuditEvidenceReader>();
         services.TryAddSingleton<KernelAuditChainSealer>();

@@ -56,6 +56,26 @@ internal sealed class KernelTrustReader(KernelTenantDbContextFactory contexts) :
             : new KernelRoleReadModel(role.Id, role.VersionIndex, role.Code, role.Name, role.Capabilities);
     }
 
+    public async Task<KernelRoleReadModel?> FindRoleByIdAsync(
+        TenantId tenant,
+        RoleId roleId,
+        CancellationToken cancellationToken = default)
+    {
+        if (roleId.IsEmpty)
+        {
+            return null;
+        }
+
+        await using var db = contexts.Create(tenant);
+        var role = await db.Roles.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.TenantId == tenant && r.Id == roleId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return role is null
+            ? null
+            : new KernelRoleReadModel(role.Id, role.VersionIndex, role.Code, role.Name, role.Capabilities);
+    }
+
     public async Task<IReadOnlyList<KernelGrantReadModel>> ListGrantsAsync(
         TenantId tenant,
         KernelGrantQuery query,
