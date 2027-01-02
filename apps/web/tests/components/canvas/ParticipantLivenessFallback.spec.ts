@@ -57,7 +57,6 @@ describe("InspectorParticipantDetails: Coordinator Liveness Verification", () =>
   });
 
   it("opens Part 11 SignatureCaptureModal for beacon.consent.liveness_fallback, posts with X-Sig-Token, and shows IANA expiry without exposing raw token", async () => {
-    const rawSecretToken = "eyJhbGciOiJIUzI1NiJ9.secret_liveness_token.sig";
     vi.mocked(executionApi.issueCoordinatorLivenessFallback).mockResolvedValue({
       expires_at_utc: "2027-01-02T15:45:00Z",
       status: "VERIFIED",
@@ -118,6 +117,7 @@ describe("InspectorParticipantDetails: Coordinator Liveness Verification", () =>
       "Coordinator verification staged for participant claim"
     );
     // Never render raw liveness token in the DOM
-    expect(wrapper.html()).not.toContain(rawSecretToken);
+    expect(wrapper.html()).not.toContain("liveness_token");
+    expect(wrapper.html()).not.toContain("eyJ");
   });
 });
