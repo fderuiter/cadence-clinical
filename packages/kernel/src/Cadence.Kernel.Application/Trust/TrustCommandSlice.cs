@@ -1,4 +1,5 @@
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Identity;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -12,6 +13,7 @@ internal sealed class TrustCommandSlice : IKernelCommandSlice
     {
         services.AddKernelTrustHandlers();
         services.AddKernelAuthorityHandlers();
+        services.TryAddScoped<AccountSecurityStewardshipService>();
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<ICommandTargetResolver, AttestCommandTargetResolver>());
     }

@@ -22,6 +22,13 @@ namespace Cadence.Core.GxP.Persistence;
 /// <param name="schema">Dedicated PostgreSQL schema name for the owning product module.</param>
 public abstract class GxPModuleDbContext(DbContextOptions options, string schema) : DbContext(options)
 {
+    /// <summary>
+    /// Entity-type annotation that a product module <see cref="DbContext"/> can set to <see langword="true"/>
+    /// once it adds a schema migration for <see cref="AggregateRootBase.ModifiedAt"/> and
+    /// <see cref="AggregateRootBase.ModifiedBy"/>.
+    /// </summary>
+    public const string MapModificationAttributionAnnotation = "Cadence:MapModificationAttribution";
+
     private static readonly ClinicalTenantIdConverter TenantIdConverter = new();
 
     /// <summary>Dedicated PostgreSQL schema name for this module context.</summary>
@@ -107,6 +114,21 @@ public abstract class GxPModuleDbContext(DbContextOptions options, string schema
                 if (versionProp is not null)
                 {
                     versionProp.IsConcurrencyToken = true;
+                }
+            }
+
+            if (typeof(AggregateRootBase).IsAssignableFrom(entityType.ClrType)
+                && entityType.FindAnnotation(MapModificationAttributionAnnotation)?.Value is not true)
+            {
+                var entityBuilder = modelBuilder.Entity(entityType.ClrType);
+                if (entityType.FindProperty(nameof(AggregateRootBase.ModifiedAt))?.PropertyInfo?.DeclaringType == typeof(AggregateRootBase))
+                {
+                    entityBuilder.Ignore(nameof(AggregateRootBase.ModifiedAt));
+                }
+
+                if (entityType.FindProperty(nameof(AggregateRootBase.ModifiedBy))?.PropertyInfo?.DeclaringType == typeof(AggregateRootBase))
+                {
+                    entityBuilder.Ignore(nameof(AggregateRootBase.ModifiedBy));
                 }
             }
 

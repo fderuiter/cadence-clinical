@@ -58,6 +58,8 @@ internal static class KernelAuditAndEventStager
                 });
                 break;
             case EntityState.Modified:
+                aggregate.ModifiedAt = execution.RecordedAt.UtcDateTime;
+                aggregate.ModifiedBy = execution.Actor.Id;
                 aggregate.ReasonForChange = execution.Command.ReasonForChange;
                 aggregate.VersionIndex++;
                 action = "Updated";

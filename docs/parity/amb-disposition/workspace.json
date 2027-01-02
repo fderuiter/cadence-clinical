@@ -254,12 +254,13 @@
     "product": "workspace",
     "kind": "AMB",
     "summary": "Shared identity delta. Decide whether delegated account creation and unlock are admitted in Workspace or managed solely by the identity service. Timed lockout, authorized reset and conditional updates provide service evidence. Thresholds, revocation, overlap with sign-in and convergence across service instances remain open. · Platform identity · Administrative entry points and privilege grants may change. Test a nondelegable effective grant, authorization against the stored role, expiry of lockout and a stale conditional update.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2256",
-      "ADR-2455"
+      "ADR-2455",
+      "ADR-PLATFORM-20270102-kernel-account-stewardship-and-role-authority-boundary"
     ],
-    "rationale": "Identity delegation is governed. Scoped Workspace account creation and unlock remain undecided across thresholds and revocation."
+    "rationale": "Resolved by ADR-PLATFORM-20270102-kernel-account-stewardship-and-role-authority-boundary: delegated account creation, deterministic timed lockout evaluation, delegated unlock, and conditional security-state updates are admitted in the Kernel authority plane under kernel.account_security_records (forced PostgreSQL Tenant RLS), while Keycloak remains the credential issuer with non-leaky sign-in rejection."
   },
   {
     "id": "WORK-AMB-722",

@@ -2357,11 +2357,11 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -2369,18 +2369,28 @@
     "code_evidence": [
       "apps/web/src/router/availability.js",
       "apps/web/src/router/index.ts",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/AuthorityCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Authorization/AuthorityEvaluator.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Trust/AuthorityCommandHandlers.cs"
     ],
     "test_evidence": [
       "apps/web/tests/router_rbac.test.js",
+      "tests/Cadence.IntegrationTests/Kernel/KernelAccountStewardshipAndAttributionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs"
+      "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc11AccessAndAccountabilityTests.cs"
     ],
-    "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Route and capability guards exist. Prove operation-specific denial for every admitted adapter.",
+    "req_ids": [
+      "PRD-SYS-001"
+    ],
+    "adr_refs": [
+      "ADR-PLATFORM-20270102-kernel-account-stewardship-and-role-authority-boundary"
+    ],
+    "amb_refs": [
+      "WORK-AMB-721"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -2394,27 +2404,38 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 25,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Api/KernelAccountStewardshipEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Authorization/AuthorityEvaluator.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Trust/AuthorityCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/AccountSecurityStewardshipService.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Trust/AuthorityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Trust/KernelAccountSecurityStore.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Kernel/KernelAccountStewardshipAndAttributionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs"
+      "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc11AccessAndAccountabilityTests.cs"
     ],
-    "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Delegation bounds capability and scope. Verify atomic account creation under permitted grants and no account on excessive privilege.",
+    "req_ids": [
+      "PRD-SYS-001"
+    ],
+    "adr_refs": [
+      "ADR-PLATFORM-20270102-kernel-account-stewardship-and-role-authority-boundary"
+    ],
+    "amb_refs": [
+      "WORK-AMB-721"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -2428,24 +2449,36 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 25,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/gateway/src/Signatures/KeycloakCredentialVerifier.cs",
-      "docker/cadence-realm.json"
+      "docker/cadence-realm.json",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelAccountStewardshipEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/AccountSecurityStewardshipService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Trust/KernelAccountSecurityStore.cs"
     ],
-    "test_evidence": [],
-    "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "The realm configures timed lockout. Scoped reporting, expiry and accepted and denied outcomes need proof.",
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Kernel/KernelAccountStewardshipAndAttributionPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc11AccessAndAccountabilityTests.cs"
+    ],
+    "req_ids": [
+      "PRD-SYS-001"
+    ],
+    "adr_refs": [
+      "ADR-PLATFORM-20270102-kernel-account-stewardship-and-role-authority-boundary"
+    ],
+    "amb_refs": [
+      "WORK-AMB-721"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -2523,27 +2556,37 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/database/src/GxPAuditInterceptor.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Commands/KernelCommandPipeline.cs"
+      "packages/engine_core/src/AggregateRootBase.cs",
+      "packages/engine_core/src/IGxPAuditable.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Commands/KernelCommandPipeline.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditAndEventStager.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Configurations/AuditColumns.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Kernel/KernelAccountStewardshipAndAttributionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.UnitTests/Audit/GxPAuditTrailGenerationTests.cs"
+      "tests/Cadence.UnitTests/Audit/GxPAuditTrailGenerationTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Bc11AccessAndAccountabilityTests.cs"
     ],
-    "req_ids": [],
-    "adr_refs": [],
+    "req_ids": [
+      "PRD-SYS-001"
+    ],
+    "adr_refs": [
+      "ADR-PLATFORM-20270102-kernel-account-stewardship-and-role-authority-boundary"
+    ],
     "amb_refs": [],
-    "gap_summary": "Audit attributes writes. Verify projected create and modify actor and time and denied integrity across all types.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

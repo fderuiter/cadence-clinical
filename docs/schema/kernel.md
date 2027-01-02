@@ -4,6 +4,39 @@
 
 Generated from the EF Core model of `Cadence.Kernel.Persistence.KernelDbContext`, not from a live database. Unqualified tables live in the `public` schema.
 
+## kernel.account_security_records
+
+Entity: `AccountSecurityEntityRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `account_id` | `uuid` | no |  | PK |
+| `created_at_utc` | `timestamp with time zone` | no |  |  |
+| `created_by` | `character varying(256)` | no |  |  |
+| `email` | `character varying(320)` | yes |  |  |
+| `failed_attempt_count` | `integer` | no |  |  |
+| `is_locked` | `boolean` | no |  |  |
+| `last_unlocked_at` | `timestamp with time zone` | yes |  |  |
+| `last_unlocked_by` | `character varying(256)` | yes |  |  |
+| `locked_until_utc` | `timestamp with time zone` | yes |  |  |
+| `lockout_window_seconds` | `integer` | no |  |  |
+| `role_id` | `uuid` | yes |  |  |
+| `security_counter_value` | `character varying(128)` | no |  |  |
+| `security_revision` | `bigint` | no |  |  |
+| `stored_role` | `character varying(128)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `updated_at_utc` | `timestamp with time zone` | no |  |  |
+| `username` | `character varying(256)` | yes |  |  |
+
+Foreign keys:
+
+- `FK_account_security_records_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
+
+Indexes:
+
+- `IX_account_security_records_tenant_id_account_id`: unique (`tenant_id`, `account_id`)
+- `IX_account_security_records_tenant_id_stored_role`: (`tenant_id`, `stored_role`)
+
 ## kernel.activity_entries
 
 Entity: `ActivityEntryRecord`
@@ -73,6 +106,8 @@ Entity: `Artifact`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `kind` | `character varying(32)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `study_id` | `uuid` | yes |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -105,6 +140,8 @@ Entity: `Assertion`
 | `enrollment_id` | `uuid` | yes |  |  |
 | `kind` | `character varying(32)` | no |  |  |
 | `milestone` | `character varying(32)` | yes |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `retracts_id` | `uuid` | yes |  |  |
 | `study_id` | `uuid` | no |  |  |
@@ -150,6 +187,8 @@ Entity: `Attestation`
 | `created_by` | `character varying(255)` | no |  |  |
 | `meaning` | `character varying(32)` | no |  |  |
 | `method` | `character varying(64)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason` | `character varying(1000)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `recorded_at` | `timestamp with time zone` | no |  |  |
@@ -309,6 +348,8 @@ Entity: `ClinicalNotificationSubscription`
 | `event_type` | `character varying(200)` | yes |  |  |
 | `filter_expression` | `character varying(1000)` | yes |  |  |
 | `last_status_reason` | `character varying(1000)` | yes |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `profile_version` | `character varying(64)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `resource_type` | `character varying(64)` | no |  |  |
@@ -360,6 +401,8 @@ Entity: `CodeSystemVersion`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `entry_count` | `integer` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `package_byte_length` | `bigint` | no |  |  |
 | `package_file_name` | `character varying(255)` | no |  |  |
 | `package_format` | `character varying(64)` | no |  |  |
@@ -391,6 +434,8 @@ Entity: `CodeSystem`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `license` | `character varying(32)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `name` | `character varying(255)` | no |  |  |
 | `publisher` | `character varying(255)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
@@ -445,6 +490,8 @@ Entity: `CollectionInstance`
 | `created_by` | `character varying(255)` | no |  |  |
 | `enrollment_id` | `uuid` | no |  |  |
 | `last_saved_at` | `timestamp with time zone` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `opened_at` | `timestamp with time zone` | no |  |  |
 | `opened_at_offset_minutes` | `smallint` | yes |  |  |
 | `opened_at_time_zone` | `character varying(64)` | yes |  |  |
@@ -487,6 +534,8 @@ Entity: `ConceptMapping`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `evidence` | `character varying(2000)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `relation` | `character varying(32)` | no |  |  |
 | `status` | `character varying(32)` | no |  |  |
@@ -535,6 +584,8 @@ Entity: `Concept`
 | `definition` | `text` | no |  |  |
 | `external_code` | `character varying(64)` | yes |  |  |
 | `kind` | `character varying(32)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `origin` | `character varying(32)` | no |  |  |
 | `preferred_label` | `character varying(500)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
@@ -634,6 +685,8 @@ Entity: `Effectivity`
 | `id` | `uuid` | no |  | PK |
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `protocol_version_id` | `uuid` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `scope_country` | `character varying(2)` | yes |  |  |
@@ -754,6 +807,8 @@ Entity: `Enrollment`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `enrollment_number` | `integer` | yes |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `participant_id` | `uuid` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `status` | `character varying(16)` | no |  |  |
@@ -831,6 +886,8 @@ Entity: `FormVersionSnapshot`
 | `ddf_ir` | `jsonb` | no |  |  |
 | `form_hash` | `character varying(71)` | no |  |  |
 | `form_id` | `character varying(128)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `odm_xml` | `text` | yes |  |  |
 | `open_rosa_xml` | `text` | no |  |  |
 | `protocol_version` | `character varying(64)` | no |  |  |
@@ -889,6 +946,8 @@ Entity: `Grant`
 | `grantee_id` | `character varying(256)` | no |  |  |
 | `grantee_kind` | `character varying(32)` | no |  |  |
 | `issued_by` | `character varying(300)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `parent_grant_id` | `uuid` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `role_id` | `uuid` | yes |  |  |
@@ -950,6 +1009,8 @@ Entity: `IdentifierTypePolicy`
 | `is_active` | `boolean` | no | `True` |  |
 | `is_required_for_registration` | `boolean` | no | `False` |  |
 | `min_search_length` | `integer` | no | `3` |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `regex_pattern` | `character varying(512)` | yes |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -1003,6 +1064,8 @@ Entity: `LibraryItem`
 | `item_version` | `integer` | no |  |  |
 | `key` | `character varying(128)` | no |  |  |
 | `kind` | `character varying(64)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `standard_version_ids` | `uuid[]` | no |  |  |
 | `status` | `character varying(32)` | no |  |  |
@@ -1142,6 +1205,8 @@ Entity: `Observation`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `enrollment_id` | `uuid` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `observed_at` | `timestamp with time zone` | no |  |  |
 | `observed_at_offset_minutes` | `smallint` | yes |  |  |
 | `observed_at_time_zone` | `character varying(64)` | yes |  |  |
@@ -1224,6 +1289,8 @@ Entity: `Organization`
 | `created_by` | `character varying(255)` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
 | `kind` | `character varying(32)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `name` | `character varying(255)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -1305,6 +1372,8 @@ Entity: `Participant`
 | `id` | `uuid` | no |  | PK |
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 | `version_index` | `bigint` | no |  |  |
@@ -1327,6 +1396,8 @@ Entity: `PatientMovedLink`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `from_participant_id` | `uuid` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `moved_at` | `timestamp with time zone` | no |  |  |
 | `moved_by` | `character varying(256)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
@@ -1355,6 +1426,8 @@ Entity: `Person`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `version_index` | `bigint` | no |  |  |
 
@@ -1456,6 +1529,8 @@ Entity: `Proposal`
 | `intent` | `character varying(2000)` | no |  |  |
 | `is_escalated` | `boolean` | no |  |  |
 | `model_id` | `character varying(200)` | yes |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `plan_artifact_version_id` | `uuid` | no |  |  |
 | `proposed_at` | `timestamp with time zone` | no |  |  |
 | `proposed_by_id` | `character varying(256)` | no |  |  |
@@ -1509,6 +1584,8 @@ Entity: `ProtocolVersion`
 | `content_hash` | `character varying(71)` | yes |  |  |
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `number` | `integer` | no |  |  |
 | `parent_version_id` | `uuid` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
@@ -1623,6 +1700,8 @@ Entity: `QualificationRequirement`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `defined_by` | `character varying(300)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `protocol_version_id` | `uuid` | yes |  |  |
 | `qualification_code` | `character varying(64)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
@@ -1662,6 +1741,8 @@ Entity: `Qualification`
 | `holder_id` | `character varying(256)` | no |  |  |
 | `holder_kind` | `character varying(32)` | no |  |  |
 | `kind` | `character varying(32)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `protocol_version_id` | `uuid` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `recorded_by` | `character varying(300)` | no |  |  |
@@ -1798,6 +1879,8 @@ Entity: `Role`
 | `code` | `character varying(32)` | no |  |  |
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `name` | `character varying(200)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -1828,6 +1911,8 @@ Entity: `Site`
 | `created_by` | `character varying(255)` | no |  |  |
 | `institution_id` | `uuid` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `name` | `character varying(255)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `site_code` | `character varying(64)` | no |  |  |
@@ -1949,6 +2034,8 @@ Entity: `StandardVersion`
 | `created_by` | `character varying(255)` | no |  |  |
 | `deprecation_attestation_id` | `uuid` | yes |  |  |
 | `effective_date` | `date` | yes |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `name` | `character varying(500)` | no |  |  |
 | `publisher` | `character varying(255)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
@@ -1979,6 +2066,8 @@ Entity: `Study`
 | `created_by` | `character varying(255)` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
 | `legal_hold_active` | `boolean` | no | `False` |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `phase` | `character varying(32)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `retention_policy` | `character varying(128)` | yes |  |  |
@@ -2016,6 +2105,8 @@ Entity: `StudySite`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `site_id` | `uuid` | no |  |  |
 | `status` | `character varying(32)` | no |  |  |
@@ -2050,6 +2141,8 @@ Entity: `StudyStandardsProfile`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `library_pins` | `uuid[]` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `standard_version_ids` | `uuid[]` | no |  |  |
 | `study_id` | `uuid` | no |  |  |
@@ -2113,6 +2206,8 @@ Entity: `Subscription`
 | `id` | `uuid` | no |  | PK |
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 | `version_index` | `bigint` | no |  |  |
@@ -2136,6 +2231,8 @@ Entity: `TenantMembership`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `person_id` | `uuid` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -2163,6 +2260,8 @@ Entity: `Tenant`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `name` | `character varying(255)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `residency` | `character varying(8)` | yes |  |  |
@@ -2229,6 +2328,8 @@ Entity: `ValidationFinding`
 | `decided_on_run` | `uuid` | yes |  |  |
 | `decision` | `character varying(32)` | yes |  |  |
 | `decision_text` | `character varying(4000)` | yes |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `study_id` | `uuid` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
@@ -2311,6 +2412,8 @@ Entity: `ValidationRun`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `detection_count` | `integer` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `stage` | `character varying(32)` | no |  |  |
 | `standard` | `character varying(64)` | yes |  |  |
@@ -2341,6 +2444,8 @@ Entity: `WorkQueueDefinition`
 | `code` | `character varying(64)` | no |  |  |
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
+| `modified_at` | `timestamp with time zone` | yes |  |  |
+| `modified_by` | `character varying(255)` | yes |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `source` | `character varying(100)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |

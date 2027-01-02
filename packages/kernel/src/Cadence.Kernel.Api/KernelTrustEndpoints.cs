@@ -47,8 +47,17 @@ public static class KernelTrustEndpoints
 
         group.MapGet("/roles", ListRolesAsync)
             .WithName("KernelListRoles")
-            .WithSummary("Lists canonical roles defined in the caller's tenant.")
+            .WithSummary("Lists canonical roles defined in the caller's tenant (role.list).")
+            .Produces<IReadOnlyList<KernelRoleResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        group.MapGet("/roles/{roleRef}", GetRoleAsync)
+            .WithName("KernelGetRole")
+            .WithSummary("Retrieves a single canonical role by NodeRef, UUID, or code in the caller's tenant (role.read).")
+            .Produces<KernelRoleResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapPost("/roles", DefineRoleAsync)
             .WithName("KernelDefineRole")
@@ -117,14 +126,29 @@ public static class KernelTrustEndpoints
             .ProducesKernelCommand<RetireQualificationRequirement>();
 
         kernel.MapKernelAuthorityFreshness();
+        kernel.MapKernelAccountStewardship();
         return kernel;
     }
 
-    internal static async Task<Ok<IReadOnlyList<KernelRoleResponse>>> ListRolesAsync(
+    internal static async Task<Results<Ok<IReadOnlyList<KernelRoleResponse>>, ProblemHttpResult>> ListRolesAsync(
         HttpContext context,
+        ICurrentActor actor,
+        IClock clock,
         CancellationToken cancellationToken)
     {
         var tenant = KernelRequestTenant.Get(context);
+        if (!await IsAuthorizedForRoleOperationAsync(
+                tenant,
+                actor.Actor,
+                NodeRef.For(tenant),
+                [RoleCapabilities.List],
+                context,
+                clock.UtcNow,
+                cancellationToken).ConfigureAwait(false))
+        {
+            return KernelErrorEndpoints.Problem(KernelErrors.AuthorizationDenied);
+        }
+
         var reader = context.RequestServices.GetService<IKernelTrustReader>();
         if (reader is null)
         {
@@ -133,6 +157,49 @@ public static class KernelTrustEndpoints
 
         var rows = await reader.ListRolesAsync(tenant, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok<IReadOnlyList<KernelRoleResponse>>([.. rows.Select(KernelRoleResponse.From)]);
+    }
+
+    internal static async Task<Results<Ok<KernelRoleResponse>, ProblemHttpResult>> GetRoleAsync(
+        string roleRef,
+        HttpContext context,
+        ICurrentActor actor,
+        IClock clock,
+        CancellationToken cancellationToken)
+    {
+        var tenant = KernelRequestTenant.Get(context);
+        bool parsedRoleId = TryParseRoleId(roleRef, out var roleId);
+        NodeRef targetResource = parsedRoleId ? NodeRef.For(roleId) : NodeRef.For(tenant);
+
+        if (!await IsAuthorizedForRoleOperationAsync(
+                tenant,
+                actor.Actor,
+                targetResource,
+                [RoleCapabilities.Read, RoleCapabilities.List],
+                context,
+                clock.UtcNow,
+                cancellationToken).ConfigureAwait(false))
+        {
+            return KernelErrorEndpoints.Problem(KernelErrors.AuthorizationDenied);
+        }
+
+        if (string.IsNullOrWhiteSpace(roleRef))
+        {
+            return KernelProblems.BadRequest("Invalid role reference", "Supply a role NodeRef (role:<uuid>), UUID, or role code.");
+        }
+
+        var reader = context.RequestServices.GetService<IKernelTrustReader>();
+        if (reader is null)
+        {
+            return KernelErrorEndpoints.Problem(AuthorityErrors.RoleUnknown);
+        }
+
+        KernelRoleReadModel? found = parsedRoleId
+            ? await reader.FindRoleByIdAsync(tenant, roleId, cancellationToken).ConfigureAwait(false)
+            : await reader.FindRoleByCodeAsync(tenant, roleRef.Trim(), cancellationToken).ConfigureAwait(false);
+
+        return found is null
+            ? KernelErrorEndpoints.Problem(AuthorityErrors.RoleUnknown)
+            : TypedResults.Ok(KernelRoleResponse.From(found));
     }
 
     internal static async Task<Results<Created<KernelRoleResponse>, ProblemHttpResult>> DefineRoleAsync(
@@ -804,6 +871,64 @@ public static class KernelTrustEndpoints
     private static bool IsTrustedTrustReader(Actor? actor) =>
         actor == TrustOperators.KnowledgeTrainingOperator
         || actor == TrustOperators.CtmsDelegationReader;
+
+    private static async Task<bool> IsAuthorizedForRoleOperationAsync(
+        TenantId tenant,
+        Actor? actor,
+        NodeRef resource,
+        IReadOnlyList<string> acceptedCapabilities,
+        HttpContext context,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (IsTrustedTrustReader(actor))
+        {
+            return true;
+        }
+
+        if (actor is null)
+        {
+            return false;
+        }
+
+        var evaluator = context.RequestServices.GetService<IAuthorizationEvaluator>();
+        if (evaluator is null)
+        {
+            return false;
+        }
+
+        foreach (var capabilityToken in acceptedCapabilities)
+        {
+            var decision = await evaluator.EvaluateAsync(
+                new AuthorizationRequest(actor, tenant, new Capability(capabilityToken, VerbClass.Read), resource, now, now),
+                cancellationToken).ConfigureAwait(false);
+            if (decision.Permitted)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool TryParseRoleId(string? raw, out RoleId roleId)
+    {
+        var trimmed = (raw ?? string.Empty).Trim();
+        if (NodeRef.TryParse(trimmed, out var node) && node.Kind == NodeKinds.Role)
+        {
+            roleId = RoleId.FromGuid(node.Id);
+            return true;
+        }
+
+        if (Guid.TryParse(trimmed, out var guid) && guid != Guid.Empty)
+        {
+            roleId = RoleId.FromGuid(guid);
+            return true;
+        }
+
+        roleId = default;
+        return false;
+    }
 
     private static (string Key, string Reason, ProblemHttpResult? Problem) ReadMutationHeaders(
         HttpContext context,

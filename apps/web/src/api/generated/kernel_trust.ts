@@ -11,11 +11,28 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Lists canonical roles defined in the caller's tenant. */
+    /** Lists canonical roles defined in the caller's tenant (role.list). */
     get: operations["KernelListRoles"];
     put?: never;
     /** Defines an immutable capability bundle role in the caller's tenant (role.define). */
     post: operations["KernelDefineRole"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/roles/{roleRef}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Retrieves a single canonical role by NodeRef, UUID, or code in the caller's tenant (role.read). */
+    get: operations["KernelGetRole"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -144,6 +161,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Atomically creates a delegated account with an initial role assignment within the administrator's privilege ceiling (account.create). */
+    post: operations["KernelCreateDelegatedAccount"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/accounts/{accountId}/lockout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluates an account's timed lockout status deterministically against IClock (account.lockout.read). */
+    get: operations["KernelGetAccountLockout"];
+    put?: never;
+    /** Records a timed lockout window on an account (account.security_state.update). */
+    post: operations["KernelRecordAccountLockout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/accounts/{accountId}/unlock": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Clears an account lockout and resets failed attempts when authorized for the stored role (account.lockout.clear). */
+    post: operations["KernelClearAccountLockout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -158,6 +227,38 @@ export interface components {
      *     capabilities, within a scope for a period (spec §9.3). A delegation is a grant issued under another grant.
      */
     Kernel_GrantId: string;
+    Kernel_KernelAccountLockoutStatusResponse: {
+      /** Format: uuid */
+      account_id: string;
+      is_locked: boolean;
+      /** Format: date-time */
+      locked_until_utc: null | string;
+      /** Format: int32 */
+      remaining_window_seconds: number | string;
+      /** Format: int32 */
+      lockout_window_seconds: number | string;
+      /** Format: int32 */
+      failed_attempt_count: number | string;
+      /** Format: date-time */
+      evaluated_at_utc: string;
+    };
+    Kernel_KernelAccountSecurityResponse: {
+      /** Format: uuid */
+      account_id: string;
+      stored_role: string;
+      role_id: null | components["schemas"]["Kernel_RoleId"];
+      username: null | string;
+      email: null | string;
+      is_locked: boolean;
+      /** Format: int32 */
+      failed_attempt_count: number | string;
+      /** Format: date-time */
+      locked_until_utc: null | string;
+      /** Format: int32 */
+      lockout_window_seconds: number | string;
+      /** Format: int64 */
+      security_revision: number | string;
+    };
     Kernel_KernelBitemporalPeriodResponse: {
       /** Format: date-time */
       valid_from: string;
@@ -167,6 +268,20 @@ export interface components {
       recorded_from: string;
       /** Format: date-time */
       recorded_to: null | string;
+    };
+    Kernel_KernelClearAccountLockoutRequest: {
+      role_description?: null | string;
+      reason_for_change?: null | string;
+    };
+    Kernel_KernelCreateDelegatedAccountRequest: {
+      /** Format: uuid */
+      account_id: null | string;
+      role_code: null | string;
+      username?: null | string;
+      email?: null | string;
+      /** @default false */
+      target_role_is_privileged: boolean;
+      reason_for_change?: null | string;
     };
     Kernel_KernelDefineQualificationRequirementRequest: {
       capability: null | string;
@@ -319,6 +434,13 @@ export interface components {
       valid_to: null | string;
       revoked: boolean;
       periods: components["schemas"]["Kernel_KernelBitemporalPeriodResponse"][];
+    };
+    Kernel_KernelRecordAccountLockoutRequest: {
+      /** Format: int32 */
+      failed_attempt_count: number | string;
+      /** Format: int32 */
+      lockout_window_seconds?: null | number | string;
+      reason_for_change?: null | string;
     };
     /**
      * @description Shared typed wire request for `POST /api/v1/kernel/qualifications` (RecordQualification).
@@ -491,6 +613,55 @@ export interface operations {
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Authority.CapabilityInvalid`, `K.Authority.RoleCodeInvalid`, `K.Authority.RoleNameInvalid`, `K.Authority.UnblindingNotBundled`, `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetRole: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        roleRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelRoleResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -1192,6 +1363,245 @@ export interface operations {
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelCreateDelegatedAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelCreateDelegatedAccountRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAccountSecurityResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetAccountLockout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        accountId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAccountLockoutStatusResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelRecordAccountLockout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        accountId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelRecordAccountLockoutRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAccountLockoutStatusResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelClearAccountLockout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        accountId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelClearAccountLockoutRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAccountSecurityResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

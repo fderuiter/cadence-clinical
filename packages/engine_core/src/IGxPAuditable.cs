@@ -11,5 +11,7 @@ public interface IGxPAuditable
     string CreatedBy { get; }
     string ReasonForChange { get; }
     long VersionIndex { get; }
+    DateTime? ModifiedAt => null;
+    string? ModifiedBy => null;
 }
 
