@@ -6,6 +6,7 @@ import {
   type KriObservationInput,
   type KriPolicySummary,
 } from "../../composables/useAssureKriQueries";
+import AssureModalFooter from "./AssureModalFooter.vue";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -210,22 +211,12 @@ function handleSubmit(): void {
         />
       </div>
 
-      <div class="assure-modal-footer">
-        <button
-          type="button"
-          class="assure-btn"
-          @click="emit('update:modelValue', false)"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="assure-btn assure-btn-primary"
-          :disabled="submitting"
-        >
-          {{ submitting ? "Evaluating..." : "Evaluate Signals" }}
-        </button>
-      </div>
+      <AssureModalFooter
+        :submitting="submitting"
+        submit-label="Evaluate Signals"
+        submitting-label="Evaluating..."
+        @cancel="emit('update:modelValue', false)"
+      />
     </form>
   </ClinicalModal>
 </template>

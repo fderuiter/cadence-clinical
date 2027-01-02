@@ -2,6 +2,7 @@
 import { reactive, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
 import { createIdempotencyKey } from "../../composables/useAssureKriQueries";
+import AssureModalFooter from "./AssureModalFooter.vue";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -179,22 +180,12 @@ watch(
           placeholder="Register ICH E6(R3) central monitoring policy"
         />
       </div>
-      <div class="assure-modal-footer">
-        <button
-          type="button"
-          class="assure-btn"
-          @click="emit('update:modelValue', false)"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="assure-btn assure-btn-primary"
-          :disabled="submitting"
-        >
-          {{ submitting ? "Saving..." : "Create KRI Policy" }}
-        </button>
-      </div>
+      <AssureModalFooter
+        :submitting="submitting"
+        submit-label="Create KRI Policy"
+        submitting-label="Saving..."
+        @cancel="emit('update:modelValue', false)"
+      />
     </form>
   </ClinicalModal>
 </template>

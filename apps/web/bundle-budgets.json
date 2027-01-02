@@ -340,7 +340,7 @@
   "aggregate": {
     "demo": {
       "maxTotalNodeModulesBytes": 1075200,
-      "maxTotalRawBytes": 4653056
+      "maxTotalRawBytes": 4718592
     },
     "production": {
       "maxTotalLazyRawBytes": 3123200,

@@ -10,6 +10,10 @@ import {
 import { assureKriApi } from "../src/composables/assureKriApi";
 import { assureDispositionApi } from "../src/composables/assureDispositionApi";
 import { useAuthStore } from "../src/stores/auth";
+import {
+  createSampleKriEvaluation,
+  createSampleKriPolicy,
+} from "./helpers/assureKriFixtures";
 
 const TENANT_ID = "01950000-0000-7000-8000-000000000001";
 const STUDY_ID = "01950000-0000-7000-8000-000000000002";
@@ -111,38 +115,19 @@ describe("Assure Quality Tabbed KRI Monitoring & Release Disposition UI", () => 
       },
     ]);
     vi.spyOn(assureKriApi, "listPolicies").mockResolvedValue([
-      {
+      createSampleKriPolicy({
         policy_id: POLICY_ID,
         tenant_key: { value: TENANT_ID },
         study_key: { value: STUDY_ID },
-        policy_code: "KRI-PD-01",
-        title: "Protocol Deviation Rate",
-        measure_type: "Proportion",
-        denominator_unit: "Participants",
-        grouping_level: "Site",
-        comparison_method: "ZScore",
-        warning_threshold: 0.05,
-        severe_threshold: 0.075,
-        minimum_accrual_support: 5,
-        weight: 1,
-        audit_block_hash: "sha256:pol",
-        created_at_utc: "2026-12-01T10:00:00Z",
-      },
+      }),
     ]);
     vi.spyOn(assureKriApi, "listMeasureMappings").mockResolvedValue([]);
     vi.spyOn(assureKriApi, "listSignalEvaluations").mockResolvedValue([
-      {
+      createSampleKriEvaluation({
         evaluation_id: EVAL_ID,
         tenant_key: { value: TENANT_ID },
         study_key: { value: STUDY_ID },
         policy_id: POLICY_ID,
-        snapshot_label: "Q4-2026",
-        study_mean_rate: 0.042,
-        composite_risk_score: 1.84,
-        warning_group_count: 1,
-        severe_group_count: 1,
-        insufficient_accrual_group_count: 0,
-        delta_from_prior_composite_score: 0.22,
         group_results: [
           {
             group_code: "Site 104 Boston",
@@ -157,9 +142,7 @@ describe("Assure Quality Tabbed KRI Monitoring & Release Disposition UI", () => 
             evidence_cohort_participants: [],
           },
         ],
-        audit_block_hash: "sha256:eval",
-        evaluated_at_utc: "2026-12-09T14:10:00Z",
-      },
+      }),
     ]);
     vi.spyOn(assureKriApi, "listSignalReviews").mockResolvedValue([]);
     vi.spyOn(assureDispositionApi, "listDispositions").mockResolvedValue([]);

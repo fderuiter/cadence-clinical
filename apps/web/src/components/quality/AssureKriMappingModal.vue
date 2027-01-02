@@ -5,6 +5,19 @@ import {
   createIdempotencyKey,
   type KriPolicySummary,
 } from "../../composables/useAssureKriQueries";
+import AssureModalFooter from "./AssureModalFooter.vue";
+
+interface KriMappingSubmitPayload {
+  policyId: string;
+  mappingCode: string;
+  inputDomain: string;
+  participantIdField: string;
+  groupField: string;
+  numeratorExpression: string;
+  denominatorExpression: string;
+  reasonForChange: string;
+  idempotencyKey: string;
+}
 
 const props = defineProps<{
   modelValue: boolean;
@@ -14,20 +27,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: boolean): void;
-  (
-    e: "submit",
-    payload: {
-      policyId: string;
-      mappingCode: string;
-      inputDomain: string;
-      participantIdField: string;
-      groupField: string;
-      numeratorExpression: string;
-      denominatorExpression: string;
-      reasonForChange: string;
-      idempotencyKey: string;
-    }
-  ): void;
+  (e: "submit", payload: KriMappingSubmitPayload): void;
 }>();
 
 const submissionIdempotencyKey = ref(
@@ -150,22 +150,12 @@ watch(
           placeholder="Configure source measure mapping"
         />
       </div>
-      <div class="assure-modal-footer">
-        <button
-          type="button"
-          class="assure-btn"
-          @click="emit('update:modelValue', false)"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="assure-btn assure-btn-primary"
-          :disabled="submitting"
-        >
-          {{ submitting ? "Saving..." : "Save Measure Mapping" }}
-        </button>
-      </div>
+      <AssureModalFooter
+        :submitting="submitting"
+        submit-label="Save Measure Mapping"
+        submitting-label="Saving..."
+        @cancel="emit('update:modelValue', false)"
+      />
     </form>
   </ClinicalModal>
 </template>

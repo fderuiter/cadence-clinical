@@ -2,6 +2,7 @@
 import { reactive, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
 import { createIdempotencyKey } from "../../composables/useAssureKriQueries";
+import AssureModalFooter from "./AssureModalFooter.vue";
 
 export interface ReleaseDispositionDraft {
   useRevision: string;
@@ -142,18 +143,10 @@ function handleSubmit(): void {
           placeholder="Sponsor QA Part 11 release disposition attestation"
         />
       </div>
-      <div class="assure-modal-footer">
-        <button
-          type="button"
-          class="assure-btn"
-          @click="emit('update:modelValue', false)"
-        >
-          Cancel
-        </button>
-        <button type="submit" class="assure-btn assure-btn-primary">
-          Continue to Part 11 Signature
-        </button>
-      </div>
+      <AssureModalFooter
+        submit-label="Continue to Part 11 Signature"
+        @cancel="emit('update:modelValue', false)"
+      />
     </form>
   </ClinicalModal>
 </template>

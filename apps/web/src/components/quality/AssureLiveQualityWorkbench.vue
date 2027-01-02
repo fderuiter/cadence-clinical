@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from "vue";
 import { ClinicalTabs } from "ui/components";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 import AssureGovernanceRail from "./AssureGovernanceRail.vue";
 import AssureQualityModals from "./AssureQualityModals.vue";
 import AssureQualityTables from "./AssureQualityTables.vue";
 import { useAssureQualityWorkbench } from "./useAssureQualityWorkbench";
 import "./assureQualityWorkbench.css";
 
+const SignatureCaptureModal = defineAsyncComponent(
+  () => import("../SignatureCaptureModal.vue")
+);
 const AssureKriMonitoringPanel = defineAsyncComponent(
   () => import("./AssureKriMonitoringPanel.vue")
 );
