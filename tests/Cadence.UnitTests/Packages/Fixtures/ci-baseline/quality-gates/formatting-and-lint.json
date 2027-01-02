@@ -1,0 +1,156 @@
+[
+  {
+    "Index": 0,
+    "Name": "dotnet-format",
+    "Aliases": [],
+    "Checks": "Whitespace formatting against `.editorconfig` (`dotnet format whitespace`)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "checks staged C# blobs; fails closed when `dotnet` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 1,
+    "Name": "dotnet-format-style",
+    "Aliases": [],
+    "Checks": "Roslyn code-style rules (`dotnet format style`)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "checks staged C# files and fails closed when `dotnet` is missing or unstaged edits overlap MSBuild inputs",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 2,
+    "Name": "prettier",
+    "Aliases": [],
+    "Checks": "Prettier formatting across JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, CSS, JSON, Markdown and YAML files",
+    "PreCommit": "Quick",
+    "PreCommitNote": "streams staged JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, CSS, JSON, Markdown and YAML blobs over stdin; fails closed when `pnpm` or `node_modules` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 3,
+    "Name": "eslint",
+    "Aliases": [],
+    "Checks": "Frontend ESLint and duplicate store identifier checks across tracked JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, and CSS files via root eslint.config.mjs",
+    "PreCommit": "Quick",
+    "PreCommitNote": "lints staged JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue and CSS blobs over stdin; fails closed when `pnpm` or `node_modules` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 4,
+    "Name": "typecheck",
+    "Aliases": ["validate-typecheck"],
+    "Checks": "Workspace TypeScript and Vue SFC typecheck (`pnpm -r typecheck` via `vue-tsc` and `tsc`)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "runs `pnpm -r typecheck` when staged JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, JSON or YAML files are present; fails closed when `pnpm` or `node_modules` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 5,
+    "Name": "actionlint",
+    "Aliases": ["validate-workflows"],
+    "Checks": "GitHub Actions workflow and composite-action static analysis via `actionlint` from `.cadence/bin` or `PATH` (fails closed when missing)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "validates staged `.github/workflows` and `.github/actions` blobs; fails closed when `actionlint` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 6,
+    "Name": "hadolint",
+    "Aliases": ["hadolint-docker", "validate-dockerfiles"],
+    "Checks": "Dockerfile best-practice and syntax linting (`hadolint --failure-threshold warning`) from `.cadence/bin` or `PATH` (fails closed when missing)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "lints staged `Dockerfile*` blobs; fails closed when `hadolint` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 7,
+    "Name": "shellcheck",
+    "Aliases": ["lint-shell", "validate-shell"],
+    "Checks": "POSIX and Bash script static analysis (`shellcheck -x`) across `*.sh` and `.githooks/*` from `.cadence/bin` or `PATH` (fails closed when missing)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "lints staged `*.sh` and `.githooks/*` blobs with `-x`; fails closed when `shellcheck` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 8,
+    "Name": "yaml",
+    "Aliases": ["check-yaml", "validate-yaml"],
+    "Checks": "YAML 1.2 syntax, indentation, quoted scalars, flow brackets and duplicate mapping keys",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 9,
+    "Name": "trailing-whitespace",
+    "Aliases": ["check-trailing-whitespace"],
+    "Checks": "No trailing spaces or tabs at the end of lines in text files",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 10,
+    "Name": "end-of-file",
+    "Aliases": ["end-of-file-fixer", "eof-newline"],
+    "Checks": "Non-empty UTF-8 text files end with a newline character",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 11,
+    "Name": "no-emojis",
+    "Aliases": ["check-no-emojis", "validate-no-emojis"],
+    "Checks": "Zero Unicode emoji, regional indicator flag, or keycap glyphs across `packages/ui`, `apps/web`, `apps/subject-portal`, `packages/demo-fixtures`, and `docs/.vitepress/theme` (ADR-2679)",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 12,
+    "Name": "clean-secrets",
+    "Aliases": ["clean-secrets-baseline"],
+    "Checks": "Verifies `baselines/secrets/config.json` and `baselines/secrets/*.secrets.baseline.json` shards are valid, normalized JSON with the canonical exclusion filter without mutating them",
+    "PreCommit": "Quick",
+    "PreCommitNote": "validates staged `baselines/secrets/` JSON shards without mutating the working tree",
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 13,
+    "Name": "duplication",
+    "Aliases": ["detect-code-duplication"],
+    "Checks": "Duplicated code blocks over 15 normalized lines across `.cs`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`, `.vue` and `.css` files (including intra-file clones in JS, TS, and Vue), ratcheted by `.duplication-baseline.txt`",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  }
+]

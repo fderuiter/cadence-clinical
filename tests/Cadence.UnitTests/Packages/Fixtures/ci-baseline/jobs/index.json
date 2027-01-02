@@ -1,0 +1,17 @@
+[
+  "native-aot-build",
+  "static-and-lint",
+  "repo-quality",
+  "dotnet-build",
+  "dotnet-quality",
+  "docs-build",
+  "security",
+  "container-security",
+  "unit-tests",
+  "dotnet-test-unit",
+  "dotnet-test-postgres-shard",
+  "dotnet-test-postgres",
+  "e2e-static-a11y",
+  "e2e-live-stack",
+  "compliance"
+]

@@ -18,12 +18,18 @@ public partial class LocalCiPlanTests
     [Fact]
     public void CiWorkflowParser_ExtractsContainerMatricesAndTriggerGlobsFromCiYml()
     {
-        string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
+        string repoRoot = RepoRoot();
+        string[] lines = File.ReadAllLines(Path.Combine(repoRoot, ".github", "workflows", "ci.yml"));
+        Func<string, string[]?> resolver = relPath =>
+        {
+            string fullPath = Path.Combine(repoRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(fullPath) ? File.ReadAllLines(fullPath) : null;
+        };
 
         var activeTargets = CiWorkflowParser.ParseActiveContainerScanTargets(lines);
-        var allTargets = CiWorkflowParser.ParseAllContainerScanTargets(lines);
-        var excludedGlobs = CiWorkflowParser.ParseContainerScanExcludedGlobs(lines);
-        var triggerGlobs = CiWorkflowParser.ParseContainerScanTriggerGlobs(lines);
+        var allTargets = CiWorkflowParser.ParseAllContainerScanTargets(lines, resolver);
+        var excludedGlobs = CiWorkflowParser.ParseContainerScanExcludedGlobs(lines, resolver);
+        var triggerGlobs = CiWorkflowParser.ParseContainerScanTriggerGlobs(lines, resolver);
 
         activeTargets.Should().NotBeEmpty();
         allTargets.Should().HaveCountGreaterThanOrEqualTo(activeTargets.Count);
@@ -135,5 +141,127 @@ public partial class LocalCiPlanTests
         };
         Action actOrphanGhOnly = () => CiPlan.LoadFromWorkflowLines(syntheticWorkflow, orphanGitHubOnlyOverrides);
         actOrphanGhOnly.Should().Throw<InvalidOperationException>().WithMessage("*ghost-gh-job*");
+    }
+
+    [Fact]
+    public void CiPlanMergeOverrideShards_FailsClosedOnDuplicateKeysAcrossShards()
+    {
+        var shardA = new CiLocalOverrides
+        {
+            Steps = new Dictionary<string, CiStepOverride>(StringComparer.Ordinal)
+            {
+                ["lint/Run linter"] = new() { RequiredTool = "shellcheck" },
+            },
+        };
+        var shardB = new CiLocalOverrides
+        {
+            Steps = new Dictionary<string, CiStepOverride>(StringComparer.Ordinal)
+            {
+                ["lint/Run linter"] = new() { RequiredTool = "hadolint" },
+            },
+        };
+
+        Action act = () => CiPlan.MergeOverrideShards([("shard-a.json", shardA), ("shard-b.json", shardB)]);
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Duplicate Step override 'lint/Run linter'*shard-b.json*");
+    }
+
+    [Fact]
+    public void Select_WithoutJobs_RunsEveryJobThatIsNotOnRequestOnly()
+    {
+        CiPlan.Select([]).Select(j => j.Key).Should().Equal(
+            "native-aot-build",
+            "static-and-lint",
+            "repo-quality",
+            "dotnet-build",
+            "dotnet-quality",
+            "docs-build",
+            "security",
+            "container-security",
+            "unit-tests",
+            "dotnet-test-unit",
+            "dotnet-test-postgres-shard",
+            "dotnet-test-postgres",
+            "e2e-static-a11y",
+            "e2e-live-stack",
+            "compliance");
+    }
+
+    [Fact]
+    public void ParseWorkflow_ExtractsMultilineNeedsForCiGateAndSyntheticWorkflows()
+    {
+        Workflow.Single(j => j.Key == "ci-gate").Needs.Should().Equal(
+            "classify",
+            "static-and-lint",
+            "repo-quality",
+            "dotnet-build",
+            "dotnet-quality",
+            "native-aot-build",
+            "docs-build",
+            "security",
+            "container-security-preflight",
+            "container-security",
+            "unit-tests",
+            "dotnet-test-unit",
+            "dotnet-test-postgres-shard",
+            "dotnet-test-postgres",
+            "e2e-static-a11y",
+            "e2e-live-stack",
+            "compliance");
+
+        var parsed = CiWorkflowParser.ParseWorkflow(
+        [
+            "jobs:",
+            "  synthetic-gate:",
+            "    name: Synthetic Gate",
+            "    needs:",
+            "      [",
+            "        classify,",
+            "        static-and-lint,",
+            "        dotnet-quality,",
+            "        native-aot-build,",
+            "        docs-build,",
+            "        security,",
+            "        unit-tests,",
+            "        dotnet-tests,",
+            "        compliance,",
+            "      ]",
+            "  block-needs:",
+            "    needs:",
+            "      - static-and-lint",
+            "      - security",
+        ]);
+
+        parsed[0].Needs.Should().HaveCount(9);
+        parsed[1].Needs.Should().Equal("static-and-lint", "security");
+    }
+
+    [Fact]
+    public void Select_AddsTheJobsANamedJobNeeds_InPlanOrder()
+    {
+        CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
+        CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "dotnet-build", "docs-build", "unit-tests", "dotnet-test-unit", "dotnet-test-postgres-shard", "dotnet-test-postgres", "e2e-static-a11y", "e2e-live-stack", "compliance");
+        CiPlan.Select(["static-and-lint"]).Select(j => j.Key).Should().Equal("native-aot-build", "static-and-lint");
+        CiPlan.Select(["repo-quality"]).Select(j => j.Key).Should().Equal("native-aot-build", "repo-quality");
+        CiPlan.Select(["docs-build"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build");
+        CiPlan.Select(["security"]).Select(j => j.Key).Should().Equal("native-aot-build", "security");
+        CiPlan.Select(["e2e-static-a11y"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "e2e-static-a11y");
+        CiPlan.Select(["e2e-live-stack", "dotnet-quality"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-quality", "e2e-live-stack");
+        CiPlan.Select(["dotnet-test-unit"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-test-unit");
+        CiPlan.Select(["dotnet-test-postgres"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-test-postgres-shard", "dotnet-test-postgres");
+    }
+
+    [Theory]
+    [InlineData("no-such-job", "Unknown job")]
+    [InlineData("automerge", "Unknown job")]
+    [InlineData("ci-gate", "no local equivalent")]
+    [InlineData("classify", "no local equivalent")]
+    [InlineData("release-and-archive", "no local equivalent")]
+    [InlineData("deploy-docs", "no local equivalent")]
+    [InlineData("qualify-release-candidate", "no local equivalent")]
+    public void Select_RejectsUnknownAndGitHubOnlyJobs(string key, string message)
+    {
+        var select = () => CiPlan.Select([key]);
+
+        select.Should().Throw<ArgumentException>().WithMessage($"*{message}*");
     }
 }
