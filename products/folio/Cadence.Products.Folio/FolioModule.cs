@@ -39,7 +39,7 @@ public sealed class FolioModule : ICadenceProductModule
 
         services.TryAddScoped<IFolioESourceService, FolioESourceService>();
         services.TryAddScoped<IFolioFormReader, FolioFormReader>();
-        services.TryAddSingleton<IFolioEnrollmentSyncService, FolioEnrollmentSyncService>();
+        services.TryAddScoped<IFolioEnrollmentSyncService, FolioEnrollmentSyncService>();
         services.TryAddScoped<IFolioSynonymImportService, SynonymImportService>();
     }
 

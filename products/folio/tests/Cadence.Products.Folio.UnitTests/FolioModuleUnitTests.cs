@@ -21,6 +21,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
@@ -38,7 +39,14 @@ public sealed class FolioModuleUnitTests
         var services = new ServiceCollection();
         services.AddSingleton<IGxPClock>(clock ?? new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
         services.AddCadenceCoreGxP();
+        services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>());
         return services.BuildServiceProvider();
+    }
+
+    private sealed class UnlockedClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 
     private static GxPCallerContext SiteCoordinatorCaller(ClinicalTenantId tenantKey, string actorId = "crc-site-01") =>
@@ -70,6 +78,8 @@ public sealed class FolioModuleUnitTests
             d.ServiceType == typeof(IFolioESourceService) && d.Lifetime == ServiceLifetime.Scoped);
         services.Should().ContainSingle(d =>
             d.ServiceType == typeof(IFolioFormReader) && d.Lifetime == ServiceLifetime.Scoped);
+        services.Should().ContainSingle(d =>
+            d.ServiceType == typeof(IFolioEnrollmentSyncService) && d.Lifetime == ServiceLifetime.Scoped);
 
         Assembly folioAssembly = typeof(FolioModule).Assembly;
         string[] retiredTypes = ["FolioFormService", "FolioEditCheckService", "FolioQueryService", "FolioSdvService"];

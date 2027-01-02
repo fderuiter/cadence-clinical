@@ -162,15 +162,19 @@ public interface IGxPEnrollmentService
     Task<int> CountScreeningEnrollmentsAsync(ClinicalTenantId tenantId, ClinicalStudyId studyId, CancellationToken cancellationToken = default);
 }
 
-internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAuditService auditService) : IGxPEnrollmentService
+internal sealed class InMemoryGxPEnrollmentService(
+    IGxPClock clock,
+    IGxPMerkleAuditService auditService,
+    IGxPClinicalWriteLock? writeLock = null) : IGxPEnrollmentService
 {
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
     private readonly ConcurrentDictionary<string, object> _studyGates = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GxPEnrollmentRecord> _enrollments = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _studyEnrollmentSequences = new(StringComparer.Ordinal);
 
-    public Task<GxPEnrollmentRecord> ScreenAsync(GxPCallerContext caller, GxPScreenEnrollmentRequest request, CancellationToken cancellationToken = default)
+    public async Task<GxPEnrollmentRecord> ScreenAsync(GxPCallerContext caller, GxPScreenEnrollmentRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
@@ -180,10 +184,17 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
         if (request.ParticipantId.IsEmpty) throw new ArgumentException("ParticipantId must be non-empty.", nameof(request));
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SubjectCode);
 
+        string subjectCode = request.SubjectCode.Trim();
+        if (_writeLock is not null
+            && !await _writeLock.IsWritableAsync(request.StudyId.ToString(), request.SiteId.ToString(), subjectCode, enrollmentId: null, cancellationToken).ConfigureAwait(false))
+        {
+            throw new GxPClinicalScopeLockedException(
+                $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{request.StudyId}' site '{request.SiteId}' subject '{subjectCode}' is locked.");
+        }
+
         string studyKey = StudyKey(request.TenantId, request.StudyId);
         lock (_studyGates.GetOrAdd(studyKey, static _ => new object()))
         {
-            string subjectCode = request.SubjectCode.Trim();
             if (_enrollments.Values.Any(e => e.TenantId == request.TenantId && e.StudyId == request.StudyId && string.Equals(e.SubjectCode, subjectCode, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new InvalidOperationException($"Subject code '{subjectCode}' is already registered in study '{request.StudyId}'.");
@@ -216,11 +227,11 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
                 throw new InvalidOperationException($"Enrollment '{enrollmentId:D}' already exists.");
             }
 
-            return Task.FromResult(record);
+            return record;
         }
     }
 
-    public Task<GxPEnrollmentRecord> ChangeStatusAsync(GxPCallerContext caller, GxPChangeEnrollmentStatusRequest request, CancellationToken cancellationToken = default)
+    public async Task<GxPEnrollmentRecord> ChangeStatusAsync(GxPCallerContext caller, GxPChangeEnrollmentStatusRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
@@ -231,6 +242,13 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
         if (!_enrollments.TryGetValue(enrollmentKey, out GxPEnrollmentRecord? current))
         {
             throw new KeyNotFoundException($"Enrollment '{request.EnrollmentId:D}' was not found for tenant '{request.TenantId}'.");
+        }
+
+        if (_writeLock is not null
+            && !await _writeLock.IsWritableAsync(current.StudyId.ToString(), current.SiteId.ToString(), current.SubjectCode, current.EnrollmentId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new GxPClinicalScopeLockedException(
+                $"Write refused ({GxPClinicalScopeLockedException.LockActiveCode}): clinical scope for study '{current.StudyId}' enrollment '{current.EnrollmentId:D}' is locked.");
         }
 
         string studyKey = StudyKey(current.TenantId, current.StudyId);
@@ -281,7 +299,7 @@ internal sealed class InMemoryGxPEnrollmentService(IGxPClock clock, IGxPMerkleAu
             };
 
             _enrollments[enrollmentKey] = updated;
-            return Task.FromResult(updated);
+            return updated;
         }
     }
 
@@ -407,12 +425,14 @@ public static class GxPEnrollmentEndpoints
             .WithName("CoreChangeEnrollmentStatus")
             .WithSummary("Transitions a Core enrollment lifecycle status with gap-free enrollment numbering on Enrolled.")
             .RequireGxPCapability("core.enrollments.write")
+            .RequireGxPRecordScope(new GxPEnrollmentRecordScopeFilter("core.enrollments.write", readIdFromRoute: true))
             .Produces<GxPEnrollmentRecord>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         return endpoints;
     }
@@ -433,6 +453,14 @@ public static class GxPEnrollmentEndpoints
                 new GxPChangeEnrollmentStatusRequest(caller.TenantId, enrollmentId, request.TargetStatus, request.ReasonForChange, request.EffectiveAtUtc),
                 cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(updated);
+        }
+        catch (GxPClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status423Locked, title: GxPClinicalScopeLockedException.LockActiveCode, detail: ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: "CORE.ENROLLMENT_FORBIDDEN", detail: ex.Message);
         }
         catch (KeyNotFoundException ex)
         {

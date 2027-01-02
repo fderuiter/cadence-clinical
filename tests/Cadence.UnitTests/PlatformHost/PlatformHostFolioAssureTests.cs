@@ -32,7 +32,17 @@ namespace Cadence.UnitTests.PlatformHost;
 /// </summary>
 public sealed class PlatformHostFolioAssureTests
 {
-    private sealed class EnrollmentAwareKernelLockClient(IGxPEnrollmentService enrollments) : IGxPKernelLockClient, IGxPClinicalWriteLock
+    private sealed class UnlockedClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
+
+    private sealed class EnrollmentAwareKernelLockClient(IGxPEnrollmentService enrollments) : IGxPKernelLockClient
     {
         public async Task<GxPKernelLockReadiness> GetLockReadinessAsync(
             ClinicalTenantId tenantKey,
@@ -63,13 +73,6 @@ public sealed class PlatformHostFolioAssureTests
             string? sigToken,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new GxPKernelApplyLockResult(true, false, "assertion:test", "attestation:test", "cert:test", DateTimeOffset.UnixEpoch, null, null));
-
-        public Task<bool> IsWritableAsync(
-            string studyCode,
-            string? siteCode,
-            string? subjectCode,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(true);
     }
 
     private static ServiceProvider CreateServiceProvider(FakeGxPClock? clock = null)
@@ -83,7 +86,7 @@ public sealed class PlatformHostFolioAssureTests
         services.AddDbContext<AssureDbContext>(opts => opts.UseSqlite(sqlite));
         services.AddSingleton<EnrollmentAwareKernelLockClient>();
         services.AddSingleton<IGxPKernelLockClient>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>());
-        services.AddSingleton<IGxPClinicalWriteLock>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>());
+        services.AddSingleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>();
         services.AddSingleton<IFolioEnrollmentSyncService, FolioEnrollmentSyncService>();
         services.AddScoped<IAssureCtqCapaService, AssureCtqCapaService>();
         services.AddScoped<IAssureLockGovernanceService, AssureLockGovernanceService>();

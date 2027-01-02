@@ -119,8 +119,16 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "platform/core/Cadence.Core.GxP/Execution/GxPEnrollmentRecordScopeFilter.cs",
+      "platform/core/Cadence.Core.GxP/Execution/GxPEnrollmentSync.cs",
+      "products/folio/Cadence.Products.Folio/Endpoints/FolioReviewAndSyncEndpoints.cs"
+    ],
+    "test_evidence": [
+      "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioEnrollmentScopeAndFilterTests.cs",
+      "tests/Cadence.UnitTests/Core/KernelGxPEnrollmentServiceTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostKernelEnrollmentE2EPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -539,8 +547,17 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Execution/IKernelEnrollmentReader.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Execution/KernelEnrollmentReader.cs",
+      "platform/core/Cadence.Core.GxP/Execution/KernelGxPEnrollmentService.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs",
+      "products/folio/Cadence.Products.Folio/Endpoints/FolioReviewAndSyncEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Core/KernelGxPEnrollmentServiceTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostKernelEnrollmentE2EPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -623,8 +640,17 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Execution/IKernelEnrollmentReader.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Execution/KernelEnrollmentReader.cs",
+      "platform/core/Cadence.Core.GxP/Execution/KernelGxPEnrollmentService.cs",
+      "platform/core/Cadence.Core.GxP/Execution/GxPEnrollmentSync.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Core/KernelGxPEnrollmentServiceTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostKernelEnrollmentE2EPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -2101,10 +2127,17 @@
       "platform/core/Cadence.Core.GxP/Security/IGxPClinicalWriteLock.cs",
       "platform/core/Cadence.Core.GxP/Execution/PostgresGxPEnrollmentService.cs",
       "products/folio/Cadence.Products.Folio/Subjects/FolioEnrollmentSyncService.cs",
-      "products/folio/Cadence.Products.Folio/ESource/FolioESourceService.cs"
+      "products/folio/Cadence.Products.Folio/ESource/FolioESourceService.cs",
+      "platform/core/Cadence.Core.GxP/Execution/GxPEnrollmentRecordScopeFilter.cs",
+      "platform/core/Cadence.Core.GxP/Execution/GxPEnrollmentSync.cs",
+      "platform/core/Cadence.Core.GxP/Execution/KernelGxPEnrollmentService.cs",
+      "products/folio/Cadence.Products.Folio/Endpoints/FolioReviewAndSyncEndpoints.cs"
     ],
     "test_evidence": [
-      "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioLockEnforcementUnitTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioLockEnforcementUnitTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioEnrollmentScopeAndFilterTests.cs",
+      "tests/Cadence.UnitTests/Core/KernelGxPEnrollmentServiceTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostKernelEnrollmentE2EPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2356,8 +2389,14 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Persistence/Execution/KernelEnrollmentReader.cs",
+      "platform/core/Cadence.Core.GxP/Execution/KernelGxPEnrollmentService.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostKernelEnrollmentE2EPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],

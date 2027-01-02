@@ -59,6 +59,7 @@ public sealed class BeaconSubjectAndConsumerTests
         var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
         var sp = new ServiceCollection()
             .AddSingleton<Cadence.Core.GxP.Time.IGxPClock>(clock)
+            .AddSingleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>()
             .AddCadenceCoreGxP()
             .BuildServiceProvider();
         IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
@@ -149,6 +150,7 @@ public sealed class BeaconSubjectAndConsumerTests
         var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
         var sp = new ServiceCollection()
             .AddSingleton<Cadence.Core.GxP.Time.IGxPClock>(clock)
+            .AddSingleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>()
             .AddCadenceCoreGxP()
             .BuildServiceProvider();
 
@@ -187,6 +189,12 @@ public sealed class BeaconSubjectAndConsumerTests
 
         List<ClinicalSubject> subjects = await db.ClinicalSubjects.AsNoTracking().ToListAsync(ct);
         subjects.Should().ContainSingle(s => s.SubjectCode.Value == "SUBJ-EC-01");
+    }
+
+    private sealed class UnlockedClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 
     private sealed class DictionarySendHeaders(IDictionary<string, object> values) : Headers

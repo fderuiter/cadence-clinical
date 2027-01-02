@@ -1,6 +1,9 @@
 using System;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 
+using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
 using Cadence.Ddf;
@@ -23,6 +26,7 @@ using Cadence.Kernel.Persistence.Standards;
 using Cadence.Kernel.Persistence.Validation;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Import;
+using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
 using Cadence.Platform.Host.Audit;
 using Cadence.Security.Authentication;
@@ -98,6 +102,8 @@ internal static class PlatformHostKernelExtensions
         if (!hasRemoteKernel)
         {
             services.Replace(ServiceDescriptor.Scoped<IGxPAuthorityMutationPort, KernelTrustAuthorityBridge>());
+            services.TryAddScoped<IKernelParticipantRegistrationDelegator, LocalKernelParticipantRegistrationDelegator>();
+            services.Replace(ServiceDescriptor.Scoped<IGxPEnrollmentService, KernelGxPEnrollmentService>());
             services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, LocalKernelClinicalWriteLock>());
             services.Replace(ServiceDescriptor.Scoped<IGxPKernelLockClient, LocalKernelLockClient>());
             services.Replace(ServiceDescriptor.Scoped<IGxPKernelExportManifestPort, LocalKernelExportManifestPort>());
@@ -121,6 +127,35 @@ internal static class PlatformHostKernelExtensions
 
         throw new InvalidOperationException(
             "IDENTITY_VAULT_MASTER_KEY_BASE64 must be configured in non-Development environments to enable the IdentityVault.");
+    }
+
+    private sealed class LocalKernelParticipantRegistrationDelegator(
+        IAuthorizationProbe probe,
+        KernelCommandCatalog catalog,
+        IServiceScopeFactory scopes) : IKernelParticipantRegistrationDelegator
+    {
+        private static readonly Actor FormsServiceActor = Actor.ServiceAccount("execution-forms");
+
+        public async Task<CommandResult<ParticipantId>> RegisterForSiteScreenAsync(
+            RegisterParticipant command,
+            StudySiteId studySiteId,
+            CancellationToken cancellationToken = default)
+        {
+            var screenEntry = catalog.Find(typeof(ScreenParticipant))!;
+            var screenDecision = await probe
+                .CanIAsync(command.TenantId, screenEntry.Capability, NodeRef.For(studySiteId), cancellationToken)
+                .ConfigureAwait(false);
+            if (!screenDecision.Permitted)
+            {
+                return CommandResult<ParticipantId>.Failure(KernelErrors.AuthorizationDenied);
+            }
+
+            await using AsyncServiceScope serviceScope = scopes.CreateAsyncScope();
+            serviceScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = FormsServiceActor;
+            return await serviceScope.ServiceProvider.GetRequiredService<IKernelCommandSender>()
+                .SendAsync(command, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     private sealed class PlatformHostCurrentActor(

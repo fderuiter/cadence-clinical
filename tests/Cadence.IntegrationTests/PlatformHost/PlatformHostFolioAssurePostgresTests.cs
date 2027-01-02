@@ -150,7 +150,17 @@ public sealed class PlatformHostFolioAssurePostgresTests(ThrowawayPostgresDataba
         lockResult!.IsLocked.Should().BeTrue();
     }
 
-    private sealed class EnrollmentAwareKernelLockClient(IGxPEnrollmentService enrollments) : IGxPKernelLockClient, IGxPClinicalWriteLock
+    private sealed class UnlockedClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
+
+    private sealed class EnrollmentAwareKernelLockClient(IGxPEnrollmentService enrollments) : IGxPKernelLockClient
     {
         public async Task<GxPKernelLockReadiness> GetLockReadinessAsync(
             ClinicalTenantId tenantKey,
@@ -181,13 +191,6 @@ public sealed class PlatformHostFolioAssurePostgresTests(ThrowawayPostgresDataba
             string? sigToken,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new GxPKernelApplyLockResult(true, false, "assertion:test", "attestation:test", "cert:test", DateTimeOffset.UnixEpoch, null, null));
-
-        public Task<bool> IsWritableAsync(
-            string studyCode,
-            string? siteCode,
-            string? subjectCode,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(true);
     }
 
     private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory(string connection) =>
@@ -212,7 +215,7 @@ public sealed class PlatformHostFolioAssurePostgresTests(ThrowawayPostgresDataba
                 services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
                 services.AddSingleton<EnrollmentAwareKernelLockClient>();
                 services.Replace(ServiceDescriptor.Singleton<IGxPKernelLockClient>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>()));
-                services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>()));
+                services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, UnlockedClinicalWriteLock>());
             });
         });
 

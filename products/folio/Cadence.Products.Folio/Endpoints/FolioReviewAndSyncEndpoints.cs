@@ -46,14 +46,19 @@ public static partial class FolioEndpoints
             .RequireGxPCapability("folio.subjects.write")
             .Produces<GxPEnrollmentRecord>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status423Locked);
 
         group.MapPost("/subjects/status", TransitionSubjectStatusAsync)
             .WithName("FolioTransitionSubjectStatus")
             .RequireGxPCapability("folio.subjects.write")
+            .RequireGxPRecordScope(new GxPEnrollmentRecordScopeFilter("folio.subjects.write", readIdFromRoute: false))
             .Produces<GxPEnrollmentRecord>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status423Locked);
@@ -61,7 +66,9 @@ public static partial class FolioEndpoints
         group.MapGet("/subjects", ListEnrollmentsAsync)
             .WithName("FolioListEnrollments")
             .RequireGxPCapability("folio.subjects.read")
-            .Produces<IReadOnlyList<GxPEnrollmentRecord>>(StatusCodes.Status200OK);
+            .Produces<IReadOnlyList<GxPEnrollmentRecord>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
     }
 
     private static async Task<IResult> AttestESourceAsync(
@@ -145,6 +152,10 @@ public static partial class FolioEndpoints
         {
             return LockedProblem(GxPClinicalScopeLockedException.LockActiveCode, ex.Message);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ForbiddenProblem("FOLIO.ENROLLMENT_FORBIDDEN", ex.Message);
+        }
         catch (InvalidOperationException ex)
         {
             return ConflictProblem("FOLIO.ENROLLMENT_CONFLICT", ex.Message);
@@ -176,6 +187,10 @@ public static partial class FolioEndpoints
         {
             return LockedProblem(GxPClinicalScopeLockedException.LockActiveCode, ex.Message);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ForbiddenProblem("FOLIO.ENROLLMENT_FORBIDDEN", ex.Message);
+        }
         catch (KeyNotFoundException ex)
         {
             return NotFoundProblem("FOLIO.ENROLLMENT_NOT_FOUND", ex.Message);
@@ -194,10 +209,46 @@ public static partial class FolioEndpoints
         [FromQuery] Guid studyKey,
         [FromServices] IFolioEnrollmentSyncService syncService,
         [FromServices] IGxPScopeGuard scopeGuard,
+        [FromServices] IGxPAuthorityEvaluator authorityEvaluator,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        return TypedResults.Ok(await syncService.ListEnrollmentsAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken).ConfigureAwait(false));
+        IReadOnlyList<GxPEnrollmentRecord> enrollments = await syncService
+            .ListEnrollmentsAsync(caller.TenantId, new ClinicalStudyId(studyKey), cancellationToken)
+            .ConfigureAwait(false);
+
+        bool enforceClaimSites = caller.AssignedSites.Count > 0 && !caller.AssignedSites.Contains("*");
+        var siteAuthCache = new Dictionary<(ClinicalStudyId StudyId, ClinicalSiteId SiteId), bool>();
+        var filtered = new List<GxPEnrollmentRecord>(enrollments.Count);
+
+        foreach (GxPEnrollmentRecord record in enrollments)
+        {
+            if (enforceClaimSites && !scopeGuard.CanAccessSite(caller, record.SiteId.ToString()))
+            {
+                continue;
+            }
+
+            (ClinicalStudyId StudyId, ClinicalSiteId SiteId) cacheKey = (record.StudyId, record.SiteId);
+            if (!siteAuthCache.TryGetValue(cacheKey, out bool authorized))
+            {
+                IReadOnlyList<GxPScopeReference> scopes =
+                [
+                    new GxPScopeReference(GxPScopeKind.Study, record.StudyId.Value.ToString("D")),
+                    new GxPScopeReference(GxPScopeKind.Site, record.SiteId.Value.ToString("D")),
+                ];
+                authorized = await authorityEvaluator
+                    .IsAuthorizedForAllAsync(caller, "folio.subjects.read", scopes, cancellationToken)
+                    .ConfigureAwait(false);
+                siteAuthCache[cacheKey] = authorized;
+            }
+
+            if (authorized)
+            {
+                filtered.Add(record);
+            }
+        }
+
+        return TypedResults.Ok<IReadOnlyList<GxPEnrollmentRecord>>(filtered);
     }
 }

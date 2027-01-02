@@ -28,6 +28,7 @@ internal sealed class ExecutionAndProtocolPersistenceSlice : IKernelPersistenceS
     public void Register(IServiceCollection services, string connectionString)
     {
         services.TryAddSingleton<IEnrollmentDirectory, KernelEnrollmentDirectory>();
+        services.TryAddSingleton<IKernelEnrollmentReader, KernelEnrollmentReader>();
         services.TryAddSingleton<IStudyDirectory, KernelStudyDirectory>();
         services.TryAddSingleton<IBlindedTreatmentClassifier>(BlindedTreatmentClassifier.Instance);
         services.TryAddSingleton<ILeadAlertRecipientDirectory, KernelLeadAlertRecipientDirectory>();
