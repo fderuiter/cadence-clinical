@@ -73,6 +73,7 @@ public sealed class AtlasGreenlightConcurrencyPostgresTests(AtlasPostgresFixture
             "atlas.startup.read",
             "atlas.startup.write",
             "atlas.documents.write",
+            "atlas.documents.sign_off",
             "atlas.delegation.manage",
             "atlas.webhooks.etmf",
         })
@@ -143,12 +144,12 @@ public sealed class AtlasGreenlightConcurrencyPostgresTests(AtlasPostgresFixture
 
                 string signOffPath = $"/api/v1/atlas/documents/{createdDoc!.DocumentId:D}/sign-off";
                 string docSigToken = TestSecurityContext.CreateSigToken(
-                    userId: piIdentity.UserId,
+                    userId: ctmIdentity.UserId,
                     action: signOffPath,
                     semanticAction: "atlas.documents.sign_off",
-                    roles: ["principal_investigator"]);
-                using HttpClient signedPiDoc = host.CreateSignedClient(piIdentity with { SigToken = docSigToken });
-                HttpResponseMessage signOffResp = await signedPiDoc.PostAsJsonAsync(
+                    roles: ["CTM"]);
+                using HttpClient signedCtmDoc = host.CreateSignedClient(ctmIdentity with { SigToken = docSigToken });
+                HttpResponseMessage signOffResp = await signedCtmDoc.PostAsJsonAsync(
                     signOffPath,
                     new SignOffEssentialDocumentRequest("APPROVE_ESSENTIAL_DOCUMENT", ExpectedVersionIndex: 1),
                     SingleProductTestHost.PlatformJsonOptions,

@@ -281,12 +281,12 @@ public sealed class AtlasAuditAtomicityPostgresTests(AtlasPostgresFixture fixtur
                     Encoding.UTF8.GetBytes($"%PDF-1.7 atomicity {code}"), $"File {title}"),
                 ct);
             await documents.SignOffDocumentAsync(
-                site.Caller,
+                site.Caller with { ActorId = "qc-atomic-approver" },
                 site.Tenant,
                 draft.DocumentId,
                 "APPROVE_ESSENTIAL_DOCUMENT",
                 $"Approve {title}",
-                "Dr. Atomic PI",
+                "Dr. Atomic QC Approver",
                 $"sig-doc-atomic-{i + 1}",
                 expectedVersionIndex: 1,
                 ct);

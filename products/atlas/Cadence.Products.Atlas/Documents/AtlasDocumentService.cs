@@ -263,46 +263,7 @@ public sealed partial class AtlasDocumentService(
 
         ArgumentNullException.ThrowIfNull(expectedArtifactCodes);
 
-        IReadOnlyList<string> requestedCodes;
-        if (expectedArtifactCodes.Count > 0)
-        {
-            requestedCodes = expectedArtifactCodes;
-        }
-        else if (siteKey.HasValue)
-        {
-            requestedCodes = ["05.02.01", "05.02.02", "05.02.03", "05.02.04"];
-        }
-        else
-        {
-            requestedCodes = ["01.01.01", "02.01.01", "05.02.01", "05.02.03"];
-        }
-
-        var expectedSpecs = new List<TmfExpectedArtifactSpec>(requestedCodes.Count);
-        string? siteCodeFilter = siteKey?.Value.ToString("D");
-        foreach (string rawCode in requestedCodes)
-        {
-            if (DiaTmfTaxonomy.TryResolveByCode(rawCode, out DiaTmfArtifactDefinition? byCode) && byCode is not null)
-            {
-                string? specSite = string.Equals(byCode.ScopeLevel, "Site", StringComparison.OrdinalIgnoreCase)
-                    ? siteCodeFilter
-                    : null;
-                expectedSpecs.Add(new TmfExpectedArtifactSpec(byCode.ArtifactName, byCode.ArtifactCode, specSite));
-                continue;
-            }
-
-            if (DiaTmfTaxonomy.TryResolveByName(rawCode, out DiaTmfArtifactDefinition? byName) && byName is not null)
-            {
-                string? specSite = string.Equals(byName.ScopeLevel, "Site", StringComparison.OrdinalIgnoreCase)
-                    ? siteCodeFilter
-                    : null;
-                expectedSpecs.Add(new TmfExpectedArtifactSpec(byName.ArtifactName, byName.ArtifactCode, specSite));
-                continue;
-            }
-
-            throw new ArgumentException(
-                $"Expected artifact '{rawCode}' is not a valid DIA TMF {DiaTmfTaxonomy.DefaultEdition} code or artifact name.",
-                nameof(expectedArtifactCodes));
-        }
+        List<TmfExpectedArtifactSpec> expectedSpecs = ResolveExpectedArtifactSpecs(siteKey, expectedArtifactCodes);
 
         IQueryable<AtlasEssentialDocumentRecord> query = _db.EssentialDocumentRecords
             .AsNoTracking()
@@ -319,42 +280,13 @@ public sealed partial class AtlasDocumentService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var snapshots = records.Select(static r => new TmfFiledArtifactSnapshot(
-            r.Id.ToString("D"),
-            r.SiteKey.Value.ToString("D"),
-            r.Status,
-            r.ArtifactName,
-            r.TmfZoneCode,
-            r.FileName,
-            r.VersionIndex,
-            IsVerifiedSigned(r),
-            r.FiledAtUtc)).ToArray();
-
-        TmfCompletenessEvaluation evaluation = TmfCompletenessEvaluator.Evaluate(
-            expectedSpecs,
-            snapshots,
-            cutoffUtc);
-
-        var items = evaluation.PerArtifactDetail.Select(static d => new AtlasArtifactCompletenessItem(
-            d.ArtifactCode,
-            d.ArtifactType,
-            d.Scope,
-            d.Status,
-            Guid.TryParse(d.DocumentId, out Guid parsedId) ? parsedId : null,
-            d.VersionIndex)).ToArray();
-
-        return new AtlasFilingCompletenessReport(
+        return EvaluateCompletenessFromSpecs(
             tenantKey,
             studyKey,
             siteKey,
-            DiaTmfTaxonomy.DefaultEdition,
-            evaluation.IsComplete,
-            evaluation.ExpectedCount,
-            evaluation.PresentCount,
-            evaluation.CompletenessPercentage,
-            evaluation.PresentArtifacts,
-            evaluation.MissingArtifacts,
-            items,
+            expectedSpecs,
+            cutoffUtc,
+            records,
             _clock.UtcNow);
     }
 

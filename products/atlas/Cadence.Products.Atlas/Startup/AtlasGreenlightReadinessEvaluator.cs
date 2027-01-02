@@ -11,6 +11,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Atlas.Compliance;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Documents;
 using Cadence.Products.Atlas.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -41,12 +42,12 @@ internal static class AtlasGreenlightReadinessEvaluator
 
     internal static async Task<ExternalReadinessSnapshot> LoadExternalReadinessSnapshotAsync(
         AtlasDbContext db,
-        IAtlasDocumentService documentService,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalSiteId siteKey,
         string? studyCode,
         string? siteCode,
+        DateTimeOffset evaluatedAtUtc,
         CancellationToken cancellationToken)
     {
         string complianceFingerprint = "none";
@@ -75,18 +76,24 @@ internal static class AtlasGreenlightReadinessEvaluator
             }
         }
 
-        AtlasFilingCompletenessReport completeness = await documentService
-            .EvaluateCompletenessAsync(tenantKey, studyKey, siteKey, [], cutoffUtc: null, cancellationToken)
-            .ConfigureAwait(false);
-
-        var documents = await db.EssentialDocumentRecords
+        // Single snapshot read of essential documents used for both DIA TMF completeness evaluation
+        // and the readiness revision fingerprint so a concurrent sign-off cannot split them.
+        List<AtlasEssentialDocumentRecord> documents = await db.EssentialDocumentRecords
             .AsNoTracking()
             .Where(d => d.TenantId == tenantKey && d.StudyKey == studyKey && d.SiteKey == siteKey)
             .OrderByDescending(d => d.FiledAtUtc)
             .ThenByDescending(d => d.Id)
-            .Select(d => new { d.Id, d.VersionIndex, d.Status })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        AtlasFilingCompletenessReport completeness = AtlasDocumentService.EvaluateCompletenessFromRecords(
+            tenantKey,
+            studyKey,
+            siteKey,
+            [],
+            cutoffUtc: null,
+            documents,
+            evaluatedAtUtc);
 
         bool hasVerifiedEssentialDocs = complianceComplete.HasValue
             ? (complianceComplete.Value && completeness.IsComplete)

@@ -126,12 +126,12 @@ public sealed class AtlasModuleIntegrationTests : IAsyncLifetime
                     $"Essential document filing ({code}) for host greenlight test"),
                 ct);
             await documents.SignOffDocumentAsync(
-                piCaller,
+                piCaller with { ActorId = "qc-host-approver" },
                 tenantKey,
                 draft.DocumentId,
                 "APPROVE_ESSENTIAL_DOCUMENT",
                 $"Approve {title} for host greenlight test",
-                "pi-host-test-1",
+                "qc-host-approver",
                 $"sig-host-doc-{i + 1}",
                 expectedVersionIndex: 1,
                 ct);

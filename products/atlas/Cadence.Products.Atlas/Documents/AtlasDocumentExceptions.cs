@@ -38,3 +38,13 @@ public sealed class AtlasDocumentInvalidStateException(string currentStatus)
 {
     public string CurrentStatus { get; } = currentStatus;
 }
+
+/// <summary>
+/// Thrown when the actor who uploaded an essential document attempts to approve/sign off their own upload,
+/// violating eTMF QC separation of duties.
+/// </summary>
+public sealed class AtlasDocumentSelfApprovalForbiddenException(string actorId)
+    : Exception($"Actor '{actorId}' cannot sign off an essential document they uploaded; independent QC/approver sign-off is required.")
+{
+    public string ActorId { get; } = actorId;
+}

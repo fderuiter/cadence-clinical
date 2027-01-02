@@ -187,12 +187,12 @@ public sealed class AtlasGreenlightHttpEndpointTests : IAsyncLifetime
                         $"File {title} for greenlight"),
                     ct);
                 await documents.SignOffDocumentAsync(
-                    piCaller,
+                    piCaller with { ActorId = "qc-part11-approver" },
                     tenantId,
                     draft.DocumentId,
                     "APPROVE_ESSENTIAL_DOCUMENT",
                     $"Sign off {title} for greenlight",
-                    "Dr. Elena Vance, MD",
+                    "Dr. QC Approver, MD",
                     $"sig-gl-doc-{i + 1}",
                     expectedVersionIndex: 1,
                     ct);

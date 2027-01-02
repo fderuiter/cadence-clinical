@@ -77,6 +77,140 @@ public partial class AddAtlasEssentialDocumentBlobStorageAndDraftDefault : Migra
             unique: true);
 
         migrationBuilder.Sql(GxPTenantRlsSql.EnableForTenantColumn("atlas", "atlas_essential_document_blobs"));
+
+        // Temporarily lift FORCE ROW LEVEL SECURITY inside this transactional migration so a
+        // NOSUPERUSER NOBYPASSRLS schema-owner migration role (ADR-2250) can downgrade pre-existing
+        // essential documents lacking verified blobs/server sign-off across all tenants and append
+        // Merkle-chained audit entries, then restore FORCE before committing.
+        migrationBuilder.Sql(
+            """
+            ALTER TABLE atlas.atlas_essential_document_records NO FORCE ROW LEVEL SECURITY;
+            ALTER TABLE atlas.audit_log_entries NO FORCE ROW LEVEL SECURITY;
+
+            DO $$
+            DECLARE
+                rec RECORD;
+                v_reason CONSTANT text := 'Migration 20270102065432: downgraded legacy pre-Part-11 essential document lacking verified blob and server-issued sign-off to LEGACY_UNVERIFIED and cleared unverified signature fields.';
+                v_actor CONSTANT text := 'migration:20270102065432_AddAtlasEssentialDocumentBlobStorageAndDraftDefault';
+                v_action CONSTANT text := 'MIGRATE_DOWNGRADE_LEGACY_UNVERIFIED_DOCUMENT';
+                v_entity_name CONSTANT text := 'AtlasEssentialDocumentRecord';
+                v_ts timestamptz;
+                v_ts_iso text;
+                v_predecessor text;
+                v_next_version bigint;
+                v_changes_json text;
+                v_raw_block text;
+                v_block_hash text;
+            BEGIN
+                FOR rec IN
+                    SELECT r."Id",
+                           r.tenant_id,
+                           r."Status",
+                           r."Signer",
+                           r."SignedAtUtc",
+                           r."SignatureReceiptId",
+                           r."SignatureManifestation",
+                           r."VersionIndex"
+                    FROM atlas.atlas_essential_document_records AS r
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM atlas.atlas_essential_document_blobs AS b
+                        WHERE b.tenant_id = r.tenant_id
+                          AND b.document_id = r."Id"
+                    )
+                    AND (
+                        UPPER(r."Status") IN ('APPROVED', 'FILED', 'FINAL')
+                        OR r."Signer" IS NOT NULL
+                        OR r."SignedAtUtc" IS NOT NULL
+                        OR r."SignatureReceiptId" IS NOT NULL
+                        OR r."SignatureManifestation" IS NOT NULL
+                    )
+                    ORDER BY r.tenant_id, r."FiledAtUtc", r."Id"
+                LOOP
+                    SELECT e."BlockHash", e."VersionIndex" + 1
+                    INTO v_predecessor, v_next_version
+                    FROM atlas.audit_log_entries AS e
+                    WHERE e.tenant_id = rec.tenant_id
+                      AND e."EntityName" = v_entity_name
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM atlas.audit_log_entries AS sub
+                          WHERE sub.tenant_id = e.tenant_id
+                            AND sub."EntityName" = e."EntityName"
+                            AND sub."PredecessorHash" = e."BlockHash"
+                      )
+                    ORDER BY e."Timestamp" DESC, e."VersionIndex" DESC, e."Id" DESC
+                    LIMIT 1;
+
+                    IF NOT FOUND THEN
+                        v_predecessor := '';
+                        v_next_version := 1;
+                    END IF;
+
+                    v_ts := date_trunc('microseconds', clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+                    v_ts_iso := to_char(v_ts AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"0Z"');
+
+                    v_changes_json := jsonb_build_object(
+                        'document_id', rec."Id",
+                        'previous_status', rec."Status",
+                        'new_status', 'LEGACY_UNVERIFIED',
+                        'cleared_signer', rec."Signer",
+                        'cleared_signed_at_utc', rec."SignedAtUtc",
+                        'cleared_signature_receipt_id', rec."SignatureReceiptId",
+                        'cleared_signature_manifestation', rec."SignatureManifestation",
+                        'previous_version_index', rec."VersionIndex",
+                        'new_version_index', rec."VersionIndex" + 1
+                    )::text;
+
+                    v_raw_block := v_entity_name || '|' || rec."Id"::text || '|' || v_action || '|' || v_ts_iso || '|' || v_actor || '|' || v_next_version::text || '|' || v_changes_json || '|' || v_predecessor;
+                    v_block_hash := encode(sha256(convert_to(v_raw_block, 'UTF8')), 'hex');
+
+                    INSERT INTO atlas.audit_log_entries (
+                        "Id",
+                        tenant_id,
+                        "EntityName",
+                        "EntityId",
+                        "Action",
+                        "Timestamp",
+                        "UserId",
+                        "ReasonForChange",
+                        "VersionIndex",
+                        "ChangesJson",
+                        "PredecessorHash",
+                        "BlockHash"
+                    )
+                    VALUES (
+                        gen_random_uuid(),
+                        rec.tenant_id,
+                        v_entity_name,
+                        rec."Id"::text,
+                        v_action,
+                        v_ts,
+                        v_actor,
+                        v_reason,
+                        v_next_version,
+                        v_changes_json,
+                        v_predecessor,
+                        v_block_hash
+                    );
+
+                    UPDATE atlas.atlas_essential_document_records
+                    SET "Status" = 'LEGACY_UNVERIFIED',
+                        "Signer" = NULL,
+                        "SignedAtUtc" = NULL,
+                        "SignatureReceiptId" = NULL,
+                        "SignatureManifestation" = NULL,
+                        "ReasonForChange" = v_reason,
+                        "AuditBlockHash" = v_block_hash,
+                        "VersionIndex" = rec."VersionIndex" + 1
+                    WHERE "Id" = rec."Id"
+                      AND tenant_id = rec.tenant_id;
+                END LOOP;
+            END $$;
+
+            ALTER TABLE atlas.audit_log_entries FORCE ROW LEVEL SECURITY;
+            ALTER TABLE atlas.atlas_essential_document_records FORCE ROW LEVEL SECURITY;
+            """);
     }
 
     /// <inheritdoc />

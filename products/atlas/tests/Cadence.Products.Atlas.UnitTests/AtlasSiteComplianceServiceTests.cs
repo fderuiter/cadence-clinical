@@ -157,18 +157,18 @@ public sealed class AtlasSiteComplianceServiceTests
                     $"File {title} for compliance activation test"),
                 ct);
             await documents.SignOffDocumentAsync(
-                caller,
+                caller with { ActorId = "qc-approver-01" },
                 caller.TenantId,
                 draft.DocumentId,
                 "APPROVE_ESSENTIAL_DOCUMENT",
                 $"Approve {title} for compliance activation test",
-                "dm-01",
+                "qc-approver-01",
                 $"sig-comp-doc-{i + 1}",
                 expectedVersionIndex: 1,
                 ct);
         }
 
-        var startup = new AtlasSiteStartupService(db, clock, audit, configuration, documents);
+        var startup = new AtlasSiteStartupService(db, clock, audit, configuration);
         var greenlightRequest = new SiteGreenlightRequest(
             caller.TenantId,
             studyId,

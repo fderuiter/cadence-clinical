@@ -52,7 +52,7 @@ internal static class AtlasDocumentEndpoints
 
         documents.MapPost("/{documentId:guid}/sign-off", SignOffDocumentAsync)
             .WithName("AtlasSignOffDocument")
-            .RequireGxPCapability("atlas.documents.write")
+            .RequireGxPCapability("atlas.documents.sign_off")
             .RequireGxPProductSignature("atlas.documents.sign_off", static http => http.Request.Path.Value ?? "/api/v1/atlas/documents/sign-off")
             .Produces<EssentialDocumentDescriptor>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -268,6 +268,13 @@ internal static class AtlasDocumentEndpoints
                 statusCode: StatusCodes.Status409Conflict,
                 title: "ATLAS.DOCUMENT_VERSION_CONFLICT",
                 detail: "Essential document was modified concurrently before sign-off committed.");
+        }
+        catch (AtlasDocumentSelfApprovalForbiddenException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "ATLAS.DOCUMENT_SELF_APPROVAL_FORBIDDEN",
+                detail: ex.Message);
         }
         catch (AtlasDocumentInvalidStateException ex)
         {

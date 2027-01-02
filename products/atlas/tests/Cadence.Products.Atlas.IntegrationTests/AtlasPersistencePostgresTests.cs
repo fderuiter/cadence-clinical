@@ -180,14 +180,15 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
                 && f.Contains("05.02.01", StringComparison.Ordinal)
                 && f.Contains("05.02.04", StringComparison.Ordinal));
 
-            // Sign off 05.02.01 via server-verified Part 11 workflow.
+            // Sign off 05.02.01 via server-verified Part 11 workflow using a distinct QC approver actor.
+            GxPCallerContext qcApproverA = piCallerA with { ActorId = "qc-pg-approver" };
             EssentialDocumentDescriptor signed1572 = await documents.SignOffDocumentAsync(
-                piCallerA,
+                qcApproverA,
                 tenantA,
                 draft1572.DocumentId,
                 "APPROVE_ESSENTIAL_DOCUMENT",
                 "Approve FDA 1572 in Postgres",
-                "Dr. Postgres PI",
+                "Dr. Postgres QC Approver",
                 "sig-doc-pg-001",
                 expectedVersionIndex: 1,
                 Ct);
@@ -218,12 +219,12 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
                         $"Persist {title} in Postgres"),
                     Ct);
                 await documents.SignOffDocumentAsync(
-                    piCallerA,
+                    qcApproverA,
                     tenantA,
                     draft.DocumentId,
                     "APPROVE_ESSENTIAL_DOCUMENT",
                     $"Approve {title} in Postgres",
-                    "Dr. Postgres PI",
+                    "Dr. Postgres QC Approver",
                     $"sig-doc-pg-00{i + 2}",
                     expectedVersionIndex: 1,
                     Ct);
@@ -299,7 +300,7 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             sigEvidence.Should().NotBeNull();
             sigEvidence!.IsSigned.Should().BeTrue();
             sigEvidence.VersionIndex.Should().Be(2);
-            sigEvidence.Signer.Should().Be("Dr. Postgres PI");
+            sigEvidence.Signer.Should().Be("Dr. Postgres QC Approver");
             sigEvidence.SignatureReceiptId.Should().Be("sig-doc-pg-001");
             sigEvidence.SignatureManifestation.Should().Contain($"doc={filedDocumentId:D}");
             sigEvidence.SignatureManifestation.Should().Contain($"sha256={filedSha256}");

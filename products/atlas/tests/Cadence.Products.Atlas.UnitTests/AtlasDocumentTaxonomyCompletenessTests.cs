@@ -44,6 +44,8 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
         var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
         store.Grant(tenantId, "ctm-atlas-doc", "atlas.documents.read");
         store.Grant(tenantId, "ctm-atlas-doc", "atlas.documents.write");
+        store.Grant(tenantId, "qc-atlas-approver", "atlas.documents.read");
+        store.Grant(tenantId, "qc-atlas-approver", "atlas.documents.sign_off");
     }
 
     public ValueTask DisposeAsync() => _host.DisposeAsync();
@@ -176,21 +178,71 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
             SingleProductTestHost.PlatformJsonOptions, ct);
         draftFinDisc.Should().NotBeNull();
 
-        // 3. Sign-off endpoint rejects missing X-Sig-Token (401), missing X-Change-Reason (400), and stale version (409).
+        // 3. Sign-off endpoint enforces distinct atlas.documents.sign_off capability (403), separation of duties (409),
+        //    closed Part 11 signing intents (400 leaving DRAFT), X-Sig-Token (401), X-Change-Reason (400), and optimistic concurrency (409).
         string signOffPath = $"/api/v1/atlas/documents/{filed1572.DocumentId:D}/sign-off";
-        HttpResponseMessage unsignedSignOffResp = await client.PostAsJsonAsync(
-            signOffPath,
-            new SignOffEssentialDocumentRequest("APPROVE_ESSENTIAL_DOCUMENT", ExpectedVersionIndex: 1),
-            SingleProductTestHost.PlatformJsonOptions,
-            ct);
-        unsignedSignOffResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        string noReasonSigToken = TestSecurityContext.CreateSigToken(
+        // 3a. Uploader with only atlas.documents.write (no atlas.documents.sign_off) -> 403 Forbidden.
+        string uploaderNoCapSigToken = TestSecurityContext.CreateSigToken(
             userId: identity.UserId,
             action: signOffPath,
             semanticAction: "atlas.documents.sign_off",
             roles: ["CTM"]);
-        using (HttpClient noReasonClient = _host.CreateSignedClient(identity with { ChangeReason = null, SigToken = noReasonSigToken }))
+        using (HttpClient noCapClient = _host.CreateSignedClient(identity with { SigToken = uploaderNoCapSigToken }))
+        {
+            HttpResponseMessage forbiddenResp = await noCapClient.PostAsJsonAsync(
+                signOffPath,
+                new SignOffEssentialDocumentRequest("APPROVE_ESSENTIAL_DOCUMENT", ExpectedVersionIndex: 1),
+                SingleProductTestHost.PlatformJsonOptions,
+                ct);
+            forbiddenResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        // 3b. Even if the uploader is granted atlas.documents.sign_off, self-approval is rejected with 409 Conflict.
+        IGxPAuthorityStore authorityStore = _host.Services.GetRequiredService<IGxPAuthorityStore>();
+        var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
+        authorityStore.Grant(tenantId, identity.UserId, "atlas.documents.sign_off");
+
+        string selfApproveSigToken = TestSecurityContext.CreateSigToken(
+            userId: identity.UserId,
+            action: signOffPath,
+            semanticAction: "atlas.documents.sign_off",
+            roles: ["CTM"]);
+        using (HttpClient selfApproveClient = _host.CreateSignedClient(identity with { SigToken = selfApproveSigToken }))
+        {
+            HttpResponseMessage selfApproveResp = await selfApproveClient.PostAsJsonAsync(
+                signOffPath,
+                new SignOffEssentialDocumentRequest("APPROVE_ESSENTIAL_DOCUMENT", ExpectedVersionIndex: 1),
+                SingleProductTestHost.PlatformJsonOptions,
+                ct);
+            selfApproveResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await selfApproveResp.Content.ReadAsStringAsync(ct)).Should().Contain("ATLAS.DOCUMENT_SELF_APPROVAL_FORBIDDEN");
+        }
+
+        var approverIdentity = new GatewayIdentity(
+            UserId: "qc-atlas-approver",
+            Roles: ["QA"],
+            SiteIds: [siteId.Value.ToString("D")],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: Reason,
+            StudyIds: [studyId.Value.ToString("D")]);
+
+        using (HttpClient unsignedApproverClient = _host.CreateSignedClient(approverIdentity))
+        {
+            HttpResponseMessage unsignedSignOffResp = await unsignedApproverClient.PostAsJsonAsync(
+                signOffPath,
+                new SignOffEssentialDocumentRequest("APPROVE_ESSENTIAL_DOCUMENT", ExpectedVersionIndex: 1),
+                SingleProductTestHost.PlatformJsonOptions,
+                ct);
+            unsignedSignOffResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        string noReasonSigToken = TestSecurityContext.CreateSigToken(
+            userId: approverIdentity.UserId,
+            action: signOffPath,
+            semanticAction: "atlas.documents.sign_off",
+            roles: ["QA"]);
+        using (HttpClient noReasonClient = _host.CreateSignedClient(approverIdentity with { ChangeReason = null, SigToken = noReasonSigToken }))
         {
             HttpResponseMessage noReasonResp = await noReasonClient.PostAsJsonAsync(
                 signOffPath,
@@ -201,12 +253,37 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
             (await noReasonResp.Content.ReadAsStringAsync(ct)).Should().Contain("ATLAS.CHANGE_REASON_REQUIRED");
         }
 
-        string staleVersionSigToken = TestSecurityContext.CreateSigToken(
-            userId: identity.UserId,
+        // 3c. Unknown signing intent (e.g. REJECT) -> 400 Bad Request and leaves the row in DRAFT.
+        string unknownIntentSigToken = TestSecurityContext.CreateSigToken(
+            userId: approverIdentity.UserId,
             action: signOffPath,
             semanticAction: "atlas.documents.sign_off",
-            roles: ["CTM"]);
-        using (HttpClient staleVersionClient = _host.CreateSignedClient(identity with { SigToken = staleVersionSigToken }))
+            roles: ["QA"]);
+        using (HttpClient unknownIntentClient = _host.CreateSignedClient(approverIdentity with { SigToken = unknownIntentSigToken }))
+        {
+            HttpResponseMessage unknownIntentResp = await unknownIntentClient.PostAsJsonAsync(
+                signOffPath,
+                new SignOffEssentialDocumentRequest("REJECT", ExpectedVersionIndex: 1),
+                SingleProductTestHost.PlatformJsonOptions,
+                ct);
+            unknownIntentResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await unknownIntentResp.Content.ReadAsStringAsync(ct)).Should().Contain("ATLAS.INVALID_SIGN_OFF_REQUEST");
+        }
+
+        EssentialDocumentDescriptor? stillDraft = await client.GetFromJsonAsync<EssentialDocumentDescriptor>(
+            $"/api/v1/atlas/documents/{filed1572.DocumentId:D}",
+            SingleProductTestHost.PlatformJsonOptions,
+            ct);
+        stillDraft.Should().NotBeNull();
+        stillDraft!.Status.Should().Be("DRAFT");
+        stillDraft.VersionIndex.Should().Be(1);
+
+        string staleVersionSigToken = TestSecurityContext.CreateSigToken(
+            userId: approverIdentity.UserId,
+            action: signOffPath,
+            semanticAction: "atlas.documents.sign_off",
+            roles: ["QA"]);
+        using (HttpClient staleVersionClient = _host.CreateSignedClient(approverIdentity with { SigToken = staleVersionSigToken }))
         {
             HttpResponseMessage staleResp = await staleVersionClient.PostAsJsonAsync(
                 signOffPath,
@@ -217,14 +294,14 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
             (await staleResp.Content.ReadAsStringAsync(ct)).Should().Contain("ATLAS.DOCUMENT_VERSION_CONFLICT");
         }
 
-        // 3b. Valid single-use Part 11 sign-off transitions DRAFT -> APPROVED and binds version + digest.
+        // 3d. Valid single-use Part 11 sign-off by a second actor transitions DRAFT -> APPROVED and binds version + digest.
         string validSigToken = TestSecurityContext.CreateSigToken(
-            userId: identity.UserId,
+            userId: approverIdentity.UserId,
             action: signOffPath,
             semanticAction: "atlas.documents.sign_off",
-            roles: ["CTM"]);
+            roles: ["QA"]);
         EssentialDocumentDescriptor? signed1572;
-        using (HttpClient signedClient = _host.CreateSignedClient(identity with { SigToken = validSigToken }))
+        using (HttpClient signedClient = _host.CreateSignedClient(approverIdentity with { SigToken = validSigToken }))
         {
             HttpResponseMessage signOffResp = await signedClient.PostAsJsonAsync(
                 signOffPath,
@@ -237,7 +314,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
             signed1572.Should().NotBeNull();
             signed1572!.Status.Should().Be("APPROVED");
             signed1572.VersionIndex.Should().Be(2);
-            signed1572.Signer.Should().Be(identity.UserId);
+            signed1572.Signer.Should().Be(approverIdentity.UserId);
             signed1572.SignedAtUtc.Should().NotBeNull();
             signed1572.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
             signed1572.SignatureManifestation.Should().Contain($"doc={filed1572.DocumentId:D}");
@@ -283,7 +360,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
         evidence.VersionIndex.Should().Be(2);
         evidence.Status.Should().Be("APPROVED");
         evidence.IsSigned.Should().BeTrue();
-        evidence.Signer.Should().Be(identity.UserId);
+        evidence.Signer.Should().Be(approverIdentity.UserId);
         evidence.SignatureReceiptId.Should().Be(signed1572!.SignatureReceiptId);
         evidence.SignatureManifestation.Should().Contain("APPROVE_ESSENTIAL_DOCUMENT");
         evidence.Sha256Digest.Should().Be(filed1572.Sha256Digest);

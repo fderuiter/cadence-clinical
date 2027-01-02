@@ -352,6 +352,7 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
                     "atlas.startup.write",
                     "atlas.documents.read",
                     "atlas.documents.write",
+                    "atlas.documents.sign_off",
                     "atlas.webhooks.etmf",
                     "beacon.subjects.read",
                     "beacon.subjects.write",

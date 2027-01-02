@@ -205,12 +205,12 @@ public sealed class AtlasDelegationAndIsolationTests
                 draft.Status.Should().Be("DRAFT");
 
                 EssentialDocumentDescriptor approved = await documents.SignOffDocumentAsync(
-                    caller,
+                    piCaller,
                     tenantKey,
                     draft.DocumentId,
                     "APPROVE_ESSENTIAL_DOCUMENT",
                     $"Approve {title} for site greenlight",
-                    "ctm-atlas-1",
+                    "Dr. Elena Vance, MD",
                     $"sig-doc-unit-{i + 1}",
                     expectedVersionIndex: 1,
                     ct);
