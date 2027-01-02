@@ -677,6 +677,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
     };
   };
   GetCoreOperationalReadiness: {
