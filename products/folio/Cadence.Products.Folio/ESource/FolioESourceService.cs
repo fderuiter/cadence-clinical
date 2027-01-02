@@ -11,6 +11,8 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Folio.Contracts;
 using Cadence.Products.Folio.Persistence;
 
@@ -22,6 +24,12 @@ namespace Cadence.Products.Folio.ESource;
 
 /// <summary>Thrown when an eSource attestation targets a locked clinical scope (423 Locked).</summary>
 public sealed class FolioClinicalScopeLockedException(string message) : InvalidOperationException(message);
+
+/// <summary>Thrown when an eSource attestation references a form that does not exist in the target tenant/study (404 Not Found).</summary>
+public sealed class FolioFormNotFoundException(string message) : KeyNotFoundException(message);
+
+/// <summary>Thrown when caller-supplied scope fields contradict the canonical eCRF form's authoritative scope (409 Conflict).</summary>
+public sealed class FolioScopeMismatchException(string message) : InvalidOperationException(message);
 
 /// <summary>Thrown when an eSource attestation duplicates an existing external record (409 Conflict).</summary>
 public sealed class FolioESourceDuplicateException(string message) : InvalidOperationException(message);
@@ -36,7 +44,8 @@ public sealed class FolioESourceService(
     IGxPMerkleAuditService<FolioDbContext> auditService,
     IGxPESignatureService signatureService,
     IGxPScopeGuard? scopeGuard = null,
-    IGxPClinicalWriteLock? writeLock = null) : IFolioESourceService
+    IGxPClinicalWriteLock? writeLock = null,
+    IClinicalFormScopeResolver? formScopeResolver = null) : IFolioESourceService
 {
     private readonly FolioDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -44,6 +53,7 @@ public sealed class FolioESourceService(
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
     private readonly IGxPScopeGuard? _scopeGuard = scopeGuard;
     private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
+    private readonly IClinicalFormScopeResolver? _formScopeResolver = formScopeResolver;
 
     /// <inheritdoc />
     public async Task<FolioESourceSummary> AttestSourceAsync(
@@ -75,40 +85,31 @@ public sealed class FolioESourceService(
             throw new UnauthorizedAccessException($"Caller '{caller.ActorId}' is not authorized for study '{request.StudyKey}'.");
         }
 
+        ClinicalFormScope? formScope = _formScopeResolver is null
+            ? null
+            : await _formScopeResolver.ResolveAsync(
+                new TenantId(request.TenantKey.Value),
+                request.FormId,
+                cancellationToken).ConfigureAwait(false);
+        if (formScope is null
+            || formScope.TenantId != request.TenantKey.Value
+            || formScope.StudyId != request.StudyKey.Value)
+        {
+            throw new FolioFormNotFoundException(
+                $"Canonical eCRF form '{request.FormId:D}' was not found in study '{request.StudyKey}'.");
+        }
+
         if (_writeLock is not null)
         {
-            string? resolvedSiteId = string.IsNullOrWhiteSpace(request.SiteCode) ? null : request.SiteCode.Trim();
-            string? resolvedSubjectCode = string.IsNullOrWhiteSpace(request.SubjectCode) ? null : request.SubjectCode.Trim();
-            Guid? resolvedEnrollmentId = request.EnrollmentId is { } eid && eid != Guid.Empty ? eid : null;
-
-            if (resolvedSiteId is null || resolvedSubjectCode is null)
-            {
-                FolioFormRecord? form = await _db.FormRecords
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        f => f.TenantId == request.TenantKey
-                            && f.StudyKey == request.StudyKey
-                            && f.Id == request.FormId,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                if (form is not null)
-                {
-                    resolvedSiteId ??= form.SiteKey.IsEmpty ? null : form.SiteKey.ToString();
-                    resolvedSubjectCode ??= form.ParticipantKey.IsEmpty ? null : form.ParticipantKey.ToString();
-                }
-            }
-
-            if (!await _writeLock.IsWritableAsync(
-                    request.StudyKey.ToString(),
-                    resolvedSiteId,
-                    resolvedSubjectCode,
-                    resolvedEnrollmentId,
-                    cancellationToken).ConfigureAwait(false))
-            {
-                throw new FolioClinicalScopeLockedException(
-                    $"Clinical scope for study '{request.StudyKey}' is locked; eSource attestation is rejected.");
-            }
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                formScope.SiteCode,
+                formScope.SubjectCode,
+                formScope.EnrollmentId,
+                cancellationToken).ConfigureAwait(false);
         }
+
+        ValidateRequestedScopeMatchesCanonical(request, formScope);
 
         Guid attestationId = Guid.CreateVersion7();
         DateTimeOffset nowUtc = _clock.UtcNow;
@@ -221,6 +222,41 @@ public sealed class FolioESourceService(
             .ConfigureAwait(false);
 
         return [.. rows.Select(ToSummary)];
+    }
+
+    private static void ValidateRequestedScopeMatchesCanonical(
+        FolioESourceAttestationRequest request,
+        ClinicalFormScope formScope)
+    {
+        if (request.EnrollmentId is { } requestedEnrollmentId
+            && requestedEnrollmentId != Guid.Empty
+            && requestedEnrollmentId != formScope.EnrollmentId)
+        {
+            throw new FolioScopeMismatchException(
+                $"Requested enrollment '{requestedEnrollmentId:D}' does not match canonical eCRF form '{formScope.FormId:D}' enrollment '{formScope.EnrollmentId:D}'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SiteCode))
+        {
+            string requestedSite = request.SiteCode.Trim();
+            if (string.IsNullOrWhiteSpace(formScope.SiteCode)
+                || !string.Equals(requestedSite, formScope.SiteCode.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new FolioScopeMismatchException(
+                    $"Requested site '{requestedSite}' does not match canonical eCRF form '{formScope.FormId:D}' site '{formScope.SiteCode ?? "<none>"}'.");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SubjectCode))
+        {
+            string requestedSubject = request.SubjectCode.Trim();
+            if (string.IsNullOrWhiteSpace(formScope.SubjectCode)
+                || !string.Equals(requestedSubject, formScope.SubjectCode.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new FolioScopeMismatchException(
+                    $"Requested subject '{requestedSubject}' does not match canonical eCRF form '{formScope.FormId:D}' subject '{formScope.SubjectCode ?? "<none>"}'.");
+            }
+        }
     }
 
     private static FolioESourceSummary ToSummary(FolioESourceAttestation entity) =>

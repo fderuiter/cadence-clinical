@@ -37,6 +37,7 @@ public static class FolioSynonymEndpoints
         coding.MapPost("/import", ImportSynonymFileAsync)
             .WithName("FolioImportSynonyms")
             .RequireGxPCapability("folio.coding.write")
+            .ProducesProblem(StatusCodes.Status423Locked)
             .DisableAntiforgery();
 
         coding.MapGet("/", GetActiveSynonymRulesAsync)
@@ -49,7 +50,8 @@ public static class FolioSynonymEndpoints
 
         coding.MapDelete("/{id:guid}", DeactivateSynonymRuleAsync)
             .WithName("FolioDeactivateSynonym")
-            .RequireGxPCapability("folio.coding.write");
+            .RequireGxPCapability("folio.coding.write")
+            .ProducesProblem(StatusCodes.Status423Locked);
     }
 
     public static async Task<IResult> ValidateSynonymFileAsync(
@@ -146,6 +148,13 @@ public static class FolioSynonymEndpoints
                 .ConfigureAwait(false);
             return TypedResults.Ok(result);
         }
+        catch (GxPClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status423Locked,
+                title: GxPClinicalScopeLockedException.LockActiveCode,
+                detail: ex.Message);
+        }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "FOLIO.SYNONYM_IMPORT_FAILED", detail: ex.Message);
@@ -220,10 +229,20 @@ public static class FolioSynonymEndpoints
             return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: "FOLIO.SCOPE_DENIED", detail: "Caller lacks access to target study.");
         }
 
-        bool deactivated = await service.DeactivateRuleAsync(caller, id, reason, ct).ConfigureAwait(false);
-        return deactivated
-            ? TypedResults.Ok(new { id, status = "INACTIVE" })
-            : TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "FOLIO.SYNONYM_NOT_FOUND", detail: $"Synonym rule '{id}' was not found.");
+        try
+        {
+            bool deactivated = await service.DeactivateRuleAsync(caller, id, reason, ct).ConfigureAwait(false);
+            return deactivated
+                ? TypedResults.Ok(new { id, status = "INACTIVE" })
+                : TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "FOLIO.SYNONYM_NOT_FOUND", detail: $"Synonym rule '{id}' was not found.");
+        }
+        catch (GxPClinicalScopeLockedException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status423Locked,
+                title: GxPClinicalScopeLockedException.LockActiveCode,
+                detail: ex.Message);
+        }
     }
 
     private static bool HasCodingWriteRole(GxPCallerContext caller) =>
