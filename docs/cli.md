@@ -476,12 +476,12 @@ components with resolved concrete versions, SHA-512 hashes, SPDX license express
 `dependencies` edges. Fails closed with exit code `1` if zero `obj/project.assets.json` files exist or any restore graph
 is unreadable or malformed.
 
-| Option                        | Description                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------- |
-| `--ecosystem <name>`          | Required. Target package ecosystem to inventory (supported: `dotnet`).                  |
-| `--output <path>`             | Required. Output file path for the generated CycloneDX 1.6 JSON SBOM.                   |
-| `--repo-root <path>`          | Optional repository root path (defaults to discovering `Cadence.slnx`).                 |
-| `--component-version <semver>`| Optional root component SemVer for tagged releases (defaults to `0.0.0-dev`).           |
+| Option                         | Description                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `--ecosystem <name>`           | Required. Target package ecosystem to inventory (supported: `dotnet`).        |
+| `--output <path>`              | Required. Output file path for the generated CycloneDX 1.6 JSON SBOM.         |
+| `--repo-root <path>`           | Optional repository root path (defaults to discovering `Cadence.slnx`).       |
+| `--component-version <semver>` | Optional root component SemVer for tagged releases (defaults to `0.0.0-dev`). |
 
 #### `cadence gxp recovery`
 
