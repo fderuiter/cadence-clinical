@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Clinical;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.References;
 
@@ -88,6 +90,68 @@ public interface IObservationRecords
         ObservationId observation,
         CancellationToken cancellationToken) =>
         FindForReaderAsync(tenant, observation, unblinded: false, cancellationToken);
+
+    /// <summary>
+    /// Reads <paramref name="observation"/> anchored at revision <paramref name="asOfRevision"/>, returning only
+    /// revisions <c>1..asOfRevision</c> with <c>Value</c> projected at <paramref name="asOfRevision"/> (<c>WORK-FEAT-758</c>).
+    /// Returns <see langword="null"/> when the observation or requested revision does not exist.
+    /// </summary>
+    async Task<ObservationRecord?> FindAtRevisionForReaderAsync(
+        TenantId tenant,
+        ObservationId observation,
+        int asOfRevision,
+        bool unblinded,
+        CancellationToken cancellationToken)
+    {
+        if (asOfRevision < 1)
+        {
+            return null;
+        }
+
+        var record = await FindForReaderAsync(tenant, observation, unblinded, cancellationToken).ConfigureAwait(false);
+        if (record is null)
+        {
+            return null;
+        }
+
+        var anchored = record.Revisions.Where(r => r.Number <= asOfRevision).OrderBy(r => r.Number).ToList();
+        var target = anchored.FirstOrDefault(r => r.Number == asOfRevision);
+        if (target is null)
+        {
+            return null;
+        }
+
+        return record with
+        {
+            Value = target.Value,
+            Revisions = anchored,
+            AsOfRevision = asOfRevision,
+        };
+    }
+
+    /// <summary>
+    /// Lists all descendant members of observation group <paramref name="groupId"/> (<c>WORK-FEAT-755</c>),
+    /// applying <c>K-AUTH-4</c> blinding masks when <paramref name="unblinded"/> is <see langword="false"/>.
+    /// </summary>
+    Task<IReadOnlyList<ObservationGroupMemberView>> ListGroupMembersAsync(
+        TenantId tenant,
+        ObservationId groupId,
+        bool unblinded,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ObservationGroupMemberView>>([]);
+
+    /// <summary>
+    /// Lists observations associated with <paramref name="encounterId"/> (<c>WORK-FEAT-756</c>) with bounded paging
+    /// and <c>K-AUTH-4</c> blinding masks.
+    /// </summary>
+    Task<EncounterObservationPage?> ListByEncounterAsync(
+        TenantId tenant,
+        EncounterId encounterId,
+        bool unblinded,
+        int skip,
+        int take,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<EncounterObservationPage?>(null);
 
     /// <summary>
     /// Reads a narrow batched projection of candidate <paramref name="observations"/> whose latest revision does not yet
@@ -244,7 +308,12 @@ public sealed record ObservationRecord(
     bool SdvRequired = true,
     bool MedicalReviewRequired = false,
     short? ObservedAtOffsetMinutes = null,
-    string? ObservedAtTimeZone = null)
+    string? ObservedAtTimeZone = null,
+    bool IsGroup = false,
+    ObservationId? ParentGroupId = null,
+    EncounterId? EncounterId = null,
+    int? AsOfRevision = null,
+    ObservationEncounterSummary? Encounter = null)
 {
     private const string MaskedLiteral = "masked";
 
@@ -271,6 +340,7 @@ public sealed record ObservationRecord(
                 Value = revValue,
                 ReasonForChange = MaskedLiteral,
                 RecordedBy = MaskedLiteral,
+                SupersededByReason = rev.SupersededByReason is null ? null : MaskedLiteral,
             });
         }
 
@@ -345,7 +415,58 @@ public sealed record ObservationRevisionView(
     DateTimeOffset RecordedAt,
     DateTimeOffset? RecordedUntil,
     short? RecordedAtOffsetMinutes = null,
-    string? RecordedAtTimeZone = null);
+    string? RecordedAtTimeZone = null,
+    Guid? RevisionId = null,
+    Guid? PredecessorRevisionId = null,
+    int? PredecessorRevisionNumber = null,
+    string? SupersededByReason = null);
+
+/// <summary>Summary of the clinical encounter linked to an observation (<c>WORK-FEAT-756</c>).</summary>
+public sealed record ObservationEncounterSummary(
+    EncounterId EncounterId,
+    ParticipantId ParticipantId,
+    string EncounterType,
+    DateTimeOffset OccurredAt);
+
+/// <summary>One member observation or nested child group within an observation group hierarchy (<c>WORK-FEAT-755</c>).</summary>
+public sealed record ObservationGroupMemberView(
+    ObservationId ObservationId,
+    ObservationId ParentGroupId,
+    EnrollmentId EnrollmentId,
+    ParticipantId ParticipantId,
+    ConceptRef Concept,
+    ObservationValue Value,
+    DateTimeOffset ObservedAt,
+    long Version,
+    int Revision,
+    bool IsGroup,
+    int Depth,
+    bool IsBlindedTreatment = false,
+    short? ObservedAtOffsetMinutes = null,
+    string? ObservedAtTimeZone = null);
+
+/// <summary>One observation returned for an encounter-linked observation query (<c>WORK-FEAT-756</c>).</summary>
+public sealed record EncounterObservationSummaryView(
+    ObservationId ObservationId,
+    EnrollmentId EnrollmentId,
+    ParticipantId ParticipantId,
+    StudyId StudyId,
+    ConceptRef Concept,
+    ObservationValue Value,
+    DateTimeOffset ObservedAt,
+    long Version,
+    int Revision,
+    bool IsGroup,
+    ObservationId? ParentGroupId,
+    bool IsBlindedTreatment = false,
+    short? ObservedAtOffsetMinutes = null,
+    string? ObservedAtTimeZone = null);
+
+/// <summary>Paged result of observations linked to a persisted clinical encounter (<c>WORK-FEAT-756</c>).</summary>
+public sealed record EncounterObservationPage(
+    ObservationEncounterSummary Encounter,
+    IReadOnlyList<EncounterObservationSummaryView> Items,
+    int TotalCount);
 
 /// <summary>A lock in force (spec §10.5).</summary>
 /// <remarks>

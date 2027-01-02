@@ -1595,4 +1595,156 @@ describe("ObservationView (ADR-2620)", () => {
 
     wrapper.unmount();
   });
+
+  it("queries predecessor-only revision history when anchoring to an earlier revision (WORK-FEAT-758)", async () => {
+    const rev1 = {
+      number: 1,
+      value: mmhg(182),
+      reason_for_change: "Initial entry",
+      recorded_by: "crc@site.test",
+      recorded_at: "2026-10-15T09:05:00Z",
+      recorded_until: "2026-10-15T09:10:00Z",
+    };
+    const rev2 = {
+      number: 2,
+      value: mmhg(140),
+      reason_for_change: "Recheck 1",
+      recorded_by: "crc@site.test",
+      recorded_at: "2026-10-15T09:10:00Z",
+      recorded_until: "2026-10-15T09:15:00Z",
+      predecessor_revision_number: 1,
+    };
+    const rev3 = {
+      number: 3,
+      value: mmhg(128),
+      reason_for_change: "Final verified reading",
+      recorded_by: "crc@site.test",
+      recorded_at: "2026-10-15T09:15:00Z",
+      recorded_until: null,
+      predecessor_revision_number: 2,
+    };
+    vi.spyOn(kernelApi, "getObservation").mockResolvedValueOnce(
+      observation({
+        ref: `${OBSERVATION}@3`,
+        value: mmhg(128),
+        version: 3,
+        revisions: [rev1, rev2, rev3],
+      })
+    );
+    const historySpy = vi
+      .spyOn(kernelApi, "getObservationHistory")
+      .mockResolvedValueOnce({
+        ref: OBSERVATION,
+        enrollment_ref: ENROLLMENT,
+        current_version: 3,
+        as_of_revision: 2,
+        revisions: [rev1, { ...rev2, recorded_until: null }],
+      });
+
+    const wrapper = await mountView();
+    const anchorSelect = wrapper.find(
+      "[data-testid=observation-revision-anchor]"
+    );
+    expect(anchorSelect.exists()).toBe(true);
+
+    await anchorSelect.setValue("2");
+    await flushPromises();
+
+    expect(historySpy).toHaveBeenCalledWith(`${OBSERVATION}@2`);
+    expect(
+      wrapper.find("[data-testid=observation-history-anchor-banner]").text()
+    ).toContain("Viewing history as of revision 2");
+    const revisionsTableText = wrapper
+      .find("[data-testid=observation-revisions]")
+      .text();
+    expect(revisionsTableText).toContain("182 mm[Hg]");
+    expect(revisionsTableText).toContain("140 mm[Hg]");
+    expect(revisionsTableText).not.toContain("128 mm[Hg]");
+
+    await wrapper
+      .find("[data-testid=observation-revision-anchor-reset]")
+      .trigger("click");
+    await flushPromises();
+    expect(
+      wrapper.find("[data-testid=observation-history-anchor-banner]").exists()
+    ).toBe(false);
+    expect(
+      wrapper.find("[data-testid=observation-revisions]").text()
+    ).toContain("128 mm[Hg]");
+
+    wrapper.unmount();
+  });
+
+  it("renders valueless observation group hierarchy and hides scalar correction form (WORK-FEAT-755)", async () => {
+    const childObsRef = "observation:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d79";
+    const participantRef = "participant:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d72";
+    vi.spyOn(kernelApi, "getObservation").mockResolvedValueOnce(
+      observation({
+        is_group: true,
+        value: { type: "missing", reason: "NotApplicable" },
+      })
+    );
+    const membersSpy = vi
+      .spyOn(kernelApi, "getObservationGroupMembers")
+      .mockResolvedValueOnce({
+        group_ref: OBSERVATION,
+        members: [
+          {
+            ref: childObsRef,
+            parent_group_ref: OBSERVATION,
+            enrollment_ref: ENROLLMENT,
+            participant_ref: participantRef,
+            concept: "concept:systolic@1",
+            value: mmhg(122),
+            observed_at: "2026-10-15T09:00:00Z",
+            version: 1,
+            revision: 1,
+            is_group: false,
+            depth: 1,
+          },
+        ],
+      });
+
+    const wrapper = await mountView();
+    expect(membersSpy).toHaveBeenCalledWith(OBSERVATION);
+    expect(wrapper.find("[data-testid=observation-value]").text()).toContain(
+      "Group container (valueless)"
+    );
+    expect(wrapper.find("form.observation-correction").exists()).toBe(false);
+    const membersTable = wrapper.find(
+      "[data-testid=observation-group-members]"
+    );
+    expect(membersTable.exists()).toBe(true);
+    expect(membersTable.text()).toContain("122 mm[Hg]");
+
+    wrapper.unmount();
+  });
+
+  it("renders linked clinical encounter summary and authoritative participant chip without raw UUIDs (WORK-FEAT-756)", async () => {
+    const encounterRef = "encounter:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d80";
+    const participantRef = "participant:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d81";
+    vi.spyOn(kernelApi, "getObservation").mockResolvedValueOnce(
+      observation({
+        encounter_ref: encounterRef,
+        encounter: {
+          encounter_ref: encounterRef,
+          participant_ref: participantRef,
+          encounter_type: "Screening Visit",
+          occurred_at: "2026-10-15T08:30:00Z",
+        },
+      })
+    );
+
+    const wrapper = await mountView();
+    const encounterCell = wrapper.find("[data-testid=observation-encounter]");
+    expect(encounterCell.exists()).toBe(true);
+    expect(
+      wrapper.find("[data-testid=observation-encounter-type]").text()
+    ).toBe("Screening Visit");
+    expect(encounterCell.text()).not.toContain(
+      "0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d81"
+    );
+
+    wrapper.unmount();
+  });
 });

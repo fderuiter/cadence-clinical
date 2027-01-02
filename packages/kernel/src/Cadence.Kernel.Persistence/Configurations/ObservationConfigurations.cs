@@ -1,3 +1,4 @@
+using Cadence.Kernel.Domain.Clinical;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Persistence.Evidence;
@@ -15,13 +16,20 @@ internal sealed class ObservationConfiguration : IEntityTypeConfiguration<Observ
 {
     public void Configure(EntityTypeBuilder<Observation> builder)
     {
-        builder.ToTable("observations", t => t.HasCheckConstraint("ck_observations_revision", "revision > 0"));
+        builder.ToTable("observations", t =>
+        {
+            t.HasCheckConstraint("ck_observations_revision", "revision > 0");
+            t.HasCheckConstraint("ck_observations_no_self_parent", "parent_group_id IS NULL OR parent_group_id <> id");
+        });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Value).IsObservationValue();
         builder.Property(x => x.ObservedAtTimeZone).HasMaxLength(64);
+        builder.Property(x => x.IsGroup).HasDefaultValue(false);
         builder.Ignore(x => x.Concept);
         builder.HasIndex(x => new { x.TenantId, x.EnrollmentId });
         builder.HasIndex(x => new { x.TenantId, x.ParticipantId, x.ConceptId });
+        builder.HasIndex(x => new { x.TenantId, x.ParentGroupId });
+        builder.HasIndex(x => new { x.TenantId, x.EncounterId });
         builder.HasAlternateKey(x => new { x.TenantId, x.Id });
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Enrollment>().WithMany()
@@ -32,6 +40,12 @@ internal sealed class ObservationConfiguration : IEntityTypeConfiguration<Observ
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Study>().WithMany()
             .HasForeignKey(x => new { x.TenantId, x.StudyId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Observation>().WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.ParentGroupId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ClinicalEncounter>().WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.EncounterId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(x => x.Revisions).WithOne()
             .HasForeignKey(x => new { x.TenantId, x.ObservationId }).HasPrincipalKey(x => new { x.TenantId, x.Id })

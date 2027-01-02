@@ -44,6 +44,8 @@ export const NODE_KINDS = [
   "product_entitlement",
   "task_configuration",
   "clinical_notification_subscription",
+  "visit",
+  "encounter",
 ] as const;
 
 export type NodeKind = (typeof NODE_KINDS)[number];

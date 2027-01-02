@@ -200,9 +200,10 @@
     "linked_adr_ids": [
       "ADR-2455",
       "ADR-2548",
-      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract",
+      "ADR-KERNEL-20270102-observation-history-and-scope-disclosure-contract"
     ],
-    "rationale": "Resolved by ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract: missing operation authority fails closed with 403 and zero count/data; granted search filters via INodeVisibility before counting/pagination; PII reveal requires identity.person.reveal; targeted mutations fail closed via IKernelCommandSender."
+    "rationale": "Resolved by ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract and ADR-KERNEL-20270102-observation-history-and-scope-disclosure-contract: missing operation authority fails closed with 403 and zero count/data; granted search filters via INodeVisibility before counting/pagination; observation history, group member traversal, and encounter-linked observation reads fail closed with 404 for unauthorized callers while preserving K-AUTH-4 blinding masks; PII reveal requires identity.person.reveal; targeted mutations fail closed via IKernelCommandSender."
   },
   {
     "id": "WORK-AMB-717",

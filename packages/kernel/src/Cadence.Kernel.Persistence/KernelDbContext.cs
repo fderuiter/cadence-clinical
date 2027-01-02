@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Domain.Clinical;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Persistence.Bitemporal;
@@ -79,8 +80,9 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
     public DbSet<ArtifactVersion> ArtifactVersions => Set<ArtifactVersion>();
 
     public DbSet<Observation> Observations => Set<Observation>();
-
     public DbSet<ObservationRevision> ObservationRevisions => Set<ObservationRevision>();
+    public DbSet<ClinicalVisit> ClinicalVisits => Set<ClinicalVisit>();
+    public DbSet<ClinicalEncounter> ClinicalEncounters => Set<ClinicalEncounter>();
 
     public DbSet<Assertion> Assertions => Set<Assertion>();
 

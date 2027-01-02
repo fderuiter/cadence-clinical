@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Clinical;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Evidence;
@@ -23,7 +24,7 @@ namespace Cadence.Kernel.Persistence.Evidence;
 /// Reads an observation, its revisions, the locks that cover it, the assertions about it and its kernel audit entries
 /// through a context bound to the caller's tenant (ADR-2250). Read-only: no tracking.
 /// </summary>
-internal sealed class KernelObservationRecords(
+internal sealed partial class KernelObservationRecords(
     KernelTenantDbContextFactory contexts,
     IAuthorizationProbe? authorizationProbe = null,
     IBlindedTreatmentClassifier? blindingClassifier = null) : IObservationRecords
@@ -99,6 +100,7 @@ internal sealed class KernelObservationRecords(
             tenant,
             observation,
             includeFullBlindedClassification: !unblinded,
+            asOfRevision: null,
             cancellationToken).ConfigureAwait(false);
         if (record is null || unblinded)
         {
@@ -119,6 +121,7 @@ internal sealed class KernelObservationRecords(
             tenant,
             observation,
             includeFullBlindedClassification: true,
+            asOfRevision: null,
             cancellationToken).ConfigureAwait(false);
         if (record is null || !record.IsBlindedTreatment)
         {
@@ -129,36 +132,8 @@ internal sealed class KernelObservationRecords(
         return unblinded ? record : record.MaskBlinded();
     }
 
-    public async Task<ObservationRecord?> FindForReaderAsync(
-        TenantId tenant,
-        ObservationId observation,
-        CancellationToken cancellationToken)
-    {
-        var record = await ReadCoreAsync(
-            tenant,
-            observation,
-            includeFullBlindedClassification: true,
-            cancellationToken).ConfigureAwait(false);
-        if (record is null || !record.IsBlindedTreatment)
-        {
-            return record;
-        }
-
-        if (authorizationProbe is null)
-        {
-            return record.MaskBlinded();
-        }
-
-        var decision = await authorizationProbe.CanIAsync(
-            tenant,
-            EnrollmentUnblindCapability,
-            NodeRef.For(record.EnrollmentId),
-            cancellationToken).ConfigureAwait(false);
-        return decision.Permitted ? record : record.MaskBlinded();
-    }
-
     public Task<ObservationRecord?> FindAsync(TenantId tenant, ObservationId observation, CancellationToken cancellationToken) =>
-        ReadCoreAsync(tenant, observation, includeFullBlindedClassification: false, cancellationToken);
+        ReadCoreAsync(tenant, observation, includeFullBlindedClassification: false, asOfRevision: null, cancellationToken);
 
     public async Task<IReadOnlyDictionary<ObservationId, ObservationSdvAlertTarget>> FindUnverifiedSdvTargetsAsync(
         TenantId tenant,
@@ -364,6 +339,7 @@ internal sealed class KernelObservationRecords(
         TenantId tenant,
         ObservationId observation,
         bool includeFullBlindedClassification,
+        int? asOfRevision,
         CancellationToken cancellationToken)
     {
         await using var db = contexts.Create(tenant);
@@ -509,25 +485,29 @@ internal sealed class KernelObservationRecords(
                     .ToList();
             }
 
-            var revisions = found.Revisions.OrderBy(r => r.Number).ToList();
-            var views = revisions
-                .Select((r, i) => new ObservationRevisionView(
-                    r.Number,
-                    r.Value,
-                    r.ReasonForChange,
-                    r.RecordedBy,
-                    r.RecordedAt,
-                    i + 1 < revisions.Count ? revisions[i + 1].RecordedAt : (DateTimeOffset?)null,
-                    r.RecordedAtOffsetMinutes,
-                    r.RecordedAtTimeZone))
-                .ToList();
+            var allRevisions = found.Revisions.OrderBy(r => r.Number).ToList();
+            if (asOfRevision is { } requestedRev && allRevisions.All(r => r.Number != requestedRev))
+            {
+                return null;
+            }
+
+            var revisions = asOfRevision is { } anchor
+                ? allRevisions.Where(r => r.Number <= anchor).ToList()
+                : allRevisions;
+            var projectedValue = asOfRevision is not null && revisions.Count > 0
+                ? revisions[^1].Value
+                : found.Value;
+            var encounterSummary = found.EncounterId is { } encounterId
+                ? await KernelObservationHierarchyRecords.LoadEncounterSummaryAsync(db, encounterId, cancellationToken).ConfigureAwait(false)
+                : null;
+            var views = KernelObservationHierarchyRecords.BuildRevisionViews(revisions);
             return new ObservationRecord(
                 found.Id,
                 found.EnrollmentId,
                 found.ParticipantId,
                 found.StudyId,
                 found.Concept,
-                found.Value,
+                projectedValue,
                 found.ObservedAt,
                 found.VersionIndex,
                 locks,
@@ -545,7 +525,12 @@ internal sealed class KernelObservationRecords(
                 specItem?.SdvRequired ?? true,
                 specItem?.MedicalReviewRequired ?? false,
                 found.ObservedAtOffsetMinutes,
-                found.ObservedAtTimeZone);
+                found.ObservedAtTimeZone,
+                found.IsGroup,
+                found.ParentGroupId,
+                found.EncounterId,
+                asOfRevision,
+                encounterSummary);
         }
         finally
         {

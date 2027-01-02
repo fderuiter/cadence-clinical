@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 using Cadence.Core.Domain;
+using Cadence.Kernel.Clinical;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
@@ -38,7 +39,10 @@ public class Observation : AggregateRoot<ObservationId>
         ConceptRef concept,
         DateTimeOffset observedAt,
         short? observedAtOffsetMinutes,
-        string? observedAtTimeZone)
+        string? observedAtTimeZone,
+        bool isGroup = false,
+        ObservationId? parentGroupId = null,
+        EncounterId? encounterId = null)
         : base(id)
     {
         TenantId = tenantId;
@@ -50,6 +54,9 @@ public class Observation : AggregateRoot<ObservationId>
         ObservedAt = observedAt;
         ObservedAtOffsetMinutes = observedAtOffsetMinutes;
         ObservedAtTimeZone = observedAtTimeZone;
+        IsGroup = isGroup;
+        ParentGroupId = parentGroupId;
+        EncounterId = encounterId;
     }
 
     public TenantId TenantId { get; private set; }
@@ -76,6 +83,15 @@ public class Observation : AggregateRoot<ObservationId>
     /// <summary>Optional validated IANA timezone identifier of <see cref="ObservedAt"/> (<c>CORE-NFR-713</c>).</summary>
     public string? ObservedAtTimeZone { get; private set; }
 
+    /// <summary>True when this observation is a valueless parent group container (<c>WORK-FEAT-755</c>).</summary>
+    public bool IsGroup { get; private set; }
+
+    /// <summary>Optional parent observation group owning this observation (<c>WORK-FEAT-755</c>).</summary>
+    public ObservationId? ParentGroupId { get; private set; }
+
+    /// <summary>Optional clinical encounter associated with this observation (<c>WORK-FEAT-756</c>).</summary>
+    public EncounterId? EncounterId { get; private set; }
+
     /// <summary>The current value: the value of the latest revision (ADR-2623).</summary>
     public ObservationValue Value { get; private set; } = null!;
 
@@ -99,8 +115,15 @@ public class Observation : AggregateRoot<ObservationId>
         string recordedBy,
         DateTimeOffset recordedAt,
         string? observedAtTimeZone = null,
-        string? recordedAtTimeZone = null)
+        string? recordedAtTimeZone = null,
+        ObservationId? parentGroupId = null,
+        EncounterId? encounterId = null)
     {
+        if (parentGroupId is { } parent && parent == id)
+        {
+            return ObservationErrors.GroupCycleDetected;
+        }
+
         if (ObservationValue.ProblemOf(value) is { } problem)
         {
             return ObservationErrors.ValueInvalid.WithMessage(problem);
@@ -130,7 +153,10 @@ public class Observation : AggregateRoot<ObservationId>
             concept,
             observedClinical.UtcInstant,
             observedClinical.SourceOffsetMinutes,
-            observedClinical.TimeZoneId);
+            observedClinical.TimeZoneId,
+            isGroup: false,
+            parentGroupId: parentGroupId,
+            encounterId: encounterId);
         observation.Append(
             value!,
             reasonForChange,
@@ -139,6 +165,69 @@ public class Observation : AggregateRoot<ObservationId>
             recordedClinical.SourceOffsetMinutes,
             recordedClinical.TimeZoneId);
         return CommandResult<Observation>.Success(observation);
+    }
+
+    /// <summary>
+    /// Records a valueless parent observation group container (<c>WORK-FEAT-755</c>) without requiring a scalar
+    /// <see cref="ObservationValue"/>.
+    /// </summary>
+    public static CommandResult<Observation> RecordGroup(
+        ObservationId id,
+        TenantId tenantId,
+        EnrollmentId enrollmentId,
+        ParticipantId participantId,
+        StudyId studyId,
+        ConceptRef concept,
+        DateTimeOffset observedAt,
+        string reasonForChange,
+        string recordedBy,
+        DateTimeOffset recordedAt,
+        string? observedAtTimeZone = null,
+        string? recordedAtTimeZone = null,
+        ObservationId? parentGroupId = null,
+        EncounterId? encounterId = null)
+    {
+        if (parentGroupId is { } parent && parent == id)
+        {
+            return ObservationErrors.GroupCycleDetected;
+        }
+
+        if (!ClinicalInstant.TryCreate(observedAt, observedAtTimeZone, out var observedClinical, out var observedError) || observedClinical is null)
+        {
+            return ObservationErrors.ObservedAtInvalid.WithMessage(observedError ?? "ObservedAt is invalid.");
+        }
+
+        if (!ClinicalInstant.TryCreate(recordedAt, recordedAtTimeZone, out var recordedClinical, out var recordedError) || recordedClinical is null)
+        {
+            return ObservationErrors.ObservedAtInvalid.WithMessage(recordedError ?? "RecordedAt is invalid.");
+        }
+
+        if (observedClinical.UtcInstant > recordedClinical.UtcInstant)
+        {
+            return ObservationErrors.ObservedAtInvalid;
+        }
+
+        var group = new Observation(
+            id,
+            tenantId,
+            enrollmentId,
+            participantId,
+            studyId,
+            concept,
+            observedClinical.UtcInstant,
+            observedClinical.SourceOffsetMinutes,
+            observedClinical.TimeZoneId,
+            isGroup: true,
+            parentGroupId: parentGroupId,
+            encounterId: encounterId);
+        group.Append(
+            new MissingValue(NullFlavor.NotApplicable),
+            reasonForChange,
+            recordedBy,
+            recordedClinical.UtcInstant,
+            recordedClinical.SourceOffsetMinutes,
+            recordedClinical.TimeZoneId);
+        return CommandResult<Observation>.Success(group);
     }
 
     /// <summary>
@@ -152,6 +241,11 @@ public class Observation : AggregateRoot<ObservationId>
         DateTimeOffset recordedAt,
         string? recordedAtTimeZone = null)
     {
+        if (IsGroup)
+        {
+            return ObservationErrors.ValueInvalid.WithMessage("An observation group container has no scalar value to correct.");
+        }
+
         if (string.IsNullOrWhiteSpace(reasonForChange) || reasonForChange.Trim().Length < 10)
         {
             return KernelErrors.ReasonForChangeRequired;

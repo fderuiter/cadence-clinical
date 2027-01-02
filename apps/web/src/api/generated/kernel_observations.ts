@@ -89,6 +89,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/observations/groups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Atomically records a valueless observation group and its typed child members or nested groups (observation.record). */
+    post: operations["KernelRecordObservationGroup"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/observations/{observationRef}/members": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists the descendant members and nested child groups of an observation group. */
+    get: operations["KernelListObservationGroupMembers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/observations/{observationRef}/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Returns the predecessor-only revision history of an observation, optionally anchored at revision N via @N or asOfRevision. */
+    get: operations["KernelGetObservationHistory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/assertions/{assertionRef}/retraction": {
     parameters: {
       query?: never;
@@ -100,6 +151,23 @@ export interface paths {
     put?: never;
     /** Retracts a verification, review, answer or query assertion with the signed reason for change (assertion.retract). */
     post: operations["KernelRetractAssertion"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/encounters/{encounterRef}/observations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists observations associated with a persisted clinical encounter, filtered by caller visibility and blinding. */
+    get: operations["KernelListEncounterObservations"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -237,6 +305,30 @@ export interface components {
       /** Format: int64 */
       expected_version: number | string;
     };
+    Kernel_KernelEncounterObservationItemResponse: {
+      ref: null | string;
+      enrollment_ref: string;
+      participant_ref: string;
+      concept: string;
+      value: components["schemas"]["Kernel_ObservationValue"];
+      /** Format: date-time */
+      observed_at: string;
+      /** Format: int64 */
+      version: number | string;
+      /** Format: int32 */
+      revision: number | string;
+      is_group: boolean;
+      parent_group_ref: null | string;
+      /** Format: int16 */
+      observed_offset_minutes?: null | number | string;
+      observed_time_zone?: null | string;
+    };
+    Kernel_KernelEncounterObservationsResponse: {
+      encounter: components["schemas"]["Kernel_KernelObservationEncounterSummaryResponse"];
+      items: components["schemas"]["Kernel_KernelEncounterObservationItemResponse"][];
+      /** Format: int32 */
+      total_count: number | string;
+    };
     Kernel_KernelEnrollmentStateResponse: {
       ref: string;
       /** Format: uuid */
@@ -254,6 +346,65 @@ export interface components {
       /** Format: int32 */
       enrollment_number: null | number | string;
       content_hash: string;
+    };
+    Kernel_KernelObservationEncounterSummaryResponse: {
+      encounter_ref: string;
+      participant_ref: string;
+      encounter_type: string;
+      /** Format: date-time */
+      occurred_at: string;
+    };
+    Kernel_KernelObservationGroupMemberRequest: {
+      /** Format: uuid */
+      observation_id: null | string;
+      concept: string;
+      value?: null | components["schemas"]["Kernel_ObservationValue"];
+      /** Format: date-time */
+      observed_at?: null | string;
+      observed_time_zone?: null | string;
+      /** @default false */
+      is_group: boolean;
+      parent_group_ref?: null | string;
+      members?:
+        | null
+        | components["schemas"]["Kernel_KernelObservationGroupMemberRequest"][];
+    };
+    Kernel_KernelObservationGroupMemberResponse: {
+      ref: string;
+      parent_group_ref: string;
+      enrollment_ref: string;
+      participant_ref: string;
+      concept: string;
+      value: components["schemas"]["Kernel_ObservationValue"];
+      /** Format: date-time */
+      observed_at: string;
+      /** Format: int64 */
+      version: number | string;
+      /** Format: int32 */
+      revision: number | string;
+      is_group: boolean;
+      /** Format: int32 */
+      depth: number | string;
+      /** Format: int16 */
+      observed_offset_minutes?: null | number | string;
+      observed_time_zone?: null | string;
+    };
+    Kernel_KernelObservationGroupMembersResponse: {
+      group_ref: string;
+      members: components["schemas"]["Kernel_KernelObservationGroupMemberResponse"][];
+    };
+    Kernel_KernelObservationGroupStateResponse: {
+      group: components["schemas"]["Kernel_KernelObservationStateResponse"];
+      members: components["schemas"]["Kernel_KernelObservationStateResponse"][];
+    };
+    Kernel_KernelObservationHistoryResponse: {
+      ref: string;
+      enrollment_ref: string;
+      /** Format: int64 */
+      current_version: number | string;
+      /** Format: int32 */
+      as_of_revision: number | string;
+      revisions: components["schemas"]["Kernel_ObservationRevisionView"][];
     };
     Kernel_KernelObservationResponse: {
       ref: string;
@@ -284,6 +435,15 @@ export interface components {
       /** Format: int16 */
       observed_offset_minutes?: null | number | string;
       observed_time_zone?: null | string;
+      /** @default false */
+      is_group: boolean;
+      parent_group_ref?: null | string;
+      encounter_ref?: null | string;
+      /** Format: int32 */
+      as_of_revision?: null | number | string;
+      encounter?:
+        | null
+        | components["schemas"]["Kernel_KernelObservationEncounterSummaryResponse"];
     };
     Kernel_KernelObservationStateResponse: {
       ref: string;
@@ -293,6 +453,24 @@ export interface components {
       version: number | string;
       /** Format: int32 */
       revision: number | string;
+      /** @default false */
+      is_group: boolean;
+      parent_group_ref?: null | string;
+      encounter_ref?: null | string;
+      participant_ref?: null | string;
+    };
+    Kernel_KernelRecordObservationGroupRequest: {
+      /** Format: uuid */
+      group_observation_id: null | string;
+      enrollment_ref: string;
+      concept: string;
+      /** Format: date-time */
+      observed_at: string;
+      members: components["schemas"]["Kernel_KernelObservationGroupMemberRequest"][];
+      observed_time_zone?: null | string;
+      parent_group_ref?: null | string;
+      encounter_ref?: null | string;
+      participant_ref?: null | string;
     };
     Kernel_KernelRecordObservationRequest: {
       /** Format: uuid */
@@ -303,6 +481,9 @@ export interface components {
       /** Format: date-time */
       observed_at: string;
       observed_time_zone?: null | string;
+      encounter_ref?: null | string;
+      parent_group_ref?: null | string;
+      participant_ref?: null | string;
     };
     Kernel_KernelRetractAssertionRequest: {
       enrollment_ref: string;
@@ -411,6 +592,13 @@ export interface components {
       /** Format: int16 */
       recorded_at_offset_minutes?: null | number | string;
       recorded_at_time_zone?: null | string;
+      /** Format: uuid */
+      revision_id?: null | string;
+      /** Format: uuid */
+      predecessor_revision_id?: null | string;
+      /** Format: int32 */
+      predecessor_revision_number?: null | number | string;
+      superseded_by_reason?: null | string;
     };
     /**
      * @description The value of a recorded clinical fact (spec §8.1, K-FACT-2, K-FACT-3, ADR-2623): exactly one of a quantity with its
@@ -612,7 +800,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Not Found. Kernel errors: `K.Observation.EnrollmentUnknown`. */
+      /** @description Not Found. Kernel errors: `K.Observation.EncounterUnknown`, `K.Observation.EnrollmentUnknown`, `K.Observation.GroupParentUnknown`. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -630,7 +818,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Observation.ObservedAtInvalid`, `K.Observation.ValueInvalid`. */
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Observation.GroupCycleDetected`, `K.Observation.GroupParentNotGroup`, `K.Observation.ObservedAtInvalid`, `K.Observation.ValueInvalid`. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -917,6 +1105,193 @@ export interface operations {
       };
     };
   };
+  KernelRecordObservationGroup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Kernel_KernelRecordObservationGroupRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelObservationGroupStateResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Observation.EncounterUnknown`, `K.Observation.EnrollmentUnknown`, `K.Observation.GroupParentUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Observation.ParticipantWithdrawn`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Observation.GroupCycleDetected`, `K.Observation.GroupMembersRequired`, `K.Observation.GroupParentNotGroup`, `K.Observation.ObservedAtInvalid`, `K.Observation.ValueInvalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Locked. Kernel errors: `K.Observation.Locked`. */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListObservationGroupMembers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        observationRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelObservationGroupMembersResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetObservationHistory: {
+    parameters: {
+      query?: {
+        asOfRevision?: number | string;
+      };
+      header?: never;
+      path: {
+        observationRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelObservationHistoryResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
   KernelRetractAssertion: {
     parameters: {
       query?: never;
@@ -997,6 +1372,58 @@ export interface operations {
       };
       /** @description Locked. Kernel errors: `K.Assertion.Locked`. */
       423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListEncounterObservations: {
+    parameters: {
+      query?: {
+        skip?: number | string;
+        take?: number | string;
+      };
+      header?: never;
+      path: {
+        encounterRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelEncounterObservationsResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };

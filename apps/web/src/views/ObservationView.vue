@@ -26,91 +26,25 @@
       </div>
 
       <template v-if="observation">
-        <dl class="observation-summary">
-          <dt>Concept</dt>
-          <dd data-testid="observation-concept">
-            <NodeRefChip
-              v-if="normalizedConceptRef"
-              :node-ref="normalizedConceptRef"
-            />
-            <template v-else>{{ observation.concept }}</template>
-          </dd>
-          <dt>Current value</dt>
-          <dd
-            data-testid="observation-value"
-            class="tabular-nums"
-            :data-tabular-nums="isTabularObservation ? 'true' : undefined"
-          >
-            {{ formatObservationValue(observation.value) }}
-          </dd>
-          <dt>Version</dt>
-          <dd data-testid="observation-version" class="tabular-nums">
-            {{ observation.version }}
-          </dd>
-          <dt>Observed</dt>
-          <dd
-            data-testid="observation-observed-at"
-            class="observation-timestamp tabular-nums"
-          >
-            <ClinicalTimestamp
-              :value="observation.observed_at"
-              :time-zone="observationObservedTimeZone"
-              :source-offset-minutes="observationObservedOffsetMinutes"
-              show-source-offset
-            />
-          </dd>
-          <template v-if="latestRevision">
-            <dt>Recorded</dt>
-            <dd
-              data-testid="observation-recorded-at"
-              class="observation-timestamp tabular-nums"
-            >
-              <ClinicalTimestamp
-                :value="latestRevision.recorded_at"
-                :time-zone="latestRevisionTimeZone"
-                :source-offset-minutes="latestRevisionOffsetMinutes"
-              />
-            </dd>
-          </template>
-          <dt>Source verification</dt>
-          <dd data-testid="observation-sdv">
-            <span
-              :class="sdvSummaryBadge.badgeClass"
-              data-testid="observation-sdv-badge"
-            >
-              {{ sdvSummaryBadge.label }}
-            </span>
-            <span
-              v-if="sdvSummaryBadge.meta"
-              class="observation-sdv-meta tabular-nums"
-            >
-              {{ sdvSummaryBadge.meta }}
-            </span>
-          </dd>
-          <dt>Status</dt>
-          <dd data-testid="observation-status">
-            <template v-if="observationLocks.length > 0">
-              <span
-                v-for="held in observationLocks"
-                :key="String(held.lock_id)"
-                class="observation-lock tabular-nums"
-              >
-                {{ held.kind }} at {{ lockScopeLabel(held.scope) }} by
-                <NodeRefChip
-                  v-if="normalizeLookupNodeRef(String(held.locked_by))"
-                  :node-ref="normalizeLookupNodeRef(String(held.locked_by))!"
-                />
-                <template v-else>{{ held.locked_by }}</template>
-                at
-                <ClinicalTimestamp :value="held.locked_at" />
-              </span>
-            </template>
-            <span v-else-if="!canCorrect" data-testid="observation-readonly">
-              Read-only
-            </span>
-            <template v-else> Open for correction </template>
-          </dd>
-        </dl>
+        <ObservationSummaryList
+          :concept="observation.concept"
+          :normalized-concept-ref="normalizedConceptRef"
+          :is-group="Boolean(observation.is_group)"
+          :formatted-value="formatObservationValue(observation.value)"
+          :is-tabular-observation="isTabularObservation"
+          :parent-group-ref="observation.parent_group_ref"
+          :encounter="observation.encounter"
+          :version="observation.version"
+          :observed-at="observation.observed_at"
+          :observed-time-zone="observationObservedTimeZone"
+          :observed-offset-minutes="observationObservedOffsetMinutes"
+          :latest-revision-recorded-at="latestRevision?.recorded_at"
+          :latest-revision-time-zone="latestRevisionTimeZone"
+          :latest-revision-offset-minutes="latestRevisionOffsetMinutes"
+          :sdv-summary-badge="sdvSummaryBadge"
+          :locks="observationLocks"
+          :can-correct="canCorrect"
+        />
 
         <ObservationVerificationControls
           :observation-ref="cleanObservationRef"
@@ -178,7 +112,7 @@
         </div>
 
         <ObservationCorrectionForm
-          v-if="!locked && canCorrect"
+          v-if="!locked && canCorrect && !observation.is_group"
           :codelist-options="observation.expected_codelist_options"
           :new-value="newValue"
           :missing-reason="missingReason"
@@ -225,13 +159,29 @@
           :study-queries-location="studyQueriesLocation"
         />
 
-        <h3>Revisions</h3>
+        <ObservationGroupHierarchySection
+          v-if="observation.is_group"
+          :members="groupMembers"
+          :loading="groupMembersLoading"
+          :error="groupMembersError"
+        />
+
+        <ObservationRevisionAnchorBar
+          :current-revision-number="currentRevisionNumber"
+          :available-revisions="availableAnchorRevisions"
+          :selected-revision="selectedAnchorRevision"
+          :active-as-of-revision="activeAsOfRevision"
+          :loading="historyLoading"
+          :error="historyError"
+          @select="selectAnchorRevision"
+          @reset="resetAnchorRevision"
+        />
         <ClinicalDataTable
           plain
           hide-header
           density="compact"
           :interactive-rows="false"
-          :page-size="Math.max(observationRevisions.length, 25)"
+          :page-size="Math.max(displayedRevisions.length, 25)"
           title="Observation revisions"
           aria-label="Observation revisions"
           wrapper-class="observation-table-scroll"
@@ -239,7 +189,7 @@
           table-class="observation-revisions"
           table-test-id="observation-revisions"
           :columns="revisionColumns"
-          :data="observationRevisions"
+          :data="displayedRevisions"
           row-key="number"
         >
           <template #cell-value="{ row: revision }">
@@ -311,26 +261,25 @@ import { ClinicalDataTable } from "ui/components";
 import { ClinicalTimestamp } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import ScopeLockControls from "../components/canvas/ScopeLockControls.vue";
-import NodeRefChip from "../components/canvas/NodeRefChip.vue";
 import SupportDetails from "../components/canvas/SupportDetails.vue";
 import ObservationCorrectionForm from "../components/observation/ObservationCorrectionForm.vue";
+import ObservationGroupHierarchySection from "../components/observation/ObservationGroupHierarchySection.vue";
 import ObservationQueriesAndAssertions from "../components/observation/ObservationQueriesAndAssertions.vue";
+import ObservationRevisionAnchorBar from "../components/observation/ObservationRevisionAnchorBar.vue";
+import ObservationSummaryList from "../components/observation/ObservationSummaryList.vue";
 import ObservationVerificationControls from "../components/observation/ObservationVerificationControls.vue";
 import ReasonForChangeModal from "../components/ReasonForChangeModal.vue";
 import { useObservationCorrection } from "../composables/useObservationCorrection";
+import { useObservationHierarchy } from "../composables/useObservationHierarchy";
 import { useObservationScopeNavigation } from "../composables/useObservationScopeNavigation";
 import {
   OBSERVATION_AUDIT_COLUMNS as auditColumns,
   OBSERVATION_REVISION_COLUMNS as revisionColumns,
   useObservationTemporal,
 } from "../composables/useObservationTemporal";
-import {
-  lockScopeLabel,
-  useObservationViewModel,
-} from "../composables/useObservationViewModel";
+import { useObservationViewModel } from "../composables/useObservationViewModel";
 import type { KernelObservation } from "../api/kernelApi";
 import { formatObservationValue } from "../api/observationValue";
-import { normalizeLookupNodeRef } from "../canvas/nodeResolver";
 import {
   canCorrectObservations,
   canReviewSource,
@@ -436,6 +385,24 @@ const {
   onLoaded: (obs) => emit("loaded", obs),
 });
 
+const {
+  selectedAnchorRevision,
+  availableAnchorRevisions,
+  activeAsOfRevision,
+  displayedRevisions,
+  historyLoading,
+  historyError,
+  selectAnchorRevision,
+  resetAnchorRevision,
+  groupMembers,
+  groupMembersLoading,
+  groupMembersError,
+} = useObservationHierarchy({
+  observation,
+  observationRevisions,
+  cleanObservationRef,
+});
+
 defineExpose({ dirty: isDirty, discardCorrection });
 
 function askReason() {
@@ -472,6 +439,7 @@ watch(
   () => props.observationRef,
   () => {
     discardCorrection();
+    resetAnchorRevision();
     void load();
   }
 );

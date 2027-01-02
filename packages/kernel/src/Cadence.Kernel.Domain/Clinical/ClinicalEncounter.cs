@@ -110,7 +110,7 @@ public sealed class ClinicalEncounter : AggregateRoot<EncounterId>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(role);
-        var participation = new EncounterParticipation(id, providerId.Trim(), role.Trim());
+        var participation = new EncounterParticipation(id, TenantId, Id, providerId.Trim(), role.Trim());
         _participations.Add(participation);
         return participation;
     }
@@ -213,18 +213,30 @@ public sealed class ClinicalEncounter : AggregateRoot<EncounterId>
 /// <summary>A provider participation attached to a <see cref="ClinicalEncounter"/>.</summary>
 public sealed class EncounterParticipation
 {
-    internal EncounterParticipation(ParticipationId id, string providerId, string role)
+    private EncounterParticipation()
+    {
+        ProviderId = string.Empty;
+        Role = string.Empty;
+    }
+
+    internal EncounterParticipation(ParticipationId id, TenantId tenantId, EncounterId encounterId, string providerId, string role)
     {
         Id = id;
+        TenantId = tenantId;
+        EncounterId = encounterId;
         ProviderId = providerId;
         Role = role;
     }
 
-    public ParticipationId Id { get; }
+    public ParticipationId Id { get; private set; }
 
-    public string ProviderId { get; }
+    public TenantId TenantId { get; private set; }
 
-    public string Role { get; }
+    public EncounterId EncounterId { get; private set; }
+
+    public string ProviderId { get; private set; }
+
+    public string Role { get; private set; }
 
     public bool IsVoided { get; private set; }
 
