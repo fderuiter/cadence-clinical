@@ -130,6 +130,23 @@ public partial class LocalCiPlanTests
     }
 
     [Fact]
+    public void CiGate_ChecksOutCiScriptsAtExactCommitSha()
+    {
+        string[] ciLines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
+        var ciGateBlocks = ExtractJobStepBlocks(ciLines, "ci-gate");
+        string checkoutBlock = ciGateBlocks.Should()
+            .ContainSingle(b => b.Contains("name: Check out CI scripts", StringComparison.Ordinal))
+            .Subject;
+
+        checkoutBlock.Should().Contain(
+            "origin \"${GITHUB_SHA}\"",
+            "ci-gate must fetch the exact commit SHA under test rather than a moving branch or merge ref");
+        checkoutBlock.Should().NotContain(
+            "GITHUB_REF",
+            "ci-gate must not fetch a mutable ref that can advance before the gate job starts");
+    }
+
+    [Fact]
     public void ClassifyScriptsContractGuard_FailsDeterministicallyForUnclassifiedOrMisclassifiedScripts()
     {
         if (OperatingSystem.IsWindows())

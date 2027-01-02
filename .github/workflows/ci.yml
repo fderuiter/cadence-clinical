@@ -1415,7 +1415,7 @@ jobs:
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git sparse-checkout init --no-cone
           git sparse-checkout set /scripts/ci/
-          git fetch --no-tags --depth=1 --filter=blob:none origin "${GITHUB_REF}"
+          git fetch --no-tags --depth=1 --filter=blob:none origin "${GITHUB_SHA}"
           git checkout -q FETCH_HEAD
 
       - name: Verify validation job outcomes
