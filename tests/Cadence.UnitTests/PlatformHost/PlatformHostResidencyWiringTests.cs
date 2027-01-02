@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Kernel;
@@ -176,6 +177,7 @@ public sealed class PlatformHostResidencyWiringTests
                     services.AddSingleton<IGxPMerkleAuditService>(inMemoryAudit);
                     services.AddSingleton<IGxPMerkleAuditService<BeaconDbContext>>(inMemoryAudit);
                     services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableLock>();
+                    services.Replace(ServiceDescriptor.Singleton<IGxPEnrollmentService, StubEnrollmentService>());
                     services.AddHttpClient(nameof(IGxPIdentityResidencyPort))
                         .ConfigurePrimaryHttpMessageHandler(() => residencyHandler);
                     services.AddHttpClient("KernelValidationReadiness", c => c.BaseAddress = new Uri("http://kernel.internal"))
@@ -422,5 +424,49 @@ public sealed class PlatformHostResidencyWiringTests
 
             return Guid.Empty;
         }
+    }
+
+    private sealed class StubEnrollmentService : IGxPEnrollmentService
+    {
+        public Task<GxPEnrollmentRecord> ScreenAsync(
+            GxPCallerContext caller,
+            GxPScreenEnrollmentRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new GxPEnrollmentRecord(
+                request.EnrollmentId ?? Guid.CreateVersion7(),
+                request.TenantId,
+                request.StudyId,
+                request.SiteId,
+                request.ParticipantId,
+                request.SubjectCode,
+                GxPEnrollmentStatus.Screening,
+                null,
+                DateTimeOffset.UnixEpoch,
+                "stub-hash",
+                1));
+
+        public Task<GxPEnrollmentRecord> ChangeStatusAsync(
+            GxPCallerContext caller,
+            GxPChangeEnrollmentStatusRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<GxPEnrollmentRecord?> GetAsync(
+            ClinicalTenantId tenantId,
+            Guid enrollmentId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<GxPEnrollmentRecord?>(null);
+
+        public Task<IReadOnlyList<GxPEnrollmentRecord>> ListByStudyAsync(
+            ClinicalTenantId tenantId,
+            ClinicalStudyId studyId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<GxPEnrollmentRecord>>([]);
+
+        public Task<int> CountScreeningEnrollmentsAsync(
+            ClinicalTenantId tenantId,
+            ClinicalStudyId studyId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
     }
 }

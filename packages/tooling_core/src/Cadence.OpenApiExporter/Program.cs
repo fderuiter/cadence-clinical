@@ -268,7 +268,11 @@ public static partial class Program
                 List<ServiceDescriptor> backgroundServices = [.. services.Where(d =>
                     d.ServiceType == typeof(IHostedService)
                     && ((d.ImplementationType != null && typeof(BackgroundService).IsAssignableFrom(d.ImplementationType))
-                        || d.ImplementationInstance is BackgroundService))];
+                        || d.ImplementationInstance is BackgroundService
+                        || string.Equals(
+                            d.ImplementationType?.FullName,
+                            "Cadence.Platform.Host.CoreToKernelEnrollmentBackfillHostedService",
+                            StringComparison.Ordinal)))];
 
                 foreach (ServiceDescriptor descriptor in backgroundServices)
                 {
