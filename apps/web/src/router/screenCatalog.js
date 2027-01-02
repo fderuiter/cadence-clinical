@@ -221,7 +221,7 @@ export const SCREEN_CATALOG = /* @__PURE__ */ Object.freeze({
     family: "Assure",
     minimumTier: "Complete",
     isBaselineCapability: false,
-    roadmapStage: "Pre-release Assure module roadmap",
+    roadmapStage: "Active in Assure (/assure/quality)",
     summary:
       "Key risk indicators, protocol deviation management, and CAPA effectiveness tracking.",
   },

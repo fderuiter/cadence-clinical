@@ -4,8 +4,14 @@ import {
   registerLogoutCleanup,
   registerSessionCacheClearHandler,
 } from "../auth/sessionCoordinator.js";
-import { hasRequiredRole } from "../canvas/paletteScope";
 import { isDemoBuild } from "../utils/demoMode";
+import {
+  ASSURE_CAPABILITY_KEYS,
+  EMPTY_ASSURE_CAPABILITIES,
+  mapCapabilityRecordToAssureCapabilities,
+  resolveDemoAssureCapabilities,
+  type AssureCapabilities,
+} from "./assureQualityCapabilities";
 import {
   assureQualityApi,
   type AssembleAssureInspectionBinderInput,
@@ -22,65 +28,9 @@ import {
 } from "./assureQualityApi";
 
 export * from "./assureQualityApi";
+export * from "./assureQualityCapabilities";
 
 export const ASSURE_QUALITY_QUERY_KEY_PREFIX = "assure-quality";
-
-export const ASSURE_CAPABILITY_KEYS = Object.freeze([
-  "assure.ctq.write",
-  "assure.capa.write",
-  "assure.lock.readiness",
-  "assure.lock.enforce",
-  "assure.inspection.export",
-] as const);
-
-export interface AssureCapabilities {
-  readonly canWriteCtq: boolean;
-  readonly canWriteCapa: boolean;
-  readonly canEvaluateLockReadiness: boolean;
-  readonly canEnforceLock: boolean;
-  readonly canExportInspectionBinder: boolean;
-}
-
-export const EMPTY_ASSURE_CAPABILITIES: AssureCapabilities = Object.freeze({
-  canWriteCtq: false,
-  canWriteCapa: false,
-  canEvaluateLockReadiness: false,
-  canEnforceLock: false,
-  canExportInspectionBinder: false,
-});
-
-const DEMO_ASSURE_WRITE_ROLES: readonly string[] = Object.freeze([
-  "sponsor_admin",
-  "super_admin",
-  "data_manager",
-  "sponsor_designer",
-]);
-
-export function mapCapabilityRecordToAssureCapabilities(
-  record: Record<string, boolean> | null | undefined
-): AssureCapabilities {
-  if (!record) return EMPTY_ASSURE_CAPABILITIES;
-  return Object.freeze({
-    canWriteCtq: record["assure.ctq.write"] === true,
-    canWriteCapa: record["assure.capa.write"] === true,
-    canEvaluateLockReadiness: record["assure.lock.readiness"] === true,
-    canEnforceLock: record["assure.lock.enforce"] === true,
-    canExportInspectionBinder: record["assure.inspection.export"] === true,
-  });
-}
-
-export function resolveDemoAssureCapabilities(
-  roles: readonly string[]
-): AssureCapabilities {
-  const canMutate = hasRequiredRole(roles, DEMO_ASSURE_WRITE_ROLES);
-  return Object.freeze({
-    canWriteCtq: canMutate,
-    canWriteCapa: canMutate,
-    canEvaluateLockReadiness: canMutate,
-    canEnforceLock: hasRequiredRole(roles, ["sponsor_admin", "super_admin"]),
-    canExportInspectionBinder: canMutate,
-  });
-}
 
 export const assureQualityQueryClient = new QueryClient({
   defaultOptions: {

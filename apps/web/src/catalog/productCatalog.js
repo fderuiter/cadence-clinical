@@ -94,7 +94,7 @@ export const PRODUCT_FAMILIES = /* @__PURE__ */ Object.freeze([
     name: "Assure",
     responsibility: "Quality and regulatory workflows",
     candidateApps: ["Quality Management", "Regulatory Management"],
-    deliveryStatus: "Pre-release module roadmap",
+    deliveryStatus: "Active in Assure (/assure/quality)",
     minimumTier: "Complete",
     summary:
       "Risk-based quality management (RBQM), CAPA oversight, SOP training gating, and submission readiness.",

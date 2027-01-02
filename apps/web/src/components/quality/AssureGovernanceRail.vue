@@ -4,6 +4,7 @@ import type {
   LockReadinessSnapshot,
   StudyLockEnforcementResult,
 } from "../../composables/useAssureQualityQueries";
+import type { ReleaseDispositionSummary } from "../../composables/useAssureDispositionQueries";
 import { formatUtcTimestamp } from "./assureQualityFormatting";
 
 defineProps<{
@@ -13,6 +14,7 @@ defineProps<{
   readiness: LockReadinessSnapshot | null;
   lockResult: StudyLockEnforcementResult | null;
   binderResult: InspectionBinderSummary | null;
+  latestDisposition?: ReleaseDispositionSummary | null;
   evaluatingReadiness: boolean;
   lockingStudy: boolean;
   assemblingBinder: boolean;
@@ -162,6 +164,39 @@ const emit = defineEmits<{
             {{ binderResult.merkle_root_sha256 || "—" }}
           </dd>
         </dl>
+      </div>
+    </section>
+
+    <section
+      class="assure-card"
+      aria-labelledby="assure-rail-disposition-heading"
+    >
+      <div class="assure-card-header">
+        <div>
+          <h2 id="assure-rail-disposition-heading" class="assure-card-title">
+            Release Disposition
+          </h2>
+          <p class="assure-card-subtitle">
+            Latest Part 11 signed release attestation
+          </p>
+        </div>
+      </div>
+      <div class="assure-card-body">
+        <dl v-if="latestDisposition" class="assure-meta-dl">
+          <dt>Revision</dt>
+          <dd class="assure-mono">{{ latestDisposition.use_revision }}</dd>
+          <dt>Status</dt>
+          <dd>{{ latestDisposition.disposition_status }}</dd>
+          <dt>Approver</dt>
+          <dd>{{ latestDisposition.approver_display_name }}</dd>
+          <dt>Decided</dt>
+          <dd class="assure-tabular">
+            {{ formatUtcTimestamp(latestDisposition.decided_at_utc) }}
+          </dd>
+        </dl>
+        <p v-else class="assure-card-subtitle">
+          No release disposition recorded yet for this study.
+        </p>
       </div>
     </section>
   </aside>

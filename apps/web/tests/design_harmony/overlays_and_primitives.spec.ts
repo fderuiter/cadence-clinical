@@ -213,6 +213,7 @@ describe("apps/web Design System Harmony — Overlays, Shared Primitives & Grids
       "components/etmf/BatchUploadDrawer.vue",
       "components/etmf/ExportJobDrawer.vue",
       "components/fileshare/ShareDrawer.vue",
+      "components/quality/AssureKriSignalReviewDrawer.vue",
       "components/tickets/TicketDetailDrawer.vue",
     ]);
 

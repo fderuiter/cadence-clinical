@@ -1,210 +1,46 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
+import { defineAsyncComponent, ref } from "vue";
+import { ClinicalTabs } from "ui/components";
 import AssureGovernanceRail from "./AssureGovernanceRail.vue";
 import AssureQualityModals from "./AssureQualityModals.vue";
 import AssureQualityTables from "./AssureQualityTables.vue";
-import {
-  useAssembleInspectionBinderMutation,
-  useAssureCapasQuery,
-  useAssureCtqFactorsQuery,
-  useCloseAssureCapaMutation,
-  useEvaluateLockReadinessMutation,
-  useLockStudyMutation,
-  useOpenAssureCapaMutation,
-  useRegisterCtqFactorMutation,
-  type AssureCapaSummary,
-  type InspectionBinderSummary,
-  type LockReadinessSnapshot,
-  type StudyLockEnforcementResult,
-} from "../../composables/useAssureQualityQueries";
-import { useAssureQualityScope } from "./useAssureQualityScope";
+import { useAssureQualityWorkbench } from "./useAssureQualityWorkbench";
 import "./assureQualityWorkbench.css";
 
-const scope = useAssureQualityScope();
-const { studyKey, studyDisplayLabel, tenantKey, signerDisplayName } = scope;
+const SignatureCaptureModal = defineAsyncComponent(
+  () => import("../SignatureCaptureModal.vue")
+);
+const AssureKriMonitoringPanel = defineAsyncComponent(
+  () => import("./AssureKriMonitoringPanel.vue")
+);
+const AssureReleaseDispositionPanel = defineAsyncComponent(
+  () => import("./AssureReleaseDispositionPanel.vue")
+);
 
-const ctqQuery = useAssureCtqFactorsQuery(studyKey);
-const capasQuery = useAssureCapasQuery(studyKey);
-const registerCtqMutation = useRegisterCtqFactorMutation();
-const openCapaMutation = useOpenAssureCapaMutation();
-const closeCapaMutation = useCloseAssureCapaMutation();
-const evalReadinessMutation = useEvaluateLockReadinessMutation();
-const lockStudyMutation = useLockStudyMutation();
-const binderMutation = useAssembleInspectionBinderMutation();
+const QUALITY_TABS = [
+  {
+    id: "ctq-capa",
+    label: "CTQ & CAPA",
+    dataTestid: "tab-assure-ctq-capa",
+    panelId: "assure-panel-ctq-capa",
+  },
+  {
+    id: "kri",
+    label: "KRI Monitoring",
+    dataTestid: "tab-assure-kri",
+    panelId: "assure-panel-kri",
+  },
+  {
+    id: "disposition",
+    label: "Release Disposition",
+    dataTestid: "tab-assure-disposition",
+    panelId: "assure-panel-disposition",
+  },
+];
 
-const ctqFactors = computed(() => ctqQuery.data.value ?? []);
-const capas = computed(() => capasQuery.data.value ?? []);
-
-const readiness = ref<LockReadinessSnapshot | null>(null);
-const lockResult = ref<StudyLockEnforcementResult | null>(null);
-const binderResult = ref<InspectionBinderSummary | null>(null);
-const banner = ref<{ tone: "success" | "error"; text: string } | null>(null);
-const ctqModalOpen = ref(false);
-const capaModalOpen = ref(false);
-const closeCapaTarget = ref<AssureCapaSummary | null>(null);
-const signatureAction = ref<"lock" | "binder" | null>(null);
-
-function setBanner(tone: "success" | "error", text: string): void {
-  banner.value = { tone, text };
-}
-
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
-}
-
-async function handleRefresh(): Promise<void> {
-  await Promise.all([
-    ctqQuery.refetch(),
-    capasQuery.refetch(),
-    scope.capabilitiesQuery.refetch(),
-  ]);
-}
-
-async function handleRegisterCtq(payload: {
-  factorCode: string;
-  title: string;
-  riskLevel: string;
-  toleranceLimit: string;
-  reasonForChange: string;
-}): Promise<void> {
-  if (!studyKey.value || !tenantKey.value) return;
-  try {
-    await registerCtqMutation.mutateAsync({
-      tenantKey: tenantKey.value,
-      studyKey: studyKey.value,
-      ...payload,
-    });
-    ctqModalOpen.value = false;
-    setBanner("success", `Registered CTQ factor ${payload.factorCode}.`);
-  } catch (err) {
-    setBanner("error", errorMessage(err, "Unable to register CTQ factor."));
-  }
-}
-
-async function handleOpenCapa(payload: {
-  ctqFactorId: string;
-  capaCode: string;
-  severity: string;
-  summary: string;
-  reasonForChange: string;
-}): Promise<void> {
-  if (!studyKey.value || !tenantKey.value) return;
-  try {
-    await openCapaMutation.mutateAsync({
-      tenantKey: tenantKey.value,
-      studyKey: studyKey.value,
-      ...payload,
-    });
-    capaModalOpen.value = false;
-    setBanner("success", `Opened CAPA record ${payload.capaCode}.`);
-  } catch (err) {
-    setBanner("error", errorMessage(err, "Unable to open CAPA record."));
-  }
-}
-
-async function handleCloseCapa(resolutionReason: string): Promise<void> {
-  const target = closeCapaTarget.value;
-  if (!target?.capa_id || !studyKey.value || !tenantKey.value) return;
-  try {
-    await closeCapaMutation.mutateAsync({
-      capaId: target.capa_id,
-      tenantKey: tenantKey.value,
-      studyKey: studyKey.value,
-      resolutionReason,
-    });
-    closeCapaTarget.value = null;
-    setBanner("success", `Closed CAPA ${target.capa_code}.`);
-  } catch (err) {
-    setBanner("error", errorMessage(err, "Unable to close CAPA record."));
-  }
-}
-
-async function handleEvaluateReadiness(): Promise<void> {
-  if (!studyKey.value || !tenantKey.value) return;
-  try {
-    readiness.value = await evalReadinessMutation.mutateAsync({
-      tenantKey: tenantKey.value,
-      studyKey: studyKey.value,
-      reasonForChange: "Evaluate database lock readiness",
-    });
-    setBanner("success", "Lock readiness snapshot updated.");
-  } catch (err) {
-    setBanner("error", errorMessage(err, "Unable to evaluate lock readiness."));
-  }
-}
-
-async function executeSignedLock(
-  sigToken: string,
-  reasonForChange: string
-): Promise<void> {
-  lockResult.value = await lockStudyMutation.mutateAsync({
-    tenantKey: tenantKey.value,
-    studyKey: studyKey.value!,
-    signerDisplayName: signerDisplayName.value,
-    reasonForChange,
-    sigToken,
-  });
-  setBanner("success", "Study database lock executed.");
-}
-
-async function executeSignedBinder(
-  sigToken: string,
-  reasonForChange: string
-): Promise<void> {
-  binderResult.value = await binderMutation.mutateAsync({
-    tenantKey: tenantKey.value,
-    studyKey: studyKey.value!,
-    studyCode: studyDisplayLabel.value,
-    signerDisplayName: signerDisplayName.value,
-    reasonForChange,
-    sigToken,
-  });
-  setBanner("success", "Inspection binder compiled and verified.");
-}
-
-const qualitySignConfig = computed(() => ({
-  url:
-    signatureAction.value === "lock"
-      ? studyKey.value
-        ? `/api/v1/assure/studies/${encodeURIComponent(studyKey.value)}/lock`
-        : ""
-      : "/api/v1/assure/inspection-binder",
-  semantic:
-    signatureAction.value === "lock"
-      ? "ASSURE_STUDY_LOCK"
-      : "ASSURE_INSPECTION_BINDER",
-  attestation: scope.buildQualityAttestation(
-    signatureAction.value,
-    readiness.value?.evaluated_at_utc
-      ? `Snapshot ${readiness.value.evaluated_at_utc.slice(0, 19)}Z`
-      : undefined,
-    lockResult.value?.signature_receipt_id ||
-      binderResult.value?.binder_digest_sha256
-  ),
-}));
-
-async function handleSignedQualityAction(
-  sigToken: string,
-  _meaningCode: string,
-  metadata: { signingReason?: string; meaningLabel?: string }
-): Promise<unknown> {
-  const action = signatureAction.value;
-  if (!action || !sigToken.trim() || !studyKey.value || !tenantKey.value) {
-    throw new Error("Missing study scope or Part 11 signature token.");
-  }
-  const reason = (
-    metadata.signingReason ||
-    metadata.meaningLabel ||
-    "Governed quality action"
-  ).trim();
-  if (action === "lock") {
-    await executeSignedLock(sigToken.trim(), reason);
-    return lockResult.value;
-  }
-  await executeSignedBinder(sigToken.trim(), reason);
-  return binderResult.value;
-}
+const activeTab = ref("ctq-capa");
+const wb = useAssureQualityWorkbench();
+const { scope } = wb;
 </script>
 
 <template>
@@ -215,84 +51,140 @@ async function handleSignedQualityAction(
           Quality management
         </h1>
         <div class="assure-header-meta">
-          <span class="assure-scope-chip">{{ studyDisplayLabel }}</span>
-          <span class="assure-scope-chip">{{
-            scope.siteDisplayLabel.value
-          }}</span>
+          <span class="assure-scope-chip">
+            {{ scope.studyDisplayLabel.value }}
+          </span>
+          <span class="assure-scope-chip">
+            {{ scope.siteDisplayLabel.value }}
+          </span>
           <span>Timestamps in UTC (Local: {{ scope.timezoneLabel }})</span>
         </div>
       </div>
       <button
         type="button"
         class="assure-btn assure-btn-secondary"
-        :disabled="!studyKey || ctqQuery.isFetching.value"
-        @click="handleRefresh"
+        :disabled="!scope.studyKey.value || wb.ctqQuery.isFetching.value"
+        @click="wb.handleRefresh"
       >
         Refresh
       </button>
     </header>
 
     <div
-      v-if="banner"
+      v-if="wb.banner.value"
       role="status"
       :class="
-        banner.tone === 'success'
+        wb.banner.value.tone === 'success'
           ? 'assure-banner assure-banner-success'
           : 'assure-banner assure-banner-error'
       "
     >
-      {{ banner.text }}
+      {{ wb.banner.value.text }}
     </div>
 
     <div class="assure-grid">
-      <AssureQualityTables
-        :can-write-ctq="scope.canWriteCtq.value"
-        :can-write-capa="scope.canWriteCapa.value"
-        :ctq-factors="ctqFactors"
-        :capas="capas"
-        @open-ctq-modal="ctqModalOpen = true"
-        @open-capa-modal="capaModalOpen = true"
-        @close-capa="closeCapaTarget = $event"
-      />
+      <div class="assure-column">
+        <ClinicalTabs
+          v-model="activeTab"
+          :tabs="QUALITY_TABS"
+          variant="underline"
+          aria-label="Quality management sections"
+          list-class="assure-tabs"
+        />
+        <div
+          id="assure-panel-ctq-capa"
+          role="tabpanel"
+          :hidden="activeTab !== 'ctq-capa'"
+        >
+          <AssureQualityTables
+            v-if="activeTab === 'ctq-capa'"
+            :can-write-ctq="scope.canWriteCtq.value"
+            :can-write-capa="scope.canWriteCapa.value"
+            :ctq-factors="wb.ctqFactors.value"
+            :capas="wb.capas.value"
+            @open-ctq-modal="wb.ctqModalOpen.value = true"
+            @open-capa-modal="wb.capaModalOpen.value = true"
+            @close-capa="wb.closeCapaTarget.value = $event"
+          />
+        </div>
+        <div
+          id="assure-panel-kri"
+          role="tabpanel"
+          :hidden="activeTab !== 'kri'"
+        >
+          <AssureKriMonitoringPanel
+            v-if="activeTab === 'kri'"
+            :study-key="scope.studyKey.value"
+            :tenant-key="scope.tenantKey.value"
+            :capas="wb.capas.value"
+            :can-read-kri="scope.canReadKri.value"
+            :can-write-kri="scope.canWriteKri.value"
+            :can-evaluate-kri="scope.canEvaluateKri.value"
+            :can-review-kri="scope.canReviewKri.value"
+            @notify="wb.setBanner($event.tone, $event.text)"
+          />
+        </div>
+        <div
+          id="assure-panel-disposition"
+          role="tabpanel"
+          :hidden="activeTab !== 'disposition'"
+        >
+          <AssureReleaseDispositionPanel
+            v-if="activeTab === 'disposition'"
+            :study-key="scope.studyKey.value"
+            :tenant-key="scope.tenantKey.value"
+            :timezone-label="scope.timezoneLabel"
+            :capas="wb.capas.value"
+            :can-read-disposition="scope.canReadDisposition.value"
+            :can-write-disposition="scope.canWriteDisposition.value"
+            :can-read-kri="scope.canReadKri.value"
+            :build-disposition-attestation="
+              (v, d) => scope.buildQualityAttestation('disposition', v, d)
+            "
+            @notify="wb.setBanner($event.tone, $event.text)"
+          />
+        </div>
+      </div>
+
       <AssureGovernanceRail
         :can-evaluate-lock-readiness="scope.canEvaluateLockReadiness.value"
         :can-enforce-lock="scope.canEnforceLock.value"
         :can-export-inspection-binder="scope.canExportInspectionBinder.value"
-        :readiness="readiness"
-        :lock-result="lockResult"
-        :binder-result="binderResult"
-        :evaluating-readiness="evalReadinessMutation.isPending.value"
-        :locking-study="lockStudyMutation.isPending.value"
-        :assembling-binder="binderMutation.isPending.value"
-        @evaluate-readiness="handleEvaluateReadiness"
-        @request-lock="signatureAction = 'lock'"
-        @request-binder="signatureAction = 'binder'"
+        :readiness="wb.readiness.value"
+        :lock-result="wb.lockResult.value"
+        :binder-result="wb.binderResult.value"
+        :latest-disposition="wb.latestDisposition.value"
+        :evaluating-readiness="wb.evalReadinessMutation.isPending.value"
+        :locking-study="wb.lockStudyMutation.isPending.value"
+        :assembling-binder="wb.binderMutation.isPending.value"
+        @evaluate-readiness="wb.handleEvaluateReadiness"
+        @request-lock="wb.signatureAction.value = 'lock'"
+        @request-binder="wb.signatureAction.value = 'binder'"
       />
     </div>
 
     <AssureQualityModals
-      v-model:ctq-modal-open="ctqModalOpen"
-      v-model:capa-modal-open="capaModalOpen"
-      :close-capa-target="closeCapaTarget"
-      :ctq-factors="ctqFactors"
-      :submitting-ctq="registerCtqMutation.isPending.value"
-      :submitting-capa="openCapaMutation.isPending.value"
-      :closing-capa="closeCapaMutation.isPending.value"
-      @cancel-close-capa="closeCapaTarget = null"
-      @submit-ctq="handleRegisterCtq"
-      @submit-capa="handleOpenCapa"
-      @submit-close-capa="handleCloseCapa"
+      v-model:ctq-modal-open="wb.ctqModalOpen.value"
+      v-model:capa-modal-open="wb.capaModalOpen.value"
+      :close-capa-target="wb.closeCapaTarget.value"
+      :ctq-factors="wb.ctqFactors.value"
+      :submitting-ctq="wb.registerCtqMutation.isPending.value"
+      :submitting-capa="wb.openCapaMutation.isPending.value"
+      :closing-capa="wb.closeCapaMutation.isPending.value"
+      @cancel-close-capa="wb.closeCapaTarget.value = null"
+      @submit-ctq="wb.handleRegisterCtq"
+      @submit-capa="wb.handleOpenCapa"
+      @submit-close-capa="wb.handleCloseCapa"
     />
-
     <SignatureCaptureModal
-      v-if="signatureAction"
-      :is-open="Boolean(signatureAction)"
-      :attestation="qualitySignConfig.attestation"
-      :action-url="qualitySignConfig.url"
-      :semantic-action="qualitySignConfig.semantic"
-      :on-sign="handleSignedQualityAction"
-      @cancel="signatureAction = null"
-      @success="signatureAction = null"
+      v-if="wb.signatureAction.value"
+      :is-open="Boolean(wb.signatureAction.value)"
+      :attestation="wb.qualitySignConfig.value.attestation"
+      :action-url="wb.qualitySignConfig.value.url"
+      :semantic-action="wb.qualitySignConfig.value.semantic"
+      :on-sign="wb.handleSignedQualityAction"
+      @cancel="wb.signatureAction.value = null"
+      @success="wb.signatureAction.value = null"
     />
   </section>
 </template>
