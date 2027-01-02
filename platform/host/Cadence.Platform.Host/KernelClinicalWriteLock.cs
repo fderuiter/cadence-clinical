@@ -68,7 +68,7 @@ internal sealed class KernelClinicalWriteLock(HttpClient client) : IGxPClinicalW
             }
 
             LockStatus? status = await response.Content.ReadFromJsonAsync<LockStatus>(WireJson, cancellationToken).ConfigureAwait(false);
-            return status is { Locked: false } && (!requireStudyExists || status.StudyExists == true);
+            return status is { Locked: false } && (!requireStudyExists || status.StudyExists is true);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException
             || error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
