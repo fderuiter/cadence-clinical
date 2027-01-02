@@ -170,7 +170,7 @@ async function handleSignedRelease(sigToken: string) {
       "Unable to release legal hold."
     );
     emit("mutation-error", formatted);
-    throw new Error(formatted);
+    throw new Error(formatted, { cause: err });
   }
 }
 </script>

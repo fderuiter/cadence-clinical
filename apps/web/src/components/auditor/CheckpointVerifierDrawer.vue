@@ -51,7 +51,7 @@
           v-model="checkpointJson"
           rows="5"
           class="modal-input provenance-mono-input"
-          placeholder='{"checkpoint_id":"...","final_digest":"...","signature_base64":"..."}'
+          :placeholder="CHECKPOINT_JSON_PLACEHOLDER"
           data-testid="verify-checkpoint-json-input"
         />
       </div>
@@ -76,7 +76,7 @@
           v-model="entriesJson"
           rows="6"
           class="modal-input provenance-mono-input"
-          placeholder='[{"id":"...","sequence":1,"hash":"..."}]'
+          :placeholder="ENTRIES_JSON_PLACEHOLDER"
           data-testid="verify-entries-json-input"
         />
       </div>
@@ -155,6 +155,10 @@ import {
   parseCheckpointJson,
   parseUploadedAuditBundle,
 } from "./checkpointBundleParser";
+
+const CHECKPOINT_JSON_PLACEHOLDER =
+  '{"checkpoint_id":"...","final_digest":"...","signature_base64":"..."}';
+const ENTRIES_JSON_PLACEHOLDER = '[{"id":"...","sequence":1,"hash":"..."}]';
 
 const props = defineProps<{
   isOpen: boolean;

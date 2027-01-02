@@ -222,7 +222,7 @@ async function handleSignedPlace(sigToken: string) {
       "Unable to place legal hold."
     );
     emit("mutation-error", formatted);
-    throw new Error(formatted);
+    throw new Error(formatted, { cause: err });
   }
 }
 </script>
