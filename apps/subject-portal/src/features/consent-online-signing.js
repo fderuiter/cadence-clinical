@@ -91,6 +91,9 @@ export async function submitDemoConsentSignature({
   onSuccessClose,
   deps,
 }) {
+  if (import.meta.env.MODE !== "demo" && import.meta.env.MODE !== "test") {
+    return;
+  }
   const { logAuditRecord, loadConsentDetails } = deps;
   const receiptTs = formatLocalReceiptTimestamp(demoNowIso());
   state.consentSignedReceipt = {

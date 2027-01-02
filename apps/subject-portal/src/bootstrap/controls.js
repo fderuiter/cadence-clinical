@@ -3,6 +3,7 @@
 import { isAuthenticatedSession } from "../api/client.js";
 import { retryCompliance } from "../features/compliance.js";
 import {
+  claimCoordinatorLivenessFallback,
   ensureConsentLivenessFresh,
   isConsentLivenessExpired,
   loadConsentDetails,
@@ -84,6 +85,10 @@ export function bindPortalControls() {
 
     bindConsentControl("btn-verify-liveness", "click", () => {
       void verifyBiometricLiveness();
+    });
+
+    bindConsentControl("btn-claim-coordinator-liveness", "click", () => {
+      void claimCoordinatorLivenessFallback();
     });
 
     bindConsentControl("btn-trigger-consent-sign", "click", () => {

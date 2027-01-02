@@ -85,10 +85,11 @@ public sealed record GxPBiometricLivenessClaims(
     string Mode = GxPAttestationConstants.CameraLivenessMode,
     string IssuerId = "");
 
-/// <summary>Issued biometric liveness attestation token with expiry timestamp.</summary>
+/// <summary>Issued biometric liveness attestation token with expiry timestamp and unique token identifier.</summary>
 public sealed record GxPBiometricLivenessIssuedToken(
     string Token,
-    DateTimeOffset ExpiresAtUtc);
+    DateTimeOffset ExpiresAtUtc,
+    string Jti = "");
 
 /// <summary>Verifies HMAC-SHA256 signed biometric liveness tokens for GxP product modules.</summary>
 public interface IGxPBiometricLivenessVerifier
@@ -280,7 +281,22 @@ public sealed class BiometricLivenessGxPIssuer(IOptions<BiometricLivenessOptions
             studyId: studyId,
             siteId: siteId);
 
-        issuedToken = new GxPBiometricLivenessIssuedToken(token, expiresAt);
+        string jti = string.Empty;
+        if (BiometricLivenessTokenService.VerifyToken(
+                token,
+                subjectPseudonym,
+                out BiometricLivenessTokenData? issuedData,
+                secret,
+                now,
+                expectedTenantId: tenantId,
+                expectedStudyId: studyId,
+                expectedSiteId: siteId)
+            && issuedData is not null)
+        {
+            jti = issuedData.Jti;
+        }
+
+        issuedToken = new GxPBiometricLivenessIssuedToken(token, expiresAt, jti);
         error = null;
         return true;
     }

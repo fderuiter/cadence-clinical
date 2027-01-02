@@ -1,9 +1,5 @@
-// Participant-edge eConsent normalization, localized demo fixtures, stepper helpers, and IANA receipt formatting.
+// Participant-edge eConsent normalization, stepper helpers, and IANA receipt formatting.
 import { handoffFocus } from "ui/composables";
-import {
-  MOCK_APPROVED_CONTENT,
-  MOCK_COMPREHENSION_CHECK,
-} from "../data/mock-data.js";
 import { state } from "../stores/state.js";
 import {
   ensureLiveParticipantScope,
@@ -168,81 +164,6 @@ export function normalizeParticipantTemplateResponse(
   return { consentContent, consentCheck, supportedLocales };
 }
 
-const DEMO_LOCALE_OVERRIDES = {
-  es: {
-    template_name: "Formulario de Consentimiento Informado Principal",
-    clauses: [
-      {
-        clause_id: "clause-risk",
-        title: "Riesgos y Efectos Secundarios",
-        text: "Existe el riesgo de dolor de cabeza leve y temporal.",
-        version_index: 1,
-      },
-      {
-        clause_id: "clause-benefit",
-        title: "Beneficios Esperados",
-        text: "Recibirá monitoreo médico experto y una posible mejoría de los síntomas.",
-        version_index: 1,
-      },
-    ],
-  },
-  nl: {
-    template_name: "Hoofdformulier Geïnformeerde Toestemming",
-    clauses: [
-      {
-        clause_id: "clause-risk",
-        title: "Risico's en Bijwerkingen",
-        text: "Er bestaat een klein risico op lichte, tijdelijke hoofdpijn.",
-        version_index: 1,
-      },
-      {
-        clause_id: "clause-benefit",
-        title: "Verwachte Voordelen",
-        text: "U ontvangt deskundige medische controle en mogelijke verlichting van klachten.",
-        version_index: 1,
-      },
-    ],
-  },
-  fr: {
-    template_name: "Formulaire Principal de Consentement Éclairé",
-    clauses: [
-      {
-        clause_id: "clause-risk",
-        title: "Risques et Effets Secondaires",
-        text: "Il existe un faible risque de maux de tête légers et temporaires.",
-        version_index: 1,
-      },
-      {
-        clause_id: "clause-benefit",
-        title: "Bénéfices Attendus",
-        text: "Vous bénéficierez d'un suivi médical spécialisé et d'une amélioration possible des symptômes.",
-        version_index: 1,
-      },
-    ],
-  },
-};
-
-export function buildLocalizedDemoConsent(locale = "en") {
-  const normalized = normalizeLocaleCode(locale);
-  const localApproved = JSON.parse(JSON.stringify(MOCK_APPROVED_CONTENT));
-  localApproved.language_code = normalized;
-  localApproved.locale = normalized;
-  localApproved.template_code = localApproved.template_id || "ICF-MAIN";
-  localApproved.consent_revision =
-    localApproved.consent_revision || `v${localApproved.version_index ?? 1}.0`;
-  const override = DEMO_LOCALE_OVERRIDES[normalized];
-  if (override) {
-    localApproved.template_name = override.template_name;
-    localApproved.clauses = override.clauses;
-  }
-  const localCheck = JSON.parse(JSON.stringify(MOCK_COMPREHENSION_CHECK));
-  return {
-    consentContent: localApproved,
-    consentCheck: localCheck,
-    supportedLocales: ["en", "es", "nl", "fr"],
-  };
-}
-
 export function formatLocalReceiptTimestamp(isoString) {
   const date = isoString ? new Date(isoString) : new Date();
   const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
@@ -286,4 +207,36 @@ export function setConsentActiveStep(step, { focus = true } = {}) {
       { scrollIfOffscreen: true }
     );
   }
+}
+
+const ALL_LOCALE_LABELS = {
+  en: "English (en)",
+  es: "Español (es)",
+  nl: "Nederlands (nl)",
+  fr: "Français (fr)",
+};
+
+export function buildConsentLocaleOptions(supportedLocales) {
+  const list =
+    Array.isArray(supportedLocales) && supportedLocales.length > 0
+      ? supportedLocales
+      : ["en", "es", "nl", "fr"];
+  return list.map((code) => ({ code, label: ALL_LOCALE_LABELS[code] || code }));
+}
+
+export function buildConsentSteps(consent) {
+  return [
+    {
+      number: 1,
+      label: "Review",
+      completed: consent.consentActiveStep > 1 || consent.consentPassed,
+    },
+    { number: 2, label: "Check", completed: Boolean(consent.consentPassed) },
+    {
+      number: 3,
+      label: "Camera",
+      completed: Boolean(consent.livenessVerified),
+    },
+    { number: 4, label: "Sign", completed: Boolean(consent.consentSigned) },
+  ];
 }

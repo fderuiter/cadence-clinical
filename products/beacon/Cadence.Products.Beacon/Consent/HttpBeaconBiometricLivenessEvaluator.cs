@@ -1,10 +1,9 @@
 using System;
 using System.Buffers;
 using System.Globalization;
-using System.Net;
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,168 +14,10 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Cadence.Products.Beacon.Consent;
-
-/// <summary>
-/// Configuration under <c>Beacon:BiometricLiveness</c> (with fallback to <c>Intelligence:BiometricLiveness</c>)
-/// for the self-contained in-deployment anti-spoofing liveness evaluator.
-/// </summary>
-public sealed class BeaconBiometricLivenessOptions
-{
-    /// <summary>Primary configuration section path.</summary>
-    public const string SectionName = "Beacon:BiometricLiveness";
-
-    /// <summary>Fallback configuration section path when <see cref="SectionName"/> has no endpoint configured.</summary>
-    public const string FallbackSectionName = "Intelligence:BiometricLiveness";
-
-    /// <summary>Named <see cref="IHttpClientFactory"/> client identifier for Beacon liveness evaluation.</summary>
-    public const string HttpClientName = "BeaconBiometricLiveness";
-
-    /// <summary>
-    /// In-deployment HTTP(S) endpoint evaluating ephemeral camera frames. Must pass <see cref="BeaconInDeploymentEndpoint"/>
-    /// so raw participant camera frames never leave the deployment boundary.
-    /// </summary>
-    public Uri? Endpoint { get; set; }
-
-    /// <summary>Optional internal bearer token sent to the in-deployment liveness verifier.</summary>
-    public string? ApiKey { get; set; }
-
-    /// <summary>Minimum anti-spoof confidence score required for a <see cref="BeaconBiometricLivenessVerdictStatus.Verified"/> verdict.</summary>
-    public decimal MinimumAntiSpoofScore { get; set; } = GxPAttestationConstants.MinimumLivenessAntiSpoofScore;
-
-    /// <summary>Per-request timeout in seconds for the biometric liveness verifier call (range [1, 120]).</summary>
-    public int TimeoutSeconds { get; set; } = 15;
-
-    /// <summary>
-    /// Binds <see cref="BeaconBiometricLivenessOptions"/> from <see cref="SectionName"/>,
-    /// falling back to <see cref="FallbackSectionName"/> when the primary endpoint is unset.
-    /// </summary>
-    public static BeaconBiometricLivenessOptions BindWithFallback(IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        var options = new BeaconBiometricLivenessOptions();
-        IConfigurationSection primary = configuration.GetSection(SectionName);
-        primary.Bind(options);
-
-        if (options.Endpoint is null)
-        {
-            var fallback = new BeaconBiometricLivenessOptions();
-            configuration.GetSection(FallbackSectionName).Bind(fallback);
-            if (fallback.Endpoint is not null)
-            {
-                options.Endpoint = fallback.Endpoint;
-                if (string.IsNullOrWhiteSpace(options.ApiKey))
-                {
-                    options.ApiKey = fallback.ApiKey;
-                }
-
-                if (string.IsNullOrWhiteSpace(primary[nameof(MinimumAntiSpoofScore)]))
-                {
-                    options.MinimumAntiSpoofScore = fallback.MinimumAntiSpoofScore;
-                }
-
-                if (string.IsNullOrWhiteSpace(primary[nameof(TimeoutSeconds)]))
-                {
-                    options.TimeoutSeconds = fallback.TimeoutSeconds;
-                }
-            }
-        }
-
-        return options;
-    }
-}
-
-/// <summary>
-/// Validates that a configured biometric liveness endpoint is strictly inside the deployment boundary:
-/// loopback, RFC 1918 private IPv4, RFC 4193 unique-local IPv6, <c>localhost</c>, single-label internal DNS,
-/// or cluster-internal suffix (<c>.svc</c>, <c>.cluster.local</c>, <c>.internal</c>, <c>.localhost</c>).
-/// Public hosts, non-HTTP(S) schemes, and URL credentials are rejected.
-/// </summary>
-public static class BeaconInDeploymentEndpoint
-{
-    private static readonly string[] InternalSuffixes = [".svc", ".cluster.local", ".internal", ".localhost"];
-
-    /// <summary>Returns null when <paramref name="endpoint"/> is strictly in-deployment; otherwise a diagnostic reason.</summary>
-    public static string? Problem(Uri? endpoint)
-    {
-        if (endpoint is null || !endpoint.IsAbsoluteUri)
-        {
-            return "an absolute endpoint URL is required";
-        }
-
-        if (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps)
-        {
-            return $"scheme '{endpoint.Scheme}' is not http or https";
-        }
-
-        if (!string.IsNullOrEmpty(endpoint.UserInfo))
-        {
-            return "credentials in the URL are not allowed; use the ApiKey setting";
-        }
-
-        return IsInDeploymentHost(endpoint.IdnHost)
-            ? null
-            : $"host '{endpoint.Host}' is not a loopback, private, or cluster-internal address";
-    }
-
-    /// <summary>True for a loopback/private IP literal, <c>localhost</c>, single-label hostname, or cluster-internal suffix.</summary>
-    public static bool IsInDeploymentHost(string host)
-    {
-        ArgumentNullException.ThrowIfNull(host);
-        string trimmed = host.Trim('[', ']').TrimEnd('.');
-        if (IPAddress.TryParse(trimmed, out IPAddress? address))
-        {
-            return IsPrivate(address);
-        }
-
-        if (trimmed.Length == 0)
-        {
-            return false;
-        }
-
-        string lower = trimmed.ToLowerInvariant();
-        if (lower == "localhost" || !lower.Contains('.', StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        return Array.Exists(InternalSuffixes, suffix => lower.EndsWith(suffix, StringComparison.Ordinal));
-    }
-
-    private static bool IsPrivate(IPAddress address)
-    {
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        if (IPAddress.IsLoopback(address))
-        {
-            return true;
-        }
-
-        if (address.AddressFamily == AddressFamily.InterNetwork)
-        {
-            byte[] b = address.GetAddressBytes();
-            return b[0] == 10
-                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
-                || (b[0] == 192 && b[1] == 168);
-        }
-
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            // fc00::/7 unique local addresses (RFC 4193).
-            return (address.GetAddressBytes()[0] & 0xFE) == 0xFC;
-        }
-
-        return false;
-    }
-}
 
 /// <summary>
 /// Self-contained in-deployment HTTP <see cref="IBeaconBiometricLivenessEvaluator"/> calling an operator-hosted
@@ -186,6 +27,9 @@ public static class BeaconInDeploymentEndpoint
 /// </summary>
 public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLivenessEvaluator
 {
+    /// <summary>Maximum allowed HTTP response body size (64 KiB) read from the in-deployment liveness verifier.</summary>
+    public const int MaxResponseBytes = 65_536;
+
     private const string UnavailableMessage = "Live camera identity verification is currently unavailable. Please contact your study coordinator.";
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -198,11 +42,12 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
     public HttpBeaconBiometricLivenessEvaluator(
         IHttpClientFactory httpClientFactory,
         BeaconBiometricLivenessOptions options,
-        ILogger<HttpBeaconBiometricLivenessEvaluator>? logger = null)
+        ILogger<HttpBeaconBiometricLivenessEvaluator>? logger = null,
+        bool requireHttps = false)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(options);
-        ValidateOptions(options);
+        ValidateOptions(options, requireHttps);
 
         _httpClientFactory = httpClientFactory;
         _endpoint = options.Endpoint!;
@@ -212,12 +57,12 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
         _logger = logger;
     }
 
-    /// <summary>Validates endpoint boundary, threshold range, and timeout bounds eagerly.</summary>
-    public static void ValidateOptions(BeaconBiometricLivenessOptions options)
+    /// <summary>Validates endpoint boundary, transport scheme, threshold range, and timeout bounds eagerly.</summary>
+    public static void ValidateOptions(BeaconBiometricLivenessOptions options, bool requireHttps = false)
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        if (BeaconInDeploymentEndpoint.Problem(options.Endpoint) is { } problem)
+        if (BeaconInDeploymentEndpoint.Problem(options.Endpoint, requireHttps) is { } problem)
         {
             throw new InvalidOperationException(
                 $"{BeaconBiometricLivenessOptions.SectionName}:{nameof(BeaconBiometricLivenessOptions.Endpoint)} must be inside the deployment: {problem}.");
@@ -276,7 +121,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
 
             HttpClient client = _httpClientFactory.CreateClient(BeaconBiometricLivenessOptions.HttpClientName);
             using HttpResponseMessage response = await client
-                .SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token)
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token)
                 .ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
@@ -290,9 +135,31 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
                     UnavailableMessage);
             }
 
-            string responseJson = await response.Content
-                .ReadAsStringAsync(timeoutCts.Token)
+            if (response.Content.Headers.ContentLength is > MaxResponseBytes)
+            {
+                _logger?.LogWarning(
+                    "Beacon biometric liveness verifier response Content-Length {ContentLength} exceeded {MaxResponseBytes} bytes.",
+                    response.Content.Headers.ContentLength.Value,
+                    MaxResponseBytes);
+                return new BeaconBiometricLivenessVerdict(
+                    BeaconBiometricLivenessVerdictStatus.Unavailable,
+                    0m,
+                    UnavailableMessage);
+            }
+
+            string? responseJson = await ReadBoundedResponseStringAsync(response.Content, timeoutCts.Token)
                 .ConfigureAwait(false);
+            if (responseJson is null)
+            {
+                _logger?.LogWarning(
+                    "Beacon biometric liveness verifier response exceeded {MaxResponseBytes} bytes.",
+                    MaxResponseBytes);
+                return new BeaconBiometricLivenessVerdict(
+                    BeaconBiometricLivenessVerdictStatus.Unavailable,
+                    0m,
+                    UnavailableMessage);
+            }
+
             BeaconLivenessWireResponse? parsed = JsonSerializer.Deserialize(
                 responseJson,
                 BeaconLivenessJsonContext.Default.BeaconLivenessWireResponse);
@@ -314,7 +181,20 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
                     UnavailableMessage);
             }
 
-            if (string.Equals(parsed.Status, "UNAVAILABLE", StringComparison.OrdinalIgnoreCase))
+            decimal roundedScore = decimal.Round(score, 4);
+            string? normalizedStatus = string.IsNullOrWhiteSpace(parsed.Status) ? null : parsed.Status.Trim();
+
+            if (string.Equals(normalizedStatus, "REJECTED", StringComparison.OrdinalIgnoreCase))
+            {
+                return new BeaconBiometricLivenessVerdict(
+                    BeaconBiometricLivenessVerdictStatus.Rejected,
+                    roundedScore,
+                    "Camera liveness check was rejected by the biometric verifier.");
+            }
+
+            if (string.Equals(normalizedStatus, "UNAVAILABLE", StringComparison.OrdinalIgnoreCase)
+                || (normalizedStatus is not null
+                    && !string.Equals(normalizedStatus, "VERIFIED", StringComparison.OrdinalIgnoreCase)))
             {
                 return new BeaconBiometricLivenessVerdict(
                     BeaconBiometricLivenessVerdictStatus.Unavailable,
@@ -322,7 +202,6 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
                     UnavailableMessage);
             }
 
-            decimal roundedScore = decimal.Round(score, 4);
             if (parsed.IsLive.Value && score >= _minimumScore)
             {
                 return new BeaconBiometricLivenessVerdict(
@@ -373,6 +252,39 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
                 CryptographicOperations.ZeroMemory(requestBytes.AsSpan(0, requestLength));
                 ArrayPool<byte>.Shared.Return(requestBytes, clearArray: false);
             }
+        }
+    }
+
+    private static async Task<string?> ReadBoundedResponseStringAsync(HttpContent content, CancellationToken ct)
+    {
+        await using Stream stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(MaxResponseBytes + 1);
+        try
+        {
+            int totalRead = 0;
+            while (totalRead <= MaxResponseBytes)
+            {
+                int read = await stream
+                    .ReadAsync(buffer.AsMemory(totalRead, MaxResponseBytes + 1 - totalRead), ct)
+                    .ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+            }
+
+            if (totalRead > MaxResponseBytes)
+            {
+                return null;
+            }
+
+            return Encoding.UTF8.GetString(buffer, 0, totalRead);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: false);
         }
     }
 

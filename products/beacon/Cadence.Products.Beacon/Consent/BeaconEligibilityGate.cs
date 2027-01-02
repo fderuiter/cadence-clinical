@@ -4,7 +4,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Beacon.Edge.Contracts;
 using Cadence.Core.GxP.Identity;
+using Cadence.Kernel;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Products.Beacon.Subjects;
@@ -223,11 +225,9 @@ internal sealed partial class BeaconEligibilityGate(BeaconDbContext db)
             .ConfigureAwait(false);
         if (subject is not null)
         {
-            if (subject.SiteCode is { } siteCode
-                && Guid.TryParse(siteCode.Value, out Guid parsedSiteId)
-                && parsedSiteId != Guid.Empty)
+            if (subject.SiteCode is { } siteCode && !string.IsNullOrWhiteSpace(siteCode.Value))
             {
-                return new ClinicalSiteId(parsedSiteId);
+                return BeaconSubjectService.ToKernelSiteId(siteCode.Value);
             }
 
             return null;
@@ -249,33 +249,38 @@ internal sealed partial class BeaconEligibilityGate(BeaconDbContext db)
     }
 
     /// <summary>
-    /// Resolves durable study and site scopes for a participant across <c>beacon_consent_records</c>,
-    /// <c>clinical_subjects</c>, and <c>beacon_consent_templates</c>.
+    /// Resolves durable paired <c>(study_id, site_id)</c> scopes for a participant across
+    /// <c>clinical_subjects</c> and <c>beacon_consent_records</c> without scanning unrelated tenant templates.
     /// </summary>
-    public async Task<(IReadOnlyList<Guid> Studies, IReadOnlyList<Guid> Sites)> ResolveParticipantContextScopesAsync(
+    public async Task<(IReadOnlyList<Guid> Studies, IReadOnlyList<Guid> Sites, IReadOnlyList<EdgeParticipantStudyAssignment> StudyAssignments)> ResolveParticipantContextScopesAsync(
         ClinicalTenantId tenantKey,
         ClinicalParticipantId participantKey,
         CancellationToken ct)
     {
-        var studies = new HashSet<Guid>();
-        var sites = new HashSet<Guid>();
+        var studySiteMap = new Dictionary<Guid, Guid?>();
 
         List<BeaconConsentRecord> records = await _db.ConsentRecords
             .AsNoTracking()
             .Where(r => r.TenantId == tenantKey && r.ParticipantKey == participantKey)
+            .OrderBy(r => r.SignedAtUtc)
+            .ThenBy(r => r.Id)
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
         foreach (BeaconConsentRecord record in records)
         {
-            if (!record.StudyKey.IsEmpty)
+            if (record.StudyKey.IsEmpty)
             {
-                studies.Add(record.StudyKey.Value);
+                continue;
             }
 
             if (!record.SiteKey.IsEmpty)
             {
-                sites.Add(record.SiteKey.Value);
+                studySiteMap[record.StudyKey.Value] = record.SiteKey.Value;
+            }
+            else
+            {
+                studySiteMap.TryAdd(record.StudyKey.Value, null);
             }
         }
 
@@ -288,35 +293,41 @@ internal sealed partial class BeaconEligibilityGate(BeaconDbContext db)
 
         foreach (ClinicalSubject subject in subjects)
         {
-            studies.Add(BeaconSubjectService.ToKernelStudyId(subject.StudyCode.Value).Value);
-            if (subject.SiteCode is { } siteCode
-                && Guid.TryParse(siteCode.Value, out Guid siteGuid)
-                && siteGuid != Guid.Empty)
+            Guid studyGuid = BeaconSubjectService.ToKernelStudyId(subject.StudyCode.Value).Value;
+            if (studyGuid == Guid.Empty)
             {
-                sites.Add(siteGuid);
+                continue;
             }
-        }
 
-        if (studies.Count == 0)
-        {
-            List<ClinicalStudyId> templateStudies = await _db.ConsentTemplates
-                .AsNoTracking()
-                .Where(t => t.TenantId == tenantKey)
-                .Select(t => t.StudyKey)
-                .Distinct()
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-
-            foreach (ClinicalStudyId studyKey in templateStudies)
+            if (subject.SiteCode is { } siteCode && !string.IsNullOrWhiteSpace(siteCode.Value))
             {
-                if (!studyKey.IsEmpty)
+                ClinicalSiteId resolvedSite = BeaconSubjectService.ToKernelSiteId(siteCode.Value);
+                if (!resolvedSite.IsEmpty)
                 {
-                    studies.Add(studyKey.Value);
+                    studySiteMap[studyGuid] = resolvedSite.Value;
+                    continue;
                 }
             }
+
+            studySiteMap.TryAdd(studyGuid, null);
         }
 
-        return (studies.OrderBy(static g => g).ToArray(), sites.OrderBy(static g => g).ToArray());
+        EdgeParticipantStudyAssignment[] assignments = studySiteMap
+            .OrderBy(static kvp => kvp.Key)
+            .Select(static kvp => new EdgeParticipantStudyAssignment(
+                new StudyId(kvp.Key),
+                kvp.Value.HasValue ? new SiteId(kvp.Value.Value) : null))
+            .ToArray();
+
+        Guid[] studies = assignments.Select(static a => a.StudyId.Value).ToArray();
+        Guid[] sites = assignments
+            .Where(static a => a.SiteId.HasValue)
+            .Select(static a => a.SiteId!.Value.Value)
+            .Distinct()
+            .OrderBy(static g => g)
+            .ToArray();
+
+        return (studies, sites, assignments);
     }
 
     /// <summary>Evaluates deterministic ePRO ingestion gate denials against a durable eligibility snapshot.</summary>

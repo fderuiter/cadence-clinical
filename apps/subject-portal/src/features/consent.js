@@ -27,8 +27,8 @@ import {
   markFieldInvalid,
 } from "../widgets/field-errors.js";
 import { showToast } from "../widgets/toast.js";
+import { claimCoordinatorLivenessFallback as claimCoordinatorFallbackImpl } from "./consent-coordinator-fallback.js";
 import {
-  buildLocalizedDemoConsent,
   ensureLiveParticipantScope,
   hydrateParticipantContextFromEdge,
   normalizeParticipantTemplateResponse,
@@ -43,6 +43,12 @@ export const LIVENESS_EXPIRED_MESSAGE =
 
 let livenessExpiryTimer = null;
 let livenessWatcherStop = null;
+let demoConsentMod = null;
+if (import.meta.env.MODE === "demo" || import.meta.env.MODE === "test") {
+  void import("./consent-demo.js").then((m) => {
+    demoConsentMod = m;
+  });
+}
 
 function clearLivenessExpiryTimer() {
   if (livenessExpiryTimer) {
@@ -62,26 +68,48 @@ export function isConsentLivenessExpired(nowMs = Date.now()) {
   return parsedMs <= nowMs;
 }
 
+export function setConsentBanner(banner, message, isSuccess = false) {
+  if (!banner) return;
+  banner.setAttribute("role", isSuccess ? "status" : "alert");
+  banner.setAttribute("aria-live", isSuccess ? "polite" : "assertive");
+  if (message !== null) banner.textContent = message;
+  banner.style.display = "block";
+  banner.style.backgroundColor = isSuccess
+    ? "var(--semantic-color-success-bg-soft)"
+    : "var(--semantic-color-error-bg-soft)";
+  banner.style.color = isSuccess
+    ? "var(--semantic-color-success-dark)"
+    : "var(--semantic-color-error-text-dark)";
+  banner.style.border = isSuccess
+    ? "1px solid var(--semantic-color-success)"
+    : "1px solid var(--semantic-color-error)";
+}
+
+export function syncConsentSignButton() {
+  const btnSign =
+    typeof document !== "undefined"
+      ? document.getElementById("btn-trigger-consent-sign")
+      : null;
+  if (btnSign) {
+    btnSign.disabled = !(
+      state.consentPassed &&
+      state.livenessVerified &&
+      !isConsentLivenessExpired()
+    );
+  }
+}
+
 export function expireConsentLiveness(message = LIVENESS_EXPIRED_MESSAGE) {
   clearLivenessExpiryTimer();
   state.livenessVerified = false;
   state.consentLivenessToken = null;
 
   if (typeof document !== "undefined") {
-    const banner = document.getElementById("liveness-status-banner");
-    if (banner) {
-      banner.setAttribute("role", "alert");
-      banner.setAttribute("aria-live", "assertive");
-      banner.textContent = message;
-      banner.style.display = "block";
-      banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-      banner.style.color = "var(--semantic-color-error-text-dark)";
-      banner.style.border = "1px solid var(--semantic-color-error)";
-    }
-    const btnSign = document.getElementById("btn-trigger-consent-sign");
-    if (btnSign) {
-      btnSign.disabled = true;
-    }
+    setConsentBanner(
+      document.getElementById("liveness-status-banner"),
+      message
+    );
+    syncConsentSignButton();
     updateConsentReadinessGuidance();
   }
 }
@@ -181,9 +209,11 @@ export async function loadConsentDetails() {
       state.consentCheck = normalized.consentCheck;
       state.consentSupportedLocales = normalized.supportedLocales;
     } else if (
-      (isDemoBuild() || import.meta.env.MODE === "test") &&
+      (import.meta.env.MODE === "demo" || import.meta.env.MODE === "test") &&
       isDemoModeActive()
     ) {
+      const { buildLocalizedDemoConsent } =
+        demoConsentMod || (await import("./consent-demo.js"));
       const demoConsent = buildLocalizedDemoConsent(state.consentLanguage);
       state.consentContent = demoConsent.consentContent;
       state.consentCheck = demoConsent.consentCheck;
@@ -360,14 +390,7 @@ export function renderConsentUI() {
   if (isConsentLivenessExpired()) {
     expireConsentLiveness();
   }
-  const btnSign = document.getElementById("btn-trigger-consent-sign");
-  if (btnSign) {
-    btnSign.disabled = !(
-      state.consentPassed &&
-      state.livenessVerified &&
-      !isConsentLivenessExpired()
-    );
-  }
+  syncConsentSignButton();
   updateConsentReadinessGuidance();
 }
 
@@ -429,22 +452,8 @@ function setLivenessBlockedState(banner, message) {
   state.livenessVerified = false;
   state.consentLivenessToken = null;
   state.consentLivenessExpiresAt = null;
-  if (banner) {
-    banner.setAttribute("role", "alert");
-    banner.setAttribute("aria-live", "assertive");
-    banner.textContent = message;
-    banner.style.display = "block";
-    banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-    banner.style.color = "var(--semantic-color-error-text-dark)";
-    banner.style.border = "1px solid var(--semantic-color-error)";
-  }
-  const btnSign =
-    typeof document !== "undefined"
-      ? document.getElementById("btn-trigger-consent-sign")
-      : null;
-  if (btnSign) {
-    btnSign.disabled = true;
-  }
+  setConsentBanner(banner, message);
+  syncConsentSignButton();
   renderConsentUI();
 }
 
@@ -613,36 +622,40 @@ export async function verifyBiometricLiveness(isFallback = false) {
   }
 
   const demoMode =
-    (isDemoBuild() || import.meta.env.MODE === "test") && isDemoModeActive();
+    (import.meta.env.MODE === "demo" || import.meta.env.MODE === "test") &&
+    isDemoModeActive();
 
   try {
     let response;
     let framesToSubmit = null;
-    if (demoMode) {
-      const demoFrames = Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
-        ? [...DEMO_CAMERA_CHECK_PNG_FRAMES]
-        : [];
-      if (demoFrames.length === 0) {
-        setLivenessBlockedState(banner, LIVE_CAMERA_UNAVAILABLE_GUIDANCE);
-        return;
-      }
+    if (import.meta.env.MODE === "demo" || import.meta.env.MODE === "test") {
+      if (demoMode) {
+        const demoFrames = Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
+          ? [...DEMO_CAMERA_CHECK_PNG_FRAMES]
+          : [];
+        if (demoFrames.length === 0) {
+          setLivenessBlockedState(banner, LIVE_CAMERA_UNAVAILABLE_GUIDANCE);
+          return;
+        }
 
-      if (isAuthenticatedSession()) {
-        framesToSubmit = demoFrames;
-      } else if (allowUnbackedAction("Biometric liveness verification")) {
-        const token = `mock_liveness_token_${state.session.userId}_camera_${Date.now()}`;
-        response = {
-          liveness_token: token,
-          is_live: true,
-          anti_spoof_score: 0.98,
-          expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-          status: "VERIFIED",
-        };
-      } else {
-        setLivenessBlockedState(banner, LIVE_SESSION_REQUIRED_GUIDANCE);
-        return;
+        if (isAuthenticatedSession()) {
+          framesToSubmit = demoFrames;
+        } else if (allowUnbackedAction("Biometric liveness verification")) {
+          const token = `mock_liveness_token_${state.session.userId}_camera_${Date.now()}`;
+          response = {
+            liveness_token: token,
+            is_live: true,
+            anti_spoof_score: 0.98,
+            expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+            status: "VERIFIED",
+          };
+        } else {
+          setLivenessBlockedState(banner, LIVE_SESSION_REQUIRED_GUIDANCE);
+          return;
+        }
       }
-    } else {
+    }
+    if (!demoMode) {
       if (!isAuthenticatedSession()) {
         setLivenessBlockedState(banner, LIVE_SESSION_REQUIRED_GUIDANCE);
         return;
@@ -723,15 +736,12 @@ export async function verifyBiometricLiveness(isFallback = false) {
       state.livenessVerified = !isConsentLivenessExpired();
       scheduleLivenessExpiryCheck(resolvedExpiresAt);
 
-      if (state.livenessVerified && banner) {
-        banner.setAttribute("role", "status");
-        banner.setAttribute("aria-live", "polite");
-        banner.textContent =
-          "Camera check complete — identity confirmed for the next 15 minutes.";
-        banner.style.display = "block";
-        banner.style.backgroundColor = "var(--semantic-color-success-bg-soft)";
-        banner.style.color = "var(--semantic-color-success-dark)";
-        banner.style.border = "1px solid var(--semantic-color-success)";
+      if (state.livenessVerified) {
+        setConsentBanner(
+          banner,
+          "Camera check complete — identity confirmed for the next 15 minutes.",
+          true
+        );
       }
       if (state.livenessVerified && state.consentPassed) {
         setConsentActiveStep(4);
@@ -741,18 +751,7 @@ export async function verifyBiometricLiveness(isFallback = false) {
       return;
     }
 
-    const btnSign =
-      typeof document !== "undefined"
-        ? document.getElementById("btn-trigger-consent-sign")
-        : null;
-    if (btnSign) {
-      btnSign.disabled = !(
-        state.consentPassed &&
-        state.livenessVerified &&
-        !isConsentLivenessExpired()
-      );
-    }
-
+    syncConsentSignButton();
     renderConsentUI();
   } catch (err) {
     const isVerifierUnavailable =
@@ -766,6 +765,26 @@ export async function verifyBiometricLiveness(isFallback = false) {
         : LIVE_VERIFICATION_FAILED_GUIDANCE
     );
   }
+}
+
+export function activateConsentLivenessToken(tokenValue, expiresAtIso) {
+  ensureLivenessExpiryWatcher();
+  clearLivenessExpiryTimer();
+  state.consentLivenessToken = tokenValue;
+  state.consentLivenessExpiresAt = expiresAtIso;
+  state.livenessVerified = !isConsentLivenessExpired();
+  scheduleLivenessExpiryCheck(expiresAtIso);
+}
+
+export function claimCoordinatorLivenessFallback() {
+  return claimCoordinatorFallbackImpl({
+    dispatchApi,
+    isAuthenticatedSession,
+    activateConsentLivenessToken,
+    renderConsentUI,
+    setConsentBanner,
+    syncConsentSignButton,
+  });
 }
 
 export async function submitConsentAnswers() {
@@ -802,15 +821,7 @@ export async function submitConsentAnswers() {
   if (!allValid) {
     const incompleteMsg =
       "Please answer all comprehension questions before submitting.";
-    if (banner) {
-      banner.setAttribute("role", "alert");
-      banner.setAttribute("aria-live", "assertive");
-      banner.textContent = incompleteMsg;
-      banner.style.display = "block";
-      banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-      banner.style.color = "var(--semantic-color-error-text-dark)";
-      banner.style.border = "1px solid var(--semantic-color-error)";
-    }
+    setConsentBanner(banner, incompleteMsg);
     showToast(incompleteMsg, { variant: "error" });
     return;
   }
@@ -850,7 +861,10 @@ export async function submitConsentAnswers() {
           }),
         }
       );
-    } else if (allowUnbackedAction("Consent comprehension verification")) {
+    } else if (
+      (import.meta.env.MODE === "demo" || import.meta.env.MODE === "test") &&
+      allowUnbackedAction("Consent comprehension verification")
+    ) {
       // Explicit demo mode local evaluation
       let correct = 0;
       Object.entries(check.expected_answers).forEach(([qid, expected]) => {
@@ -899,18 +913,10 @@ export async function submitConsentAnswers() {
 
     // Display banner
     if (banner) {
-      banner.style.display = "block";
       if (decision.canSign) {
-        banner.setAttribute("role", "status");
-        banner.setAttribute("aria-live", "polite");
-        banner.textContent = decision.message;
-        banner.style.backgroundColor = "var(--semantic-color-success-bg-soft)";
-        banner.style.color = "var(--semantic-color-success-dark)";
-        banner.style.border = "1px solid var(--semantic-color-success)";
+        setConsentBanner(banner, decision.message, true);
         setConsentActiveStep(3);
       } else {
-        banner.setAttribute("role", "alert");
-        banner.setAttribute("aria-live", "assertive");
         banner.innerHTML = "";
         const msgSpan = document.createElement("span");
         msgSpan.textContent = decision.message;
@@ -930,9 +936,7 @@ export async function submitConsentAnswers() {
           );
         });
         banner.appendChild(reviewBtn);
-        banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-        banner.style.color = "var(--semantic-color-error-text-dark)";
-        banner.style.border = "1px solid var(--semantic-color-error)";
+        setConsentBanner(banner, null, false);
       }
     }
 
@@ -942,15 +946,7 @@ export async function submitConsentAnswers() {
     state.consentPassed = false;
     state.consentComprehensionToken = null;
     const msg = "Answers submission failed: " + (err.message || err);
-    if (banner) {
-      banner.setAttribute("role", "alert");
-      banner.setAttribute("aria-live", "assertive");
-      banner.textContent = msg;
-      banner.style.display = "block";
-      banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
-      banner.style.color = "var(--semantic-color-error-text-dark)";
-      banner.style.border = "1px solid var(--semantic-color-error)";
-    }
+    setConsentBanner(banner, msg);
     showToast(msg, { variant: "error" });
     renderConsentUI();
   }

@@ -173,6 +173,34 @@ Indexes:
 
 - `IX_beacon_consent_templates_tenant_id_study_key_TemplateCode_C~`: unique (`tenant_id`, `study_key`, `TemplateCode`, `ConsentRevision`, `Locale`)
 
+## beacon.beacon_coordinator_liveness_fallbacks
+
+Entity: `BeaconCoordinatorLivenessFallback`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `consumed_at_utc` | `timestamptz` | yes |  |  |
+| `coordinator_actor_id` | `character varying(256)` | no |  |  |
+| `created_at` | `timestamptz` | no |  |  |
+| `created_by` | `character varying(256)` | no |  |  |
+| `expires_at_utc` | `timestamptz` | no |  |  |
+| `issued_at_utc` | `timestamptz` | no |  |  |
+| `liveness_jti` | `character varying(128)` | no |  |  |
+| `participant_key` | `uuid` | no |  |  |
+| `protected_token_payload` | `character varying(4096)` | no |  |  |
+| `reason_for_change` | `character varying(512)` | no |  |  |
+| `site_key` | `uuid` | no |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `superseded_at_utc` | `timestamptz` | yes |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+
+Indexes:
+
+- `IX_beacon_coordinator_liveness_fallbacks_scope_pending`: (`tenant_id`, `study_key`, `participant_key`, `consumed_at_utc`, `superseded_at_utc`)
+- `UX_beacon_coordinator_liveness_fallbacks_tenant_jti`: unique (`tenant_id`, `liveness_jti`)
+
 ## beacon.beacon_epro_defeated_submissions
 
 Entity: `BeaconEproDefeatedSubmission`

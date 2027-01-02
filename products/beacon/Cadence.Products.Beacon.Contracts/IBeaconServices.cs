@@ -142,6 +142,23 @@ public interface IBeaconConsentService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Atomically verifies participant scope and eligibility, consumes a pending single-use 15-minute
+    /// coordinator liveness fallback attestation staged in schema <c>beacon</c>, and returns the signed token.
+    /// </summary>
+    /// <param name="caller">Authenticated participant caller context.</param>
+    /// <param name="tenantKey">Typed tenant identifier.</param>
+    /// <param name="studyKey">Typed study identifier.</param>
+    /// <param name="participantKey">Typed participant identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Liveness attestation outcome carrying the claimed token or rejection metadata.</returns>
+    Task<ParticipantLivenessVerificationOutcome> ClaimCoordinatorLivenessFallbackAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Grades participant comprehension quiz answers against the pinned template's server-held answer key
     /// and mints a short-lived, single-use signed comprehension attestation token when the threshold is met.
     /// </summary>

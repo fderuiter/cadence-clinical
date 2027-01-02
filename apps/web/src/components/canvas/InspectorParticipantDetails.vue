@@ -111,6 +111,12 @@
     </form>
   </section>
 
+  <ParticipantLivenessFallback
+    v-if="canManageParticipants"
+    :participant="participant"
+    :study-code="studyCode"
+  />
+
   <ParticipantStateChange
     v-if="showParticipantStateActions"
     :participant="participant"
@@ -131,6 +137,7 @@ import {
   type CanvasParticipant,
 } from "../../stores/studyCanvas";
 import { recordParticipantConsentMutation } from "../../stores/studyCanvasParticipantMutations";
+import ParticipantLivenessFallback from "./ParticipantLivenessFallback.vue";
 import ParticipantSiteAssignment from "./ParticipantSiteAssignment.vue";
 import ParticipantStateChange from "./ParticipantStateChange.vue";
 

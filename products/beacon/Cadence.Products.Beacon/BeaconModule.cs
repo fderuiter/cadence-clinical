@@ -191,11 +191,30 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
 
         if (livenessOptions.Endpoint is not null)
         {
-            HttpBeaconBiometricLivenessEvaluator.ValidateOptions(livenessOptions);
+            HttpBeaconBiometricLivenessEvaluator.ValidateOptions(livenessOptions, requireHttps: false);
+
+            services.AddOptions<BeaconBiometricLivenessOptions>()
+                .Configure(opts =>
+                {
+                    opts.Endpoint = livenessOptions.Endpoint;
+                    opts.ApiKey = livenessOptions.ApiKey;
+                    opts.MinimumAntiSpoofScore = livenessOptions.MinimumAntiSpoofScore;
+                    opts.TimeoutSeconds = livenessOptions.TimeoutSeconds;
+                })
+                .Validate<IServiceProvider>(
+                    (opts, sp) =>
+                    {
+                        IHostEnvironment? env = sp.GetService<IHostEnvironment>();
+                        bool requireHttps = env is not null && !env.IsDevelopment() && !env.IsEnvironment("Test");
+                        return BeaconInDeploymentEndpoint.Problem(opts.Endpoint, requireHttps) is null;
+                    },
+                    $"{BeaconBiometricLivenessOptions.SectionName}:{nameof(BeaconBiometricLivenessOptions.Endpoint)} must use https outside Development and Test environments.")
+                .ValidateOnStart();
 
             services.AddHttpClient(BeaconBiometricLivenessOptions.HttpClientName, client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(livenessOptions.TimeoutSeconds);
+                client.MaxResponseContentBufferSize = HttpBeaconBiometricLivenessEvaluator.MaxResponseBytes;
             }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
             {
                 AllowAutoRedirect = false,
@@ -203,10 +222,15 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
 
             services.AddSingleton(livenessOptions);
             services.TryAddSingleton<IBeaconBiometricLivenessEvaluator>(sp =>
-                new HttpBeaconBiometricLivenessEvaluator(
+            {
+                IHostEnvironment? env = sp.GetService<IHostEnvironment>();
+                bool requireHttps = env is not null && !env.IsDevelopment() && !env.IsEnvironment("Test");
+                return new HttpBeaconBiometricLivenessEvaluator(
                     sp.GetRequiredService<IHttpClientFactory>(),
                     sp.GetRequiredService<BeaconBiometricLivenessOptions>(),
-                    sp.GetService<ILogger<HttpBeaconBiometricLivenessEvaluator>>()));
+                    sp.GetService<ILogger<HttpBeaconBiometricLivenessEvaluator>>(),
+                    requireHttps);
+            });
             return;
         }
 

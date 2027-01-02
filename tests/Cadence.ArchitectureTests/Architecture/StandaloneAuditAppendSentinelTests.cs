@@ -57,8 +57,6 @@ public class StandaloneAuditAppendSentinelTests
             "Records a failed comprehension attempt. No Beacon state changes.",
         ["Cadence.Products.Beacon.Consent.BeaconConsentService.AuditComprehensionPassAsync"] =
             "Records a passed comprehension attempt. The token is signed, not stored.",
-        ["Cadence.Products.Beacon.Consent.BeaconConsentService.IssueCoordinatorLivenessFallbackAsync"] =
-            "Records an issued liveness token. The token is signed, not stored.",
         ["Cadence.Products.Beacon.Consent.BeaconConsentService.VerifyParticipantLivenessAsync"] =
             "Records a liveness result. The token is signed, not stored.",
     };

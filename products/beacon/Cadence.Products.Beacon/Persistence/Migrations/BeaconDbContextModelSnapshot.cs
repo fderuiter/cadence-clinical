@@ -17,7 +17,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261227033347_ScopeSubmissionIdempotencyToStudy"; // pragma: allowlist secret
+    public override string LastMigrationId => "20270102070156_AddBeaconCoordinatorLivenessFallbacks"; // pragma: allowlist secret
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new BeaconDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -437,6 +437,96 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("beacon_consent_templates", "beacon");
+            });
+
+        modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconCoordinatorLivenessFallback", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("ConsumedAtUtc")
+                    .HasColumnType("timestamptz")
+                    .HasColumnName("consumed_at_utc");
+
+                b.Property<string>("CoordinatorActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("coordinator_actor_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamptz")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("created_by");
+
+                b.Property<DateTimeOffset>("ExpiresAtUtc")
+                    .HasColumnType("timestamptz")
+                    .HasColumnName("expires_at_utc");
+
+                b.Property<DateTimeOffset>("IssuedAtUtc")
+                    .HasColumnType("timestamptz")
+                    .HasColumnName("issued_at_utc");
+
+                b.Property<string>("LivenessJti")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("liveness_jti");
+
+                b.Property<Guid>("ParticipantKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_key");
+
+                b.Property<string>("ProtectedTokenPayload")
+                    .IsRequired()
+                    .HasMaxLength(4096)
+                    .HasColumnType("character varying(4096)")
+                    .HasColumnName("protected_token_payload");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("reason_for_change");
+
+                b.Property<Guid>("SiteKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("site_key");
+
+                b.Property<Guid>("StudyKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_key");
+
+                b.Property<DateTimeOffset?>("SupersededAtUtc")
+                    .HasColumnType("timestamptz")
+                    .HasColumnName("superseded_at_utc");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version_index");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "LivenessJti")
+                    .IsUnique()
+                    .HasDatabaseName("UX_beacon_coordinator_liveness_fallbacks_tenant_jti");
+
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey", "ConsumedAtUtc", "SupersededAtUtc")
+                    .HasDatabaseName("IX_beacon_coordinator_liveness_fallbacks_scope_pending");
+
+                b.ToTable("beacon_coordinator_liveness_fallbacks", "beacon");
             });
 
         modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconEproDefeatedSubmission", b =>

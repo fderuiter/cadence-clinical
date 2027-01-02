@@ -298,19 +298,61 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
         explicitCtx.AssignedStudies.Should().Contain(studyId.Value);
         explicitCtx.AssignedSites.Should().Contain(siteId.Value);
 
-        // 2. Wildcard study_ids: ["*"] and empty site_ids -> mediated lookup hydrates canonical study GUIDs from Beacon
+        // 2. Wildcard study_ids: ["*"] and empty site_ids for an UNLINKED participant must NOT leak tenant studies from BeaconConsentTemplates
         using HttpClient wildcardClient = _portalFactory.CreateClient();
         wildcardClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             CreateOidcParticipantToken(tenantId, participantId, ["*"], null));
 
-        HttpResponseMessage wildcardRes = await wildcardClient.GetAsync("/api/v1/participant/context", ct);
-        wildcardRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        EdgeParticipantContextResponse? wildcardCtx = await wildcardRes.Content.ReadFromJsonAsync<EdgeParticipantContextResponse>(ct);
+        HttpResponseMessage unlinkedRes = await wildcardClient.GetAsync("/api/v1/participant/context", ct);
+        unlinkedRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeParticipantContextResponse? unlinkedCtx = await unlinkedRes.Content.ReadFromJsonAsync<EdgeParticipantContextResponse>(ct);
+        unlinkedCtx.Should().NotBeNull();
+        unlinkedCtx!.TenantId.Value.Should().Be(tenantId.Value);
+        unlinkedCtx.ParticipantId.Value.Should().Be(participantId.Value);
+        unlinkedCtx.AssignedStudies.Should().BeEmpty();
+        unlinkedCtx.StudyAssignments.Should().BeEmpty();
+
+        // 2b. Once enrolled in two studies (one with non-GUID SiteCode "SITE-01" and one with a canonical GUID site),
+        // GET /api/v1/participant/context returns paired study_assignments with deterministic kernel site resolution.
+        ClinicalStudyId secondStudyId = ClinicalStudyId.New();
+        ClinicalSiteId secondSiteId = ClinicalSiteId.New();
+        ClinicalSiteId expectedNonGuidSiteId = Cadence.Products.Beacon.Subjects.BeaconSubjectService.ToKernelSiteId("SITE-01");
+        using (IServiceScope seedScope = _backendHost.Services.CreateScope())
+        {
+            BeaconDbContext db = seedScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+            db.ClinicalSubjects.Add(ClinicalSubject.Create(
+                tenantId,
+                new BeaconSubjectCode($"SUBJ-CTX1-{participantId.Value.ToString("N")[..6]}"),
+                new BeaconStudyCode(studyId.ToString()),
+                new BeaconSiteCode("SITE-01"),
+                10,
+                encryptedDemographics: null,
+                stratFactors: null,
+                kernelEnrollmentId: null,
+                id: new BeaconSubjectId(participantId.Value)));
+            db.ClinicalSubjects.Add(ClinicalSubject.Create(
+                tenantId,
+                new BeaconSubjectCode($"SUBJ-CTX2-{participantId.Value.ToString("N")[..6]}"),
+                new BeaconStudyCode(secondStudyId.ToString()),
+                new BeaconSiteCode(secondSiteId.ToString()),
+                11,
+                encryptedDemographics: null,
+                stratFactors: null,
+                kernelEnrollmentId: null,
+                id: new BeaconSubjectId(Guid.CreateVersion7())));
+            await db.SaveChangesAsync(ct);
+        }
+
+        HttpResponseMessage enrolledWildcardRes = await wildcardClient.GetAsync("/api/v1/participant/context", ct);
+        enrolledWildcardRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeParticipantContextResponse? wildcardCtx = await enrolledWildcardRes.Content.ReadFromJsonAsync<EdgeParticipantContextResponse>(ct);
         wildcardCtx.Should().NotBeNull();
-        wildcardCtx!.TenantId.Value.Should().Be(tenantId.Value);
-        wildcardCtx.ParticipantId.Value.Should().Be(participantId.Value);
-        wildcardCtx.AssignedStudies.Should().Contain(studyId.Value);
+        wildcardCtx!.AssignedStudies.Should().Contain(studyId.Value);
+        wildcardCtx.AssignedSites.Should().Contain(expectedNonGuidSiteId.Value);
+        wildcardCtx.StudyAssignments.Should().NotBeNull();
+        wildcardCtx.StudyAssignments!.Should().Contain(a =>
+            a.StudyId.Value == studyId.Value && a.SiteId != null && a.SiteId.Value.Value == expectedNonGuidSiteId.Value);
 
         // 3. Wildcard-only token fails closed with 403 on study-scoped routes, while explicit study token succeeds and echoes canonical tenant_id/study_id.
         HttpResponseMessage wildcardTemplateRes = await wildcardClient.GetAsync(
@@ -390,11 +432,32 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
             SiteIds: [siteId.ToString()],
             ProductFamilies: TestSecurityContext.AllProductFamilies));
 
-        // 1. Authorized staff caller with beacon.consent.manage capability and matching study/site scope
-        HttpResponseMessage authorizedRes = await staffClient.PostAsJsonAsync(
+        // 1a. Missing Part 11 X-Sig-Token is rejected with 401 Unauthorized
+        HttpResponseMessage missingSigRes = await staffClient.PostAsJsonAsync(
             url,
             new { site_key = siteId.Value, reason = "In-person clinic government ID verification", tenant_key = tenantId.Value },
             ct);
+        missingSigRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 1b. Authorized staff caller with valid Part 11 X-Sig-Token (beacon.consent.liveness_fallback) succeeds and stages fallback
+        string staffSigToken = TestSecurityContext.CreateSigToken(
+            "crc-fallback-staff",
+            url,
+            "beacon.consent.liveness_fallback",
+            roles: ["STUDY_COORDINATOR"],
+            secret: TestSecurityContext.GatewaySecret);
+        using var issueReq = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(new
+            {
+                site_key = siteId.Value,
+                reason = "In-person clinic government ID verification",
+                tenant_key = tenantId.Value,
+            }),
+        };
+        issueReq.Headers.Add(GatewayHeaders.SigToken, staffSigToken);
+
+        HttpResponseMessage authorizedRes = await staffClient.SendAsync(issueReq, ct);
         authorizedRes.StatusCode.Should().Be(HttpStatusCode.OK);
         ParticipantLivenessVerificationOutcome? fallbackResult = await authorizedRes.Content.ReadFromJsonAsync<ParticipantLivenessVerificationOutcome>(
             SingleProductTestHost.PlatformJsonOptions,
@@ -405,7 +468,26 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
         fallbackResult.AntiSpoofScore.Should().Be(0m);
         fallbackResult.LivenessToken.Should().NotBeNullOrWhiteSpace();
 
-        // 1b. Capture consent with the coordinator fallback token and assert stored record + CAPTURE_CONSENT audit entry
+        // 1c. Participant claims staged fallback ONCE via stateless Cadence.Beacon.Portal BFF proxy, then replay returns 409
+        using HttpClient portalParticipantClient = _portalFactory.CreateClient();
+        portalParticipantClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            CreateOidcParticipantToken(tenantId, participantId, [studyId.ToString()], [siteId.ToString()]));
+
+        string claimPath = $"/api/v1/participant/studies/{studyId}/consent/liveness/coordinator-fallback/claim";
+        HttpResponseMessage claimRes = await portalParticipantClient.PostAsJsonAsync(claimPath, new { }, ct);
+        claimRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeParticipantLivenessOutcome? claimedResult = await claimRes.Content.ReadFromJsonAsync<EdgeParticipantLivenessOutcome>(ct);
+        claimedResult.Should().NotBeNull();
+        claimedResult!.IsLive.Should().BeTrue();
+        claimedResult.AntiSpoofScore.Should().Be(0m);
+        claimedResult.Status.Should().Be("VERIFIED");
+        claimedResult.LivenessToken.Should().Be(fallbackResult.LivenessToken);
+
+        HttpResponseMessage replayClaimRes = await portalParticipantClient.PostAsJsonAsync(claimPath, new { }, ct);
+        replayClaimRes.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // 1d. Capture consent with the claimed coordinator fallback token and assert 1:1 liveness_jti correlation in audit trail
         using (IServiceScope captureScope = _backendHost.Services.CreateScope())
         {
             IBeaconConsentService consentService = captureScope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
@@ -434,7 +516,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
                 new ParticipantConsentSubmissionRequest(
                     tenantId, studyId, siteId, participantId, "ICF-MAIN", "v1.0", "en",
                     ComprehensionAttestationToken: comp.AttestationToken!,
-                    LivenessAttestationToken: fallbackResult.LivenessToken!,
+                    LivenessAttestationToken: claimedResult.LivenessToken!,
                     SigningIntent: "I voluntarily consent",
                     DocumentDigestSha256: BeaconIntegrationHostSupport.SampleDigest),
                 ct);
@@ -449,30 +531,55 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
             records[0].LivenessMode.Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);
             records[0].LivenessAttestedBy.Should().Be("crc-fallback-staff");
 
-            var captureAudits = await beaconDb.AuditLogEntries.AsNoTracking().ToListAsync(ct);
-            var captureAudit = captureAudits.Should().ContainSingle(e => e.Action == "CAPTURE_CONSENT").Subject;
-            captureAudit.ChangesJson.Should().NotBeNullOrWhiteSpace();
-            using JsonDocument payloadDoc = JsonDocument.Parse(captureAudit.ChangesJson!);
-            payloadDoc.RootElement.GetProperty("liveness_score").ValueKind.Should().Be(JsonValueKind.Null);
-            payloadDoc.RootElement.GetProperty("liveness_mode").GetString().Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);
-            payloadDoc.RootElement.GetProperty("liveness_attested_by").GetString().Should().Be("crc-fallback-staff");
+            var allAudits = await beaconDb.AuditLogEntries.AsNoTracking().ToListAsync(ct);
+            var issuedAudit = allAudits.Should().ContainSingle(e => e.Action == "LIVENESS_COORDINATOR_FALLBACK_ISSUED").Subject;
+            var claimedAudit = allAudits.Should().ContainSingle(e => e.Action == "LIVENESS_COORDINATOR_FALLBACK_CLAIMED").Subject;
+            var captureAudit = allAudits.Should().ContainSingle(e => e.Action == "CAPTURE_CONSENT").Subject;
+
+            using JsonDocument issuedDoc = JsonDocument.Parse(issuedAudit.ChangesJson!);
+            using JsonDocument claimedDoc = JsonDocument.Parse(claimedAudit.ChangesJson!);
+            using JsonDocument captureDoc = JsonDocument.Parse(captureAudit.ChangesJson!);
+
+            string? issuedJti = issuedDoc.RootElement.GetProperty("liveness_jti").GetString();
+            string? claimedJti = claimedDoc.RootElement.GetProperty("liveness_jti").GetString();
+            string? captureJti = captureDoc.RootElement.GetProperty("liveness_jti").GetString();
+
+            issuedJti.Should().NotBeNullOrWhiteSpace();
+            claimedJti.Should().Be(issuedJti);
+            captureJti.Should().Be(issuedJti);
+
+            captureDoc.RootElement.GetProperty("liveness_score").ValueKind.Should().Be(JsonValueKind.Null);
+            captureDoc.RootElement.GetProperty("liveness_mode").GetString().Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);
+            captureDoc.RootElement.GetProperty("liveness_attested_by").GetString().Should().Be("crc-fallback-staff");
         }
 
-        // 1c. Site-A coordinator requesting fallback for a Site-B participant is rejected with 403
+        // 1e. Site-A coordinator requesting fallback for a Site-B participant is rejected with 403
         string otherSiteUrl = $"/api/v1/beacon/studies/{studyId}/participants/{otherSiteParticipantId}/consent/liveness-fallback";
-        HttpResponseMessage crossSiteRes = await staffClient.PostAsJsonAsync(
-            otherSiteUrl,
-            new { site_key = siteId.Value, reason = "Cross-site attempt should fail", tenant_key = tenantId.Value },
-            ct);
-        crossSiteRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using (var crossSiteReq = new HttpRequestMessage(HttpMethod.Post, otherSiteUrl)
+        {
+            Content = JsonContent.Create(new { site_key = siteId.Value, reason = "Cross-site attempt should fail", tenant_key = tenantId.Value }),
+        })
+        {
+            crossSiteReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken("crc-fallback-staff", otherSiteUrl, "beacon.consent.liveness_fallback", roles: ["STUDY_COORDINATOR"], secret: TestSecurityContext.GatewaySecret));
+            HttpResponseMessage crossSiteRes = await staffClient.SendAsync(crossSiteReq, ct);
+            crossSiteRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
 
-        // 1d. Unknown / unenrolled participant is rejected with 404
+        // 1f. Unknown / unenrolled participant is rejected with 404
         string unknownUrl = $"/api/v1/beacon/studies/{studyId}/participants/{unknownParticipantId}/consent/liveness-fallback";
-        HttpResponseMessage unknownRes = await staffClient.PostAsJsonAsync(
-            unknownUrl,
-            new { site_key = siteId.Value, reason = "Unknown participant attempt should fail", tenant_key = tenantId.Value },
-            ct);
-        unknownRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var unknownReq = new HttpRequestMessage(HttpMethod.Post, unknownUrl)
+        {
+            Content = JsonContent.Create(new { site_key = siteId.Value, reason = "Unknown participant attempt should fail", tenant_key = tenantId.Value }),
+        })
+        {
+            unknownReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken("crc-fallback-staff", unknownUrl, "beacon.consent.liveness_fallback", roles: ["STUDY_COORDINATOR"], secret: TestSecurityContext.GatewaySecret));
+            HttpResponseMessage unknownRes = await staffClient.SendAsync(unknownReq, ct);
+            unknownRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
 
         // 2. Cross-study staff caller is rejected with 403
         using HttpClient crossStudyClient = _backendHost.CreateSignedClient(new GatewayIdentity(
@@ -482,10 +589,14 @@ public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFacto
             StudyIds: [otherStudyId.ToString()],
             SiteIds: [siteId.ToString()],
             ProductFamilies: TestSecurityContext.AllProductFamilies));
-        HttpResponseMessage crossStudyRes = await crossStudyClient.PostAsJsonAsync(
-            url,
-            new { site_key = siteId.Value, reason = "Cross-study attempt should fail", tenant_key = tenantId.Value },
-            ct);
+        using var crossStudyReq = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(new { site_key = siteId.Value, reason = "Cross-study attempt should fail", tenant_key = tenantId.Value }),
+        };
+        crossStudyReq.Headers.Add(
+            GatewayHeaders.SigToken,
+            TestSecurityContext.CreateSigToken("crc-other-study", url, "beacon.consent.liveness_fallback", roles: ["STUDY_COORDINATOR"], secret: TestSecurityContext.GatewaySecret));
+        HttpResponseMessage crossStudyRes = await crossStudyClient.SendAsync(crossStudyReq, ct);
         crossStudyRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

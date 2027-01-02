@@ -48,13 +48,9 @@
     >
       {{ consent.consentLanguageAnnouncement }}
     </div>
-
-    <!-- Loading indicator -->
     <div id="consent-loading" class="loading-state" style="display: none">
       Loading informed consent details...
     </div>
-
-    <!-- Failure container -->
     <div
       id="consent-failure"
       class="card consent-error-card"
@@ -254,12 +250,7 @@
           </p>
         </div>
 
-        <p id="liveness-coordinator-guidance" class="consent-coordinator-note">
-          Need help with your camera? Ask your study coordinator to complete an
-          in-person or video check with you.
-        </p>
-
-        <div class="consent-cta-bar">
+        <div class="consent-cta-bar consent-cta-bar--inline">
           <button
             id="btn-consent-back-check"
             type="button"
@@ -275,6 +266,37 @@
           >
             Complete Camera Check
           </button>
+        </div>
+
+        <hr class="consent-divider" />
+        <div
+          id="liveness-coordinator-fallback"
+          class="consent-coordinator-section"
+        >
+          <h3 class="consent-coordinator-heading">
+            Need help with your camera?
+          </h3>
+          <p
+            id="liveness-coordinator-guidance"
+            class="consent-coordinator-note"
+          >
+            Ask your study coordinator to confirm your identity in person or on
+            a video call. Once they confirm, tap below to continue.
+          </p>
+          <button
+            id="btn-claim-coordinator-liveness"
+            type="button"
+            class="btn consent-btn-coordinator"
+          >
+            Check for Coordinator Verification
+          </button>
+          <div
+            id="liveness-coordinator-status"
+            class="consent-coordinator-status"
+            style="display: none"
+            role="status"
+            aria-live="polite"
+          />
         </div>
       </div>
 
@@ -398,6 +420,8 @@ import { computed, onMounted } from "vue";
 import { ClinicalAnchorLink, ClinicalIcon } from "ui/components";
 
 import {
+  buildConsentLocaleOptions,
+  buildConsentSteps,
   formatLocalReceiptTimestamp,
   setConsentActiveStep,
 } from "../features/consent-edge.js";
@@ -411,47 +435,11 @@ const ui = useUiStore();
 const consent = useConsentStore();
 const session = useSessionStore();
 
-const ALL_LOCALE_LABELS = {
-  en: "English (en)",
-  es: "Español (es)",
-  nl: "Nederlands (nl)",
-  fr: "Français (fr)",
-};
+const localeOptions = computed(() =>
+  buildConsentLocaleOptions(consent.consentSupportedLocales)
+);
 
-const localeOptions = computed(() => {
-  const supported =
-    Array.isArray(consent.consentSupportedLocales) &&
-    consent.consentSupportedLocales.length > 0
-      ? consent.consentSupportedLocales
-      : ["en", "es", "nl", "fr"];
-  return supported.map((code) => ({
-    code,
-    label: ALL_LOCALE_LABELS[code] || code,
-  }));
-});
-
-const steps = computed(() => [
-  {
-    number: 1,
-    label: "Review",
-    completed: consent.consentActiveStep > 1 || consent.consentPassed,
-  },
-  {
-    number: 2,
-    label: "Check",
-    completed: Boolean(consent.consentPassed),
-  },
-  {
-    number: 3,
-    label: "Camera",
-    completed: Boolean(consent.livenessVerified),
-  },
-  {
-    number: 4,
-    label: "Sign",
-    completed: Boolean(consent.consentSigned),
-  },
-]);
+const steps = computed(() => buildConsentSteps(consent));
 
 const signedTimestampDisplay = computed(() => {
   if (consent.consentSignedReceipt?.signedAtLocal) {

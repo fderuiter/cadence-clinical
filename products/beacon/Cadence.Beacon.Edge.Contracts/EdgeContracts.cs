@@ -163,17 +163,28 @@ public sealed record EdgeParticipantConsentTemplate(
     [property: JsonPropertyName("site_id")] SiteId? SiteId = null);
 
 /// <summary>
+/// Paired canonical study and site assignment for a participant returned by <c>GET /api/v1/participant/context</c>.
+/// </summary>
+/// <param name="StudyId">Canonical study GUID.</param>
+/// <param name="SiteId">Canonical enrolled site GUID for this study, or null when site assignment is incomplete.</param>
+public sealed record EdgeParticipantStudyAssignment(
+    [property: JsonPropertyName("study_id")] StudyId StudyId,
+    [property: JsonPropertyName("site_id")] SiteId? SiteId = null);
+
+/// <summary>
 /// Server-derived canonical participant scope context returned by <c>GET /api/v1/participant/context</c>.
 /// </summary>
 /// <param name="TenantId">Authoritative canonical tenant GUID from the verified participant credential.</param>
 /// <param name="ParticipantId">Authoritative canonical participant GUID from the verified participant credential.</param>
 /// <param name="AssignedStudies">Canonical study GUIDs assigned to the participant.</param>
 /// <param name="AssignedSites">Canonical site GUIDs assigned to the participant.</param>
+/// <param name="StudyAssignments">Paired canonical <c>(study_id, site_id)</c> assignments preventing multi-study site mispairing.</param>
 public sealed record EdgeParticipantContextResponse(
     [property: JsonPropertyName("tenant_id")] TenantId TenantId,
     [property: JsonPropertyName("participant_id")] ParticipantId ParticipantId,
     [property: JsonPropertyName("assigned_studies")] IReadOnlyList<Guid> AssignedStudies,
-    [property: JsonPropertyName("assigned_sites")] IReadOnlyList<Guid> AssignedSites);
+    [property: JsonPropertyName("assigned_sites")] IReadOnlyList<Guid> AssignedSites,
+    [property: JsonPropertyName("study_assignments")] IReadOnlyList<EdgeParticipantStudyAssignment>? StudyAssignments = null);
 
 /// <summary>Request payload for participant-scoped camera liveness verification on the public edge.</summary>
 /// <param name="TenantKey">Typed tenant identifier.</param>

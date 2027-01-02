@@ -30,7 +30,7 @@ internal readonly record struct BeaconEdgeAllowlistDecision(
 /// <summary>
 /// Declarative public edge crossing allowlist for <c>Cadence.Beacon.Portal</c> (<c>PLAT-NFR-701</c>, ASVS 5.0.0 V4/V8).
 /// Only explicitly declared public health probes, the participant step-up signature verification route, and the
-/// 12 supported participant BFF routes are permitted to cross the public edge; all other subpaths or methods fail closed.
+/// 13 supported participant BFF routes are permitted to cross the public edge; all other subpaths or methods fail closed.
 /// </summary>
 internal static class BeaconPublicEdgeAllowlist
 {
@@ -59,6 +59,7 @@ internal static class BeaconPublicEdgeAllowlist
             ["/consent/comprehension-attempts"] = [HttpMethods.Post],
             ["/consent/comprehension"] = [HttpMethods.Post],
             ["/consent/liveness"] = [HttpMethods.Post],
+            ["/consent/liveness/coordinator-fallback/claim"] = [HttpMethods.Post],
             ["/consent"] = [HttpMethods.Post],
             ["/consent/withdraw"] = [HttpMethods.Post],
             ["/offline-submissions"] = [HttpMethods.Get, HttpMethods.Post],

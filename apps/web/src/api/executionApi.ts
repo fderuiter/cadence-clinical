@@ -32,6 +32,21 @@ export type {
  * (ecrfQueriesApi.ts, #5461). Route-only RTSM, IP kit accountability, CGT, consent, and site-activation endpoints
  * live in `./execution/rtsm.ts` and load on demand so cold-boot shell chunks stay lean.
  */
+export interface CoordinatorLivenessFallbackResponse {
+  expires_at_utc?: string;
+  expires_at?: string;
+  mode?: string;
+  status?: string;
+}
+
+export interface CoordinatorLivenessFallbackParams {
+  studyKey: string;
+  participantKey: string;
+  siteKey: string;
+  reasonText: string;
+  sigToken: string;
+}
+
 export interface SubjectSummary {
   id: string;
   subject_id: string;
@@ -210,6 +225,33 @@ export const executionApi = {
         ...(options?.signal ? { signal: options.signal } : {}),
       })
     ) as unknown as Promise<SubjectDetail>;
+  },
+
+  /** Issues a single-use Part 11 signed coordinator liveness fallback for a participant. */
+  issueCoordinatorLivenessFallback(
+    params: CoordinatorLivenessFallbackParams
+  ): Promise<CoordinatorLivenessFallbackResponse> {
+    return unwrapResponse(
+      client.POST(
+        "/api/v1/beacon/studies/{studyKey}/participants/{participantKey}/consent/liveness-fallback",
+        {
+          params: {
+            path: {
+              studyKey: params.studyKey,
+              participantKey: params.participantKey,
+            },
+          },
+          body: {
+            site_key: params.siteKey,
+            reason: params.reasonText,
+          },
+          headers: {
+            "X-Sig-Token": params.sigToken,
+            "X-Change-Reason": encodeURIComponent(params.reasonText),
+          },
+        }
+      )
+    ) as unknown as Promise<CoordinatorLivenessFallbackResponse>;
   },
 
   ...rtsmDelegates,

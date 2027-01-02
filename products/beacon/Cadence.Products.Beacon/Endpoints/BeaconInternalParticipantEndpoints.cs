@@ -51,6 +51,7 @@ public static partial class BeaconInternalParticipantEndpoints
         studyScoped.MapPost("/consent/comprehension-attempts", SubmitComprehensionAttemptAsync);
         studyScoped.MapPost("/consent/comprehension", SubmitComprehensionAttemptAsync);
         studyScoped.MapPost("/consent/liveness", VerifyLivenessAsync);
+        studyScoped.MapPost("/consent/liveness/coordinator-fallback/claim", ClaimCoordinatorLivenessFallbackAsync);
         studyScoped.MapPost("/consent", SubmitConsentAsync);
         studyScoped.MapPost("/consent/withdraw", WithdrawConsentAsync);
         studyScoped.MapPost("/offline-submissions", ReplayOfflineSubmissionAsync);
@@ -95,25 +96,49 @@ public static partial class BeaconInternalParticipantEndpoints
             }
         }
 
-        if (hasWildcardStudy || studies.Count == 0 || sites.Count == 0)
-        {
-            (IReadOnlyList<Guid> resolvedStudies, IReadOnlyList<Guid> resolvedSites) =
-                await eligibilityGate.ResolveParticipantContextScopesAsync(caller.TenantId, participantKey, cancellationToken)
-                    .ConfigureAwait(false);
-            if (hasWildcardStudy || studies.Count == 0)
-            {
-                foreach (Guid s in resolvedStudies)
-                {
-                    studies.Add(s);
-                }
-            }
+        (IReadOnlyList<Guid> resolvedStudies, IReadOnlyList<Guid> resolvedSites, IReadOnlyList<EdgeParticipantStudyAssignment> resolvedAssignments) =
+            await eligibilityGate.ResolveParticipantContextScopesAsync(caller.TenantId, participantKey, cancellationToken)
+                .ConfigureAwait(false);
 
-            if (sites.Count == 0)
+        var assignmentMap = new Dictionary<Guid, Guid?>();
+        foreach (EdgeParticipantStudyAssignment assignment in resolvedAssignments)
+        {
+            assignmentMap[assignment.StudyId.Value] = assignment.SiteId?.Value;
+        }
+
+        if (hasWildcardStudy || studies.Count == 0)
+        {
+            foreach (Guid s in resolvedStudies)
             {
-                foreach (Guid s in resolvedSites)
-                {
-                    sites.Add(s);
-                }
+                studies.Add(s);
+            }
+        }
+
+        if (sites.Count == 0)
+        {
+            foreach (Guid s in resolvedSites)
+            {
+                sites.Add(s);
+            }
+        }
+
+        // Only keep durable assignments authorized for the caller's explicit studies (unless wildcard/empty).
+        List<EdgeParticipantStudyAssignment> finalAssignments = [];
+        foreach (Guid studyGuid in studies.OrderBy(static g => g))
+        {
+            if (assignmentMap.TryGetValue(studyGuid, out Guid? pairedSite))
+            {
+                finalAssignments.Add(new EdgeParticipantStudyAssignment(
+                    new StudyId(studyGuid),
+                    pairedSite.HasValue ? new SiteId(pairedSite.Value) : null));
+            }
+            else
+            {
+                // Unambiguous single-site claim fallback when no durable row exists yet for a claimed study.
+                Guid? singleClaimedSite = studies.Count == 1 && sites.Count == 1 ? sites.First() : null;
+                finalAssignments.Add(new EdgeParticipantStudyAssignment(
+                    new StudyId(studyGuid),
+                    singleClaimedSite.HasValue ? new SiteId(singleClaimedSite.Value) : null));
             }
         }
 
@@ -121,7 +146,8 @@ public static partial class BeaconInternalParticipantEndpoints
             TenantId: new TenantId(caller.TenantId.Value),
             ParticipantId: new ParticipantId(participantKey.Value),
             AssignedStudies: studies.OrderBy(static g => g).ToArray(),
-            AssignedSites: sites.OrderBy(static g => g).ToArray()));
+            AssignedSites: sites.OrderBy(static g => g).ToArray(),
+            StudyAssignments: finalAssignments));
     }
 
     private static async Task<IResult> GetParticipantEligibilityAsync(
@@ -193,6 +219,24 @@ public static partial class BeaconInternalParticipantEndpoints
 
         ParticipantLivenessVerificationOutcome outcome = await consentService
             .VerifyParticipantLivenessAsync(caller, normalized, cancellationToken)
+            .ConfigureAwait(false);
+
+        return BeaconParticipantConsentEndpoints.MapLivenessResult(outcome);
+    }
+
+    private static async Task<IResult> ClaimCoordinatorLivenessFallbackAsync(
+        Guid studyKey,
+        [FromServices] IBeaconConsentService consentService,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey))
+        {
+            return ForbiddenScope("Invalid participant subject scope.");
+        }
+
+        ParticipantLivenessVerificationOutcome outcome = await consentService
+            .ClaimCoordinatorLivenessFallbackAsync(caller, caller.TenantId, new ClinicalStudyId(studyKey), participantKey, cancellationToken)
             .ConfigureAwait(false);
 
         return BeaconParticipantConsentEndpoints.MapLivenessResult(outcome);

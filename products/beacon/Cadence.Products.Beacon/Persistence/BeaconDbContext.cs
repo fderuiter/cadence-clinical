@@ -50,6 +50,8 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
 
     public DbSet<BeaconConsentDisclosureAuditRecord> ConsentDisclosureAuditRecords => Set<BeaconConsentDisclosureAuditRecord>();
 
+    public DbSet<BeaconCoordinatorLivenessFallback> CoordinatorLivenessFallbacks => Set<BeaconCoordinatorLivenessFallback>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -118,6 +120,7 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
         ConfigureSubjectConsents(modelBuilder);
         ConfigureEproTables(modelBuilder);
         ConfigureConsentDisclosureAuditRecords(modelBuilder);
+        ConfigureCoordinatorLivenessFallbacks(modelBuilder);
         modelBuilder.ConfigureGxPProductSignatureTokens();
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();
@@ -167,6 +170,35 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.TemplateCode, e.ConsentRevision, e.Locale }).IsUnique();
+        });
+    }
+
+    private static void ConfigureCoordinatorLivenessFallbacks(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BeaconCoordinatorLivenessFallback>(entity =>
+        {
+            entity.ToTable("beacon_coordinator_liveness_fallbacks", BeaconSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.SiteKey).HasColumnName("site_key").HasColumnType("uuid").HasConversion(SiteConverter).IsRequired();
+            entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").HasConversion(ParticipantConverter).IsRequired();
+            entity.Property(e => e.LivenessJti).HasColumnName("liveness_jti").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.ProtectedTokenPayload).HasColumnName("protected_token_payload").HasMaxLength(4096).IsRequired();
+            entity.Property(e => e.CoordinatorActorId).HasColumnName("coordinator_actor_id").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.IssuedAtUtc).HasColumnName("issued_at_utc").HasColumnType("timestamptz").IsRequired();
+            entity.Property(e => e.ExpiresAtUtc).HasColumnName("expires_at_utc").HasColumnType("timestamptz").IsRequired();
+            entity.Property(e => e.ConsumedAtUtc).HasColumnName("consumed_at_utc").HasColumnType("timestamptz");
+            entity.Property(e => e.SupersededAtUtc).HasColumnName("superseded_at_utc").HasColumnType("timestamptz");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasColumnName("reason_for_change").HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).HasColumnName("version_index").IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.LivenessJti }).IsUnique()
+                .HasDatabaseName("UX_beacon_coordinator_liveness_fallbacks_tenant_jti");
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.ConsumedAtUtc, e.SupersededAtUtc })
+                .HasDatabaseName("IX_beacon_coordinator_liveness_fallbacks_scope_pending");
         });
     }
 

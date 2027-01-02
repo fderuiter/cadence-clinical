@@ -68,6 +68,15 @@ public static class BeaconPortalBffEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        studyScoped.MapPost("/consent/liveness/coordinator-fallback/claim", ClaimCoordinatorLivenessFallbackAsync)
+            .Produces<EdgeParticipantLivenessOutcome>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         studyScoped.MapPost("/consent", SubmitConsentAsync)
             .Produces<EdgeConsentConfirmation>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -151,7 +160,13 @@ public static class BeaconPortalBffEndpoints
             }
         }
 
-        if (hasWildcardStudy || canonicalStudies.Count == 0 || canonicalSites.Count == 0)
+        IReadOnlyList<EdgeParticipantStudyAssignment>? studyAssignments = null;
+
+        if (hasWildcardStudy
+            || canonicalStudies.Count == 0
+            || canonicalSites.Count == 0
+            || canonicalStudies.Count > 1
+            || canonicalSites.Count > 1)
         {
             EdgeParticipantContextResponse? backendContext = await client
                 .FetchInternalAsync<EdgeParticipantContextResponse>(caller, "context", cancellationToken)
@@ -179,14 +194,29 @@ public static class BeaconPortalBffEndpoints
                         }
                     }
                 }
+
+                if (backendContext.StudyAssignments is not null)
+                {
+                    studyAssignments = backendContext.StudyAssignments;
+                }
             }
+        }
+        else if (canonicalStudies.Count == 1 && canonicalSites.Count == 1)
+        {
+            studyAssignments =
+            [
+                new EdgeParticipantStudyAssignment(
+                    new StudyId(canonicalStudies.First()),
+                    new SiteId(canonicalSites.First())),
+            ];
         }
 
         return TypedResults.Ok(new EdgeParticipantContextResponse(
             TenantId: new TenantId(caller.TenantId.Value),
             ParticipantId: new ParticipantId(participantGuid),
             AssignedStudies: canonicalStudies.OrderBy(static g => g).ToArray(),
-            AssignedSites: canonicalSites.OrderBy(static g => g).ToArray()));
+            AssignedSites: canonicalSites.OrderBy(static g => g).ToArray(),
+            StudyAssignments: studyAssignments));
     }
 
     private static Task<IResult> GetEligibilityAsync(
@@ -244,6 +274,26 @@ public static class BeaconPortalBffEndpoints
             caller,
             $"studies/{studyKey:D}/consent/liveness",
             request,
+            verifiedDisplayNameOverride: null,
+            verifiedSigTokenId: null,
+            cancellationToken);
+    }
+
+    private static Task<IResult> ClaimCoordinatorLivenessFallbackAsync(
+        Guid studyKey,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardPostAsync<object, EdgeParticipantLivenessOutcome>(
+            caller,
+            $"studies/{studyKey:D}/consent/liveness/coordinator-fallback/claim",
+            new { },
             verifiedDisplayNameOverride: null,
             verifiedSigTokenId: null,
             cancellationToken);

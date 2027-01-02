@@ -45,6 +45,7 @@ public static class BeaconCoordinatorFallbackEndpoints
                 "/studies/{studyKey:guid}/participants/{participantKey:guid}/consent/liveness-fallback",
                 IssueCoordinatorLivenessFallbackAsync)
             .RequireGxPCapability("beacon.consent.manage")
+            .RequireGxPProductSignature("beacon.consent.liveness_fallback", static http => http.Request.Path.Value ?? string.Empty)
             .Produces<ParticipantLivenessVerificationOutcome>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
