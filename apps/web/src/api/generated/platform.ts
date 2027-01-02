@@ -106,6 +106,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/core/authority/evaluate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional study, site, or scope key. */
+    post: operations["EvaluateCoreAuthorityBatch"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/core/enrollments/{enrollmentId}/status": {
     parameters: {
       query?: never;
@@ -258,6 +275,20 @@ export interface components {
       schema_results?:
         | null
         | components["schemas"]["Platform_GxPSchemaAuditVerificationResult"][];
+    };
+    Platform_CoreAuthorityBatchEvaluateRequest: {
+      capabilities: string[];
+      scope_key?: null | string;
+      study_code?: null | string;
+      site_code?: null | string;
+    };
+    Platform_CoreAuthorityBatchEvaluateResponse: {
+      actor_id: string;
+      tenant_code: string;
+      scope_key: null | string;
+      capabilities: {
+        [key: string]: boolean;
+      };
     };
     Platform_CoreAuthorityCheckResponse: {
       actor_id: string;
@@ -604,6 +635,30 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Platform_CoreAuthorityCheckResponse"];
+        };
+      };
+    };
+  };
+  EvaluateCoreAuthorityBatch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_CoreAuthorityBatchEvaluateRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CoreAuthorityBatchEvaluateResponse"];
         };
       };
     };

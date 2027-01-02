@@ -65,7 +65,7 @@ public sealed class OpenApiAndContractsGuardrailsTests : GuardrailsTestBase
             ["products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs"],
             realRepoRoot);
         executionModule.ShouldExport.Should().BeTrue();
-        executionModule.TargetServices.Should().Equal("execution_forms");
+        executionModule.TargetServices.Should().Equal("execution_forms", "platform");
         executionModule.HasCsharpFiles.Should().BeTrue();
 
         var sharedContracts = PreCommitOpenApiService.AnalyzeBackendContractChanges(["packages/contracts/src/StudyDto.cs"], realRepoRoot);

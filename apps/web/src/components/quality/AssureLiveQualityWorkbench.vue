@@ -21,16 +21,8 @@ import {
 import { useAssureQualityScope } from "./useAssureQualityScope";
 import "./assureQualityWorkbench.css";
 
-const {
-  studyKey,
-  studyDisplayLabel,
-  siteDisplayLabel,
-  tenantKey,
-  signerDisplayName,
-  canMutateStudy,
-  buildQualityAttestation,
-  timezoneLabel,
-} = useAssureQualityScope();
+const scope = useAssureQualityScope();
+const { studyKey, studyDisplayLabel, tenantKey, signerDisplayName } = scope;
 
 const ctqQuery = useAssureCtqFactorsQuery(studyKey);
 const capasQuery = useAssureCapasQuery(studyKey);
@@ -48,7 +40,6 @@ const readiness = ref<LockReadinessSnapshot | null>(null);
 const lockResult = ref<StudyLockEnforcementResult | null>(null);
 const binderResult = ref<InspectionBinderSummary | null>(null);
 const banner = ref<{ tone: "success" | "error"; text: string } | null>(null);
-
 const ctqModalOpen = ref(false);
 const capaModalOpen = ref(false);
 const closeCapaTarget = ref<AssureCapaSummary | null>(null);
@@ -63,7 +54,11 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 async function handleRefresh(): Promise<void> {
-  await Promise.all([ctqQuery.refetch(), capasQuery.refetch()]);
+  await Promise.all([
+    ctqQuery.refetch(),
+    capasQuery.refetch(),
+    scope.capabilitiesQuery.refetch(),
+  ]);
 }
 
 async function handleRegisterCtq(payload: {
@@ -179,7 +174,7 @@ const qualitySignConfig = computed(() => ({
     signatureAction.value === "lock"
       ? "ASSURE_STUDY_LOCK"
       : "ASSURE_INSPECTION_BINDER",
-  attestation: buildQualityAttestation(
+  attestation: scope.buildQualityAttestation(
     signatureAction.value,
     readiness.value?.evaluated_at_utc
       ? `Snapshot ${readiness.value.evaluated_at_utc.slice(0, 19)}Z`
@@ -221,8 +216,10 @@ async function handleSignedQualityAction(
         </h1>
         <div class="assure-header-meta">
           <span class="assure-scope-chip">{{ studyDisplayLabel }}</span>
-          <span class="assure-scope-chip">{{ siteDisplayLabel }}</span>
-          <span>Timestamps in UTC (Local: {{ timezoneLabel }})</span>
+          <span class="assure-scope-chip">{{
+            scope.siteDisplayLabel.value
+          }}</span>
+          <span>Timestamps in UTC (Local: {{ scope.timezoneLabel }})</span>
         </div>
       </div>
       <button
@@ -249,7 +246,8 @@ async function handleSignedQualityAction(
 
     <div class="assure-grid">
       <AssureQualityTables
-        :can-mutate-study="canMutateStudy"
+        :can-write-ctq="scope.canWriteCtq.value"
+        :can-write-capa="scope.canWriteCapa.value"
         :ctq-factors="ctqFactors"
         :capas="capas"
         @open-ctq-modal="ctqModalOpen = true"
@@ -257,7 +255,9 @@ async function handleSignedQualityAction(
         @close-capa="closeCapaTarget = $event"
       />
       <AssureGovernanceRail
-        :can-mutate-study="canMutateStudy"
+        :can-evaluate-lock-readiness="scope.canEvaluateLockReadiness.value"
+        :can-enforce-lock="scope.canEnforceLock.value"
+        :can-export-inspection-binder="scope.canExportInspectionBinder.value"
         :readiness="readiness"
         :lock-result="lockResult"
         :binder-result="binderResult"

@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Kernel;
+using Cadence.Kernel.Execution;
 using Cadence.Products.Folio.Contracts;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
@@ -49,19 +51,25 @@ public sealed class FolioESourcePostgresTests(FolioPostgresFixture fixture)
         fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        var lockGuard = new ControllableWriteLock();
-        await using SingleProductTestHost host = await FolioPostgresFixture.StartLiveHostAsync(
-            fixture.AdminDatabaseConnectionString!,
-            builder => builder.ConfigureServices((services, _) =>
-                services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock>(lockGuard))),
-            ct);
-
         ClinicalTenantId tenantAlpha = ClinicalTenantId.New();
         ClinicalTenantId tenantBeta = ClinicalTenantId.New();
         await FolioPostgresFixture.RegisterCanonicalTenantAsync(fixture.AdminDatabaseConnectionString!, tenantAlpha, ct);
 
         ClinicalStudyId studyKey = ClinicalStudyId.New();
-        Guid canonicalEcrfFormId = Guid.CreateVersion7(); // Not seeded in legacy folio_form_records
+        Guid canonicalEcrfFormId = Guid.CreateVersion7(); // Canonical Folio.Ecrf form resolved via IClinicalFormScopeResolver
+        Guid canonicalEnrollmentId = Guid.CreateVersion7();
+        var formScopeResolver = new StaticFormScopeResolver(
+            new ClinicalFormScope(canonicalEcrfFormId, tenantAlpha.Value, studyKey.Value, canonicalEnrollmentId, "SITE-01", "SUBJ-001"));
+
+        var lockGuard = new ControllableWriteLock();
+        await using SingleProductTestHost host = await FolioPostgresFixture.StartLiveHostAsync(
+            fixture.AdminDatabaseConnectionString!,
+            builder => builder.ConfigureServices((services, _) =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock>(lockGuard));
+                services.Replace(ServiceDescriptor.Singleton<IClinicalFormScopeResolver>(formScopeResolver));
+            }),
+            ct);
 
         var investigator = TestSecurityContext.Identity("pi-esource-01", "Investigator") with
         {
@@ -186,5 +194,12 @@ public sealed class FolioESourcePostgresTests(FolioPostgresFixture fixture)
             string? subjectCode,
             CancellationToken cancellationToken) =>
             Task.FromResult(IsWritable);
+    }
+
+    private sealed class StaticFormScopeResolver(ClinicalFormScope scope) : IClinicalFormScopeResolver
+    {
+        public Task<ClinicalFormScope?> ResolveAsync(TenantId tenantId, Guid formId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ClinicalFormScope?>(
+                tenantId.Value == scope.TenantId && formId == scope.FormId ? scope : null);
     }
 }

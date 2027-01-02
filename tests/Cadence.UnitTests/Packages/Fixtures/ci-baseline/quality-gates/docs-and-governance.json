@@ -1,0 +1,101 @@
+[
+  {
+    "Index": 14,
+    "Name": "cli-docs",
+    "Aliases": ["validate-cli-docs"],
+    "Checks": "`docs/cli.md` documents every command in `Program.cs` and `PortCheckerService` ports, and all synthesized doc regions match code metadata",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 15,
+    "Name": "adrs",
+    "Aliases": ["validate-adrs"],
+    "Checks": "ADR schema, unique IDs, alphabetical sorting across `docs/adr/<domain>/index.md` and `docs/adr/legacy-index.md`, and an ADR for architectural changes",
+    "PreCommit": "Quick",
+    "PreCommitNote": "checks staged files for architectural changes, accepting ADRs already added on the branch",
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 16,
+    "Name": "arch-drift",
+    "Aliases": ["validate-architecture-drift"],
+    "Checks": "Fail-closed parity of `docker/docker-compose.yml`, `ServiceTopology`, Vite ports, `core` hosts, EF Core module schemas, `RequireElectronicSignature` endpoints, durable signature token stores, and `GxPAuditInterceptor` hosts across `ARCHITECTURE.md`, `docs/OPERATIONAL_DATABASE.md`, and `docs/SDLC/Signature_Token_Cryptographic_Contract.md`",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 17,
+    "Name": "sanitizer",
+    "Aliases": ["path-requirement-sanitizer"],
+    "Checks": "Requirement tags in Markdown are upper case (`@req:PRD-…`); fixes them in normal mode and reports errors read-only during pre-commit",
+    "PreCommit": "Quick",
+    "PreCommitNote": "reports lowercase `@req:prd-…` tags in staged Markdown blobs without rewriting working-tree files",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 18,
+    "Name": "markdown",
+    "Aliases": ["validate-markdown"],
+    "Checks": "Markdown structure, links, and paths into .NET test project folders (`tests/Cadence.*`) that no longer exist",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 19,
+    "Name": "env-vars",
+    "Aliases": ["validate-environment-variables"],
+    "Checks": "Parity of environment variables across `apps/`, `packages/`, `platform/`, and `products/` source code and `docs/env/*.json` shards (or `.env.example` and `docs/ENVIRONMENT_VARIABLES.md`), plus existence of every cited repository path (hermetic staged-blob reads in pre-commit)",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 20,
+    "Name": "dev-env",
+    "Aliases": ["validate-dev-environment", "dev-environment"],
+    "Checks": "Service ports, Vite ports, database schemas, `core` profile hosts, and standalone startup keys in `docs/LOCAL_DEV_ENVIRONMENT.md` match `ServiceTopology`, the gateway, and the Aspire AppHost",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 21,
+    "Name": "readmes",
+    "Aliases": ["validate-readmes"],
+    "Checks": "Each directory under `apps/` and `packages/` has a README with a title",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 22,
+    "Name": "codeowners",
+    "Aliases": ["validate-codeowners"],
+    "Checks": "Path pattern existence and owner handle syntax in `.github/CODEOWNERS`",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  }
+]

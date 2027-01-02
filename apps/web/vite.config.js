@@ -7,11 +7,13 @@ import { fileURLToPath } from "url";
 import { createStripMockWorkerInProdPlugin } from "../../scripts/vite-strip-mock-worker.mjs";
 import {
   buildModeAwareCspContent,
+  computeSha384Sri,
   configureVitePreviewTimeouts,
   createSameOriginApiInDevPlugin,
   createThemeBootstrapPlugin,
   createViteGatewayProxy,
   injectHoistedCspMeta as injectHoistedWebCspMeta,
+  injectSubresourceIntegrity,
   resolveMergedViteEnv,
   resolveViteOidcOrigin as resolveWebOidcOrigin,
 } from "../../scripts/vite-hoist-csp.mjs";
@@ -39,13 +41,19 @@ const LIVE_PROXY_RULES = {
   },
 };
 
-export { injectHoistedWebCspMeta, resolveWebOidcOrigin };
+export {
+  computeSha384Sri,
+  injectHoistedWebCspMeta,
+  injectSubresourceIntegrity,
+  resolveWebOidcOrigin,
+};
 
 export function buildWebCspContent(options = {}) {
   return buildModeAwareCspContent(options, {
     allowBlobMedia: true,
     allowBlobWorker: false,
     allowBlobFrame: true,
+    allowUnsafeInlineStyles: false,
   });
 }
 
@@ -216,18 +224,45 @@ export default defineConfig({
           });
         },
         writeBundle(outputOptions) {
+          const rewriteUtf8FileInPlace = (filePath, transform) => {
+            let fd;
+            try {
+              fd = fs.openSync(filePath, "r+");
+              const rawContent = fs.readFileSync(fd, "utf8");
+              const updatedBuffer = Buffer.from(transform(rawContent), "utf8");
+              fs.ftruncateSync(fd, 0);
+              let offset = 0;
+              while (offset < updatedBuffer.length) {
+                offset += fs.writeSync(
+                  fd,
+                  updatedBuffer,
+                  offset,
+                  updatedBuffer.length - offset,
+                  offset
+                );
+              }
+            } catch (err) {
+              if (err?.code !== "ENOENT") {
+                throw err;
+              }
+            } finally {
+              if (fd !== undefined) {
+                fs.closeSync(fd);
+              }
+            }
+          };
+
           const outDir = outputOptions?.dir
             ? path.resolve(__dirname, outputOptions.dir)
             : path.resolve(__dirname, resolvedOutDir);
+          const emittedIndexPath = path.join(outDir, "index.html");
+          rewriteUtf8FileInPlace(emittedIndexPath, (rawIndexHtml) =>
+            injectSubresourceIntegrity(rawIndexHtml, outDir, resolvedBase)
+          );
           const emittedSsoPath = path.join(outDir, "silent-check-sso.html");
-          if (fs.existsSync(emittedSsoPath)) {
-            const rawSsoHtml = fs.readFileSync(emittedSsoPath, "utf8");
-            fs.writeFileSync(
-              emittedSsoPath,
-              injectHoistedWebCspMeta(rawSsoHtml, resolvedCsp),
-              "utf8"
-            );
-          }
+          rewriteUtf8FileInPlace(emittedSsoPath, (rawSsoHtml) =>
+            injectHoistedWebCspMeta(rawSsoHtml, resolvedCsp)
+          );
         },
         configurePreviewServer: configureVitePreviewTimeouts,
       };

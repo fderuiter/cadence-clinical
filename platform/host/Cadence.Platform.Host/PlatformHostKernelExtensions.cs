@@ -18,6 +18,7 @@ using Cadence.Kernel.Application.Validation;
 using Cadence.Kernel.Application.WorkQueues;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Navigation;
@@ -29,6 +30,7 @@ using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Simulation;
 using Cadence.Platform.Host.Audit;
+using Cadence.Products.Folio.Ecrf.Infrastructure;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 using Cadence.Storage;
@@ -94,6 +96,11 @@ internal static class PlatformHostKernelExtensions
         services.TryAddScoped<ServiceActorScope>();
         services.TryAddScoped<ICurrentActor, PlatformHostCurrentActor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, GxPClinicalScopeLockedExceptionHandler>());
+        services.AddModuleTenantContext<ExecutionModuleDbContext>(
+            connectionString,
+            options => new ExecutionModuleDbContext(options));
+        services.Replace(ServiceDescriptor.Singleton<IClinicalFormScopeResolver, PlatformClinicalFormScopeResolver>());
         services.AddKernelGrantVisibility();
         services.Replace(ServiceDescriptor.Singleton<IGxPIdentityResidencyPort, KernelIdentityResidencyPort>());
         bool hasRemoteKernel = Uri.TryCreate(configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)

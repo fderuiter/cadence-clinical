@@ -14,7 +14,8 @@ import {
 } from "./assureQualityFormatting";
 
 defineProps<{
-  canMutateStudy: boolean;
+  canWriteCtq: boolean;
+  canWriteCapa: boolean;
   ctqFactors: CtqFactorSummary[];
   capas: AssureCapaSummary[];
 }>();
@@ -39,10 +40,10 @@ const emit = defineEmits<{
           </p>
         </div>
         <button
+          v-if="canWriteCtq"
           id="btn-register-ctq"
           type="button"
           class="assure-btn assure-btn-primary"
-          :disabled="!canMutateStudy"
           @click="emit('open-ctq-modal')"
         >
           Register CTQ Factor
@@ -88,10 +89,11 @@ const emit = defineEmits<{
           </p>
         </div>
         <button
+          v-if="canWriteCapa"
           id="btn-open-capa"
           type="button"
           class="assure-btn assure-btn-primary"
-          :disabled="!canMutateStudy || ctqFactors.length === 0"
+          :disabled="ctqFactors.length === 0"
           @click="emit('open-capa-modal')"
         >
           Open CAPA Record
@@ -129,16 +131,22 @@ const emit = defineEmits<{
           </template>
           <template #cell-actions="{ row }">
             <button
-              v-if="(row.status || '').toLowerCase() !== 'closed'"
+              v-if="
+                canWriteCapa && (row.status || '').toLowerCase() !== 'closed'
+              "
               type="button"
               class="assure-btn assure-btn-link"
               :data-testid="`close-capa-${row.capa_code}`"
-              :disabled="!canMutateStudy"
               @click="emit('close-capa', row)"
             >
               Close
             </button>
-            <span v-else class="assure-card-subtitle">Closed</span>
+            <span
+              v-else-if="(row.status || '').toLowerCase() === 'closed'"
+              class="assure-card-subtitle"
+              >Closed</span
+            >
+            <span v-else class="assure-card-subtitle">—</span>
           </template>
         </ClinicalDataTable>
       </div>

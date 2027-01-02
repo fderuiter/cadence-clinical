@@ -86,6 +86,7 @@ public sealed class RouteAuthorizationTests
         ("kernel", "PUT /api/v1/ai/controls/{scope}", "Sends SetAgentControl, which the kernel authority evaluator authorizes against agent_control.set (ADR-2630)."),
         ("kernel", "POST /api/v1/ai/mcp", "Read-only agent tools for outside agents (ADR-2633): every read runs as the signed-in caller, masked for both the caller and the agent, and no tool writes."),
         ("kernel", "POST /api/v1/ai/biometrics/verify-liveness", "Anti-spoof facial liveness verification generates short-lived HMAC signed tokens for consent capture."),
+        ("platform-host", "POST /api/v1/core/authority/evaluate", "Evaluates only the authenticated caller's own GxP capabilities within their active tenant scope without reading or mutating clinical records."),
     ];
 
     private const string ProbeHeader = "X-Authorization-Probe";

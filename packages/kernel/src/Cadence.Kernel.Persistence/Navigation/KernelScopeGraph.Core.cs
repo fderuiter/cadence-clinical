@@ -31,6 +31,19 @@ namespace Cadence.Kernel.Persistence.Navigation;
 
 internal sealed partial class KernelScopeGraph
 {
+    public async Task<SiteId?> FindSiteIdForStudySiteAsync(
+        TenantId tenant,
+        StudySiteId studySiteId,
+        CancellationToken cancellationToken)
+    {
+        await using var db = contexts.Create(tenant);
+        return await db.StudySites.AsNoTracking()
+            .Where(ss => ss.TenantId == tenant && ss.Id == studySiteId)
+            .Select(ss => (SiteId?)ss.SiteId)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     private static async Task PopulateCoreScopeParentsAsync(
         KernelDbContext db,
         TenantId tenant,

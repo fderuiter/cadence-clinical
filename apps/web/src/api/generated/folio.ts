@@ -329,6 +329,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
       };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
       /** @description Conflict */
       409: {
         headers: {
@@ -570,6 +579,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
     };
   };
   FolioGetActiveSynonyms: {
@@ -631,6 +649,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
       };
     };
   };

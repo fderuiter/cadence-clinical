@@ -4,6 +4,7 @@ import type { DeclSeed } from "../routeTypes";
 import {
   CLINICAL_OPERATIONS_ROLES,
   DESIGNER_ADMIN_ROLES,
+  STAFF_HUB_ROLES,
 } from "../workspaceRoles";
 
 export const routes: readonly RouteRecordRaw[] = [
@@ -13,7 +14,12 @@ export const routes: readonly RouteRecordRaw[] = [
     alias: ["/blueprint/studies/:studyCode?"],
     name: "study",
     component: () => import("../../views/StudyCanvasView.vue"),
-    meta: { requiresAuth: true, layout: "canvas", product: "blueprint" },
+    meta: {
+      requiresAuth: true,
+      layout: "canvas",
+      product: "blueprint",
+      requiresRole: STAFF_HUB_ROLES,
+    },
   },
   {
     path: "/blueprint",
@@ -55,7 +61,7 @@ export const routes: readonly RouteRecordRaw[] = [
 ];
 
 export const destinationSeeds: readonly DeclSeed[] = [
-  [10, "study", "/blueprint/studies", "blueprint"],
+  [10, "study", "/blueprint/studies", "blueprint", STAFF_HUB_ROLES],
   [11, "blueprint-mdr", "/blueprint/mdr", "blueprint", DESIGNER_ADMIN_ROLES],
   [
     12,

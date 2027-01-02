@@ -80,9 +80,12 @@
     "product": "workspace",
     "kind": "AMB",
     "summary": "Development override gating leaves production resource integrity, safe rendering and admission unresolved. · Application security · Additional checks may block previously admitted contributions. Verify WORK-NFR-715 and decide WORK-ADR-703.",
-    "status": "Needs-New-ADR",
-    "linked_adr_ids": [],
-    "rationale": "Static route and module controls do not decide dynamic production contribution admission, integrity and rendering."
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2498",
+      "ADR-SECURITY-20270101-workspace-http-security-boundary-sri-and-contribution-admission"
+    ],
+    "rationale": "Resolved by ADR-SECURITY-20270101-workspace-http-security-boundary-sri-and-contribution-admission (WORK-ADR-703): shared HTTP security headers in UseCadenceWebDefaults (CSP with frame-ancestors 'none' and zero 'unsafe-inline' in production, X-Frame-Options: DENY, X-Content-Type-Options: nosniff, Referrer-Policy, Permissions-Policy), build-time sha384 SRI on emitted scripts and stylesheets (including theme-bootstrap.js), and sealed build-time contribution admission in workspaceDestinationRegistry."
   },
   {
     "id": "WORK-AMB-707",

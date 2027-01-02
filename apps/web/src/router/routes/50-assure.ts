@@ -9,6 +9,7 @@ import {
   AUDIT_ROLES,
   EXPORT_ROUTE_ROLES,
   QUALITY_ROLES,
+  STAFF_HUB_ROLES,
 } from "../workspaceRoles";
 
 export const routes: readonly RouteRecordRaw[] = [
@@ -32,7 +33,11 @@ export const routes: readonly RouteRecordRaw[] = [
     path: "/assure/knowledge",
     name: "assure-knowledge",
     component: () => import("../../views/KnowledgeView.vue"),
-    meta: { requiresAuth: true, product: "assure" },
+    meta: {
+      requiresAuth: true,
+      product: "assure",
+      requiresRole: STAFF_HUB_ROLES,
+    },
   },
   {
     path: "/assure/audit",
@@ -71,6 +76,6 @@ export const destinationSeeds: readonly DeclSeed[] = [
   [50, "assure-quality", "/assure/quality", "assure", QUALITY_ROLES],
   [51, "assure-audit", "/assure/audit", "assure", AUDIT_ROLES],
   [52, "assure-auditor", "/assure/auditor", "assure", AUDIT_ROLES],
-  [53, "assure-knowledge", "/assure/knowledge", "assure"],
+  [53, "assure-knowledge", "/assure/knowledge", "assure", STAFF_HUB_ROLES],
   [54, "assure-exports", "/assure/exports", "assure", EXPORT_ROUTE_ROLES],
 ];

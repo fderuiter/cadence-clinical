@@ -58,6 +58,22 @@ const SAMPLE_READINESS: LockReadinessSnapshot = {
   evaluated_at_utc: "2026-04-12T16:10:00Z",
 };
 
+const ALL_ASSURE_CAPABILITIES_GRANTED: Record<string, boolean> = {
+  "assure.ctq.write": true,
+  "assure.capa.write": true,
+  "assure.lock.readiness": true,
+  "assure.lock.enforce": true,
+  "assure.inspection.export": true,
+};
+
+const ALL_ASSURE_CAPABILITIES_DENIED: Record<string, boolean> = {
+  "assure.ctq.write": false,
+  "assure.capa.write": false,
+  "assure.lock.readiness": false,
+  "assure.lock.enforce": false,
+  "assure.inspection.export": false,
+};
+
 function signInQualityLead(): void {
   const authStore = useAuthStore();
   authStore.isAuthenticated = true;
@@ -87,6 +103,9 @@ describe("Live Assure Quality Cockpit (TanStack Query + OpenAPI Contract)", () =
   });
 
   it("renders live CTQ factors, CAPA records, and lock readiness via TanStack Query with zero raw UUIDs and hides demo-only unbacked actions", async () => {
+    vi.spyOn(assureQualityApi, "evaluateCapabilities").mockResolvedValue(
+      ALL_ASSURE_CAPABILITIES_GRANTED
+    );
     const listCtqSpy = vi
       .spyOn(assureQualityApi, "listCtqFactors")
       .mockResolvedValue(SAMPLE_CTQ_FACTORS);
@@ -163,6 +182,9 @@ describe("Live Assure Quality Cockpit (TanStack Query + OpenAPI Contract)", () =
   });
 
   it("closes a CAPA record with governed X-Change-Reason via useCloseAssureCapaMutation", async () => {
+    vi.spyOn(assureQualityApi, "evaluateCapabilities").mockResolvedValue(
+      ALL_ASSURE_CAPABILITIES_GRANTED
+    );
     vi.spyOn(assureQualityApi, "listCtqFactors").mockResolvedValue(
       SAMPLE_CTQ_FACTORS
     );
@@ -231,6 +253,9 @@ describe("Live Assure Quality Cockpit (TanStack Query + OpenAPI Contract)", () =
   });
 
   it("converges study lock signing onto SignatureCaptureModal with explicit Part11AttestationContext", async () => {
+    vi.spyOn(assureQualityApi, "evaluateCapabilities").mockResolvedValue(
+      ALL_ASSURE_CAPABILITIES_GRANTED
+    );
     vi.spyOn(assureQualityApi, "listCtqFactors").mockResolvedValue(
       SAMPLE_CTQ_FACTORS
     );
@@ -282,5 +307,154 @@ describe("Live Assure Quality Cockpit (TanStack Query + OpenAPI Contract)", () =
     }
 
     wrapper.unmount();
+  });
+
+  it("WORK-NFR-701: hides all 6 privileged action targets for non-privileged roles when capabilities are denied", async () => {
+    vi.spyOn(assureQualityApi, "evaluateCapabilities").mockResolvedValue(
+      ALL_ASSURE_CAPABILITIES_DENIED
+    );
+    vi.spyOn(assureQualityApi, "listCtqFactors").mockResolvedValue(
+      SAMPLE_CTQ_FACTORS
+    );
+    vi.spyOn(assureQualityApi, "listCapas").mockResolvedValue(SAMPLE_CAPAS);
+
+    for (const role of [
+      "auditor",
+      "tmf_auditor",
+      "cra",
+      "monitor",
+      "site_investigator",
+      "crc",
+    ]) {
+      clearAssureQualityQueryCache();
+      setActivePinia(createPinia());
+      const authStore = useAuthStore();
+      authStore.isAuthenticated = true;
+      authStore.rawRoles = [role];
+      authStore.user = {
+        username: `${role}.user`,
+        email: `${role}@cadence.clinical`,
+        firstName: "Clinical",
+        lastName: role,
+        id: `user-${role}`,
+        tenantId: TEST_TENANT_ID,
+      };
+
+      const testRouter = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          {
+            path: "/assure/quality",
+            name: "assure-quality",
+            component: QualityCockpitView,
+          },
+        ],
+      });
+      await testRouter.push(
+        `/assure/quality?studyId=STUDY-CARDIO-002&studyKey=${TEST_STUDY_ID}`
+      );
+      await testRouter.isReady();
+
+      const wrapper = mount(QualityCockpitView, {
+        global: {
+          plugins: [testRouter],
+          stubs: { SignatureCaptureModal: true },
+        },
+      });
+      await flushPromises();
+
+      expect(wrapper.find("#btn-register-ctq").exists()).toBe(false);
+      expect(wrapper.find("#btn-open-capa").exists()).toBe(false);
+      expect(wrapper.find('[data-testid^="close-capa-"]').exists()).toBe(false);
+      expect(wrapper.find("#btn-evaluate-lock-readiness").exists()).toBe(false);
+      expect(wrapper.find("#btn-execute-database-lock").exists()).toBe(false);
+      expect(wrapper.find("#btn-compile-inspection-binder").exists()).toBe(
+        false
+      );
+
+      wrapper.unmount();
+    }
+  });
+
+  it("WORK-NFR-701: renders only explicitly granted granular capabilities and fails closed when evaluation rejects", async () => {
+    vi.spyOn(assureQualityApi, "listCtqFactors").mockResolvedValue(
+      SAMPLE_CTQ_FACTORS
+    );
+    vi.spyOn(assureQualityApi, "listCapas").mockResolvedValue(SAMPLE_CAPAS);
+    vi.spyOn(assureQualityApi, "evaluateCapabilities").mockResolvedValue({
+      "assure.ctq.write": false,
+      "assure.capa.write": false,
+      "assure.lock.readiness": true,
+      "assure.lock.enforce": false,
+      "assure.inspection.export": true,
+    });
+
+    signInQualityLead();
+
+    const testRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/assure/quality",
+          name: "assure-quality",
+          component: QualityCockpitView,
+        },
+      ],
+    });
+    await testRouter.push(
+      `/assure/quality?studyId=STUDY-CARDIO-002&studyKey=${TEST_STUDY_ID}`
+    );
+    await testRouter.isReady();
+
+    const partialWrapper = mount(QualityCockpitView, {
+      global: {
+        plugins: [testRouter],
+        stubs: { SignatureCaptureModal: true },
+      },
+    });
+    await flushPromises();
+
+    expect(partialWrapper.find("#btn-register-ctq").exists()).toBe(false);
+    expect(partialWrapper.find("#btn-open-capa").exists()).toBe(false);
+    expect(partialWrapper.find('[data-testid^="close-capa-"]').exists()).toBe(
+      false
+    );
+    expect(partialWrapper.find("#btn-execute-database-lock").exists()).toBe(
+      false
+    );
+    expect(partialWrapper.find("#btn-evaluate-lock-readiness").exists()).toBe(
+      true
+    );
+    expect(partialWrapper.find("#btn-compile-inspection-binder").exists()).toBe(
+      true
+    );
+    partialWrapper.unmount();
+
+    // Now verify fail-closed when capability evaluation fails
+    clearAssureQualityQueryCache();
+    vi.spyOn(assureQualityApi, "evaluateCapabilities").mockRejectedValue(
+      new Error("Authority service unavailable")
+    );
+
+    const errorWrapper = mount(QualityCockpitView, {
+      global: {
+        plugins: [testRouter],
+        stubs: { SignatureCaptureModal: true },
+      },
+    });
+    await flushPromises();
+
+    expect(errorWrapper.find("#btn-register-ctq").exists()).toBe(false);
+    expect(errorWrapper.find("#btn-open-capa").exists()).toBe(false);
+    expect(errorWrapper.find("#btn-evaluate-lock-readiness").exists()).toBe(
+      false
+    );
+    expect(errorWrapper.find("#btn-execute-database-lock").exists()).toBe(
+      false
+    );
+    expect(errorWrapper.find("#btn-compile-inspection-binder").exists()).toBe(
+      false
+    );
+    errorWrapper.unmount();
   });
 });

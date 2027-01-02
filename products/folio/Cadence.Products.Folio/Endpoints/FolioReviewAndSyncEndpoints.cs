@@ -31,6 +31,7 @@ public static partial class FolioEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status423Locked);
 
@@ -96,9 +97,17 @@ public static partial class FolioEndpoints
         {
             return TypedResults.Ok(await eSourceService.AttestSourceAsync(caller, attestedRequest, cancellationToken).ConfigureAwait(false));
         }
-        catch (FolioClinicalScopeLockedException ex)
+        catch (Exception ex) when (ex is FolioClinicalScopeLockedException or GxPClinicalScopeLockedException)
         {
-            return LockedProblem("FOLIO.SCOPE_LOCKED", ex.Message);
+            return LockedProblem(GxPClinicalScopeLockedException.LockActiveCode, ex.Message);
+        }
+        catch (FolioFormNotFoundException ex)
+        {
+            return NotFoundProblem("FOLIO.FORM_NOT_FOUND", ex.Message);
+        }
+        catch (FolioScopeMismatchException ex)
+        {
+            return ConflictProblem("FOLIO.SCOPE_MISMATCH", ex.Message);
         }
         catch (FolioESourceDuplicateException ex)
         {

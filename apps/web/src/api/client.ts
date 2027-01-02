@@ -9,6 +9,7 @@ import {
   applyDemoIdentityHeaders,
   fetchWithSingleFlightRetry,
   getBearerToken,
+  notifyScopeRevokedIfNeeded,
   notifySubscriptionExpiredIfNeeded,
   rebuildRequest,
 } from "./authorization.js";
@@ -179,6 +180,13 @@ export async function unwrapResponse<T>(
       response?.status ?? null,
       errData
     );
+    if (response?.status === 403 && !expiredGuidance) {
+      void notifyScopeRevokedIfNeeded(
+        response.status,
+        errData,
+        response?.url ?? null
+      );
+    }
     const extracted = errData ? extractProblemDetail(errData) : "";
     const detail =
       expiredGuidance ||

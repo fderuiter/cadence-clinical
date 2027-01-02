@@ -1,0 +1,188 @@
+{
+  "Key": "e2e-live-stack",
+  "Name": "Live Stack & Workflow E2E Testing",
+  "Needs": ["classify", "dotnet-build"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "e2e-live-stack",
+      "Name": "Set up Node.js and pnpm",
+      "Always": false,
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["install", "--frozen-lockfile"],
+          "CiText": "pnpm install --frozen-lockfile",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "e2e-live-stack",
+      "Name": "Install Playwright Browsers",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": []
+    },
+    {
+      "Job": "e2e-live-stack",
+      "Name": "Build UI package",
+      "Always": false,
+      "CoveredBy": "static-and-lint/Build frontend workspace",
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["--filter", "ui", "build"],
+          "CiText": "pnpm --filter ui build",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "e2e-live-stack",
+      "Name": "Run Browser-to-Database Correction Integration Test",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": true,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1"
+      },
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj",
+            "--configuration",
+            "Release",
+            "--no-build",
+            "--blame-hang-timeout",
+            "3m",
+            "--filter",
+            "FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason",
+            "--results-directory",
+            "TestResults/gxp",
+            "--logger",
+            "trx;LogFilePrefix=gxp_browser"
+          ],
+          "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "e2e-live-stack",
+      "Name": "Run Live Postgres SigningProxy E2E Workflow Tests",
+      "Always": false,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": true,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1"
+      },
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.E2ETests/Cadence.E2ETests.csproj",
+            "--configuration",
+            "Release",
+            "--no-build",
+            "--blame-hang-timeout",
+            "5m",
+            "--filter",
+            "FullyQualifiedName~LiveStackBrowserE2ETests",
+            "--results-directory",
+            "TestResults/gxp",
+            "--logger",
+            "trx;LogFilePrefix=gxp_live_browser"
+          ],
+          "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    }
+  ]
+}

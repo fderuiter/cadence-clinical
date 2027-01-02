@@ -1,0 +1,202 @@
+{
+  "Key": "security",
+  "Name": "Security and Vulnerability Audit",
+  "Needs": ["native-aot-build"],
+  "NeedsStep": {},
+  "OnRequestOnly": null,
+  "Steps": [
+    {
+      "Job": "security",
+      "Name": "Set up Node.js and pnpm",
+      "Always": false,
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "pnpm",
+          "Arguments": ["install", "--frozen-lockfile"],
+          "CiText": "pnpm install --frozen-lockfile",
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "security",
+      "Name": "Run dependency audit",
+      "Always": true,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": ["restore", "Cadence.slnx"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "vulnerabilities"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "security",
+      "Name": "Run SPDX license compliance check",
+      "Always": true,
+      "CoveredBy": null,
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "licenses"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        }
+      ]
+    },
+    {
+      "Job": "security",
+      "Name": "Run secret detection",
+      "Always": true,
+      "CoveredBy": "repo-quality/Run repository quality sentinels",
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "clean-secrets"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": false
+        },
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "security"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": true
+        }
+      ]
+    },
+    {
+      "Job": "security",
+      "Name": "Run DEID compliance scan",
+      "Always": true,
+      "CoveredBy": "repo-quality/Run repository quality sentinels",
+      "RequiredTool": null,
+      "ToolHint": null,
+      "NotRunLocally": null,
+      "NeedsDocker": false,
+      "NeedsPostgres": false,
+      "ScopedDatabaseTest": false,
+      "Files": "None",
+      "NoFilesMessage": null,
+      "CleanDirectories": [],
+      "Environment": {},
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "RestoreFiles": [],
+      "HasInProcess": false,
+      "InProcessDisplay": null,
+      "InProcessCiText": null,
+      "InProcessForwardsBaseRef": false,
+      "Commands": [
+        {
+          "FileName": "node",
+          "Arguments": ["scripts/run-cli.js", "check", "deid"],
+          "CiText": null,
+          "AllowedExitCodes": null,
+          "ForwardsBaseRef": true
+        }
+      ]
+    }
+  ]
+}

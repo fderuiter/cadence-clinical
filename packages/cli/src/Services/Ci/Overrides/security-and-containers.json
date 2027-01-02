@@ -1,0 +1,59 @@
+{
+  "Steps": {
+    "security/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "security/Run dependency audit": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "security/Run SPDX license compliance check": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "security/Run secret detection": {
+      "CoveredBy": "repo-quality/Run repository quality sentinels",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "security/Run DEID compliance scan": {
+      "CoveredBy": "repo-quality/Run repository quality sentinels",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "container-security/Build container image for security scan": {
+      "NeedsDocker": true,
+      "ExpandContainerTargets": "docker-build"
+    },
+    "container-security/Run container vulnerability scan": {
+      "RequiredTool": "trivy",
+      "NeedsDocker": true,
+      "ToolHint": "install Trivy on PATH (for example 'brew install trivy' or your system package manager)",
+      "ExpandContainerTargets": "trivy-image"
+    },
+    "container-security/Upload Trivy scan results to GitHub Security tab": {
+      "NotRunLocally": "uploads Trivy SARIF files to GitHub Code Scanning",
+      "Commands": []
+    }
+  }
+}
