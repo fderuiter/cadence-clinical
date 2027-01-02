@@ -37,6 +37,7 @@ public static class FolioSynonymEndpoints
         coding.MapPost("/import", ImportSynonymFileAsync)
             .WithName("FolioImportSynonyms")
             .RequireGxPCapability("folio.coding.write")
+            .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status423Locked)
             .DisableAntiforgery();
 
@@ -51,6 +52,7 @@ public static class FolioSynonymEndpoints
         coding.MapDelete("/{id:guid}", DeactivateSynonymRuleAsync)
             .WithName("FolioDeactivateSynonym")
             .RequireGxPCapability("folio.coding.write")
+            .Produces(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status423Locked);
     }
 
