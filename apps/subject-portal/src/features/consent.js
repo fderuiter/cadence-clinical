@@ -11,7 +11,7 @@ import { validateField } from "ui/signing";
 
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
 import { state } from "../stores/state.js";
-import { isDemoBuild, isDemoModeActive } from "../utils/demoMode.js";
+import { isDemoModeActive } from "../utils/demoMode.js";
 import {
   formatConsentEditionLabel,
   formatConsentLanguageLabel,
