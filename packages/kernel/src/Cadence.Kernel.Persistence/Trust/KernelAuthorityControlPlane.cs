@@ -246,7 +246,7 @@ internal sealed partial class KernelAuthorityControlPlane(
         return new KernelRevocationCheckResult(false, null, null, null);
     }
 
-    private static async Task<AuditEntryRecord> AppendAuditEntryAsync(
+    private static Task<AuditEntryRecord> AppendAuditEntryAsync(
         KernelDbContext db,
         TenantId tenantId,
         string actorId,
@@ -256,62 +256,18 @@ internal sealed partial class KernelAuthorityControlPlane(
         string reasonForChange,
         string changesJson,
         DateTimeOffset recordedAt,
-        CancellationToken cancellationToken)
-    {
-        Guid tenantGuid = tenantId.Value;
-        await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO kernel.audit_chain_heads (tenant_id, last_sequence, last_hash) VALUES ({tenantGuid}, 0, '') ON CONFLICT (tenant_id) DO NOTHING",
-            cancellationToken).ConfigureAwait(false);
-        AuditChainHead head = await db.AuditChainHeads
-            .FromSql($"SELECT * FROM kernel.audit_chain_heads WHERE tenant_id = {tenantGuid} FOR UPDATE")
-            .AsNoTracking()
-            .SingleAsync(cancellationToken).ConfigureAwait(false);
-
-        var link = new AuditEntryRecord
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            Sequence = head.LastSequence + 1,
-            RecordedAt = recordedAt,
-            OccurredValid = recordedAt,
-            ActorId = actorId,
-            Action = action,
-            Outcome = "Committed",
-            AggregateType = aggregateType,
-            AggregateId = aggregateId,
-            ReasonForChange = reasonForChange,
-            ActivityId = Guid.CreateVersion7(),
-            Changes = changesJson,
-            PredecessorHash = head.LastHash,
-            HashVersion = KernelAuditHash.EnvelopeV2,
-        };
-        link.Hash = KernelAuditHash.Compute(link);
-
-        await db.Database.ExecuteSqlAsync(
-            $"""
-            INSERT INTO kernel.audit_entries
-                (id, tenant_id, sequence, recorded_at, occurred_valid, actor_id, action, outcome,
-                 aggregate_type, aggregate_id, aggregate_version, reason_for_change, activity_id,
-                 delegated_client_id, changes, predecessor_hash, hash, hash_version)
-            VALUES
-                ({link.Id}, {tenantGuid}, {link.Sequence}, {link.RecordedAt}, {link.OccurredValid}, {link.ActorId},
-                 {link.Action}, {link.Outcome}, {link.AggregateType}, {link.AggregateId}, {link.AggregateVersion},
-                 {link.ReasonForChange}, {link.ActivityId}, {link.DelegatedClientId}, {link.Changes},
-                 {link.PredecessorHash}, {link.Hash}, {link.HashVersion})
-            """,
-            cancellationToken).ConfigureAwait(false);
-
-        await db.Database.ExecuteSqlAsync(
-            $"""
-            UPDATE kernel.audit_chain_heads
-            SET last_sequence = {link.Sequence},
-                last_hash = {link.Hash}
-            WHERE tenant_id = {tenantGuid}
-            """,
-            cancellationToken).ConfigureAwait(false);
-
-        return link;
-    }
+        CancellationToken cancellationToken) =>
+        KernelControlPlaneAuditWriter.AppendAsync(
+            db,
+            tenantId,
+            actorId,
+            action,
+            aggregateType,
+            aggregateId,
+            reasonForChange,
+            changesJson,
+            recordedAt,
+            cancellationToken);
 
     private static Task UpsertSessionActivityInTxAsync(
         KernelDbContext db,

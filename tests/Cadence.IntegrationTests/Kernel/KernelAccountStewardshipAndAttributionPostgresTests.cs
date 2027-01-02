@@ -284,6 +284,171 @@ public sealed class KernelAccountStewardshipAndAttributionPostgresTests : IClass
         afterRow.VersionIndex.Should().Be(2);
     }
 
+    [Fact(DisplayName = "WORK-FEAT-771: Concurrent ClearLockout and RecordLockout against PostgreSQL let exactly one succeed")]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task WorkFeat771_ConcurrentClearLockoutAndRecordLockout_ExactlyOneSucceedsAndOtherGetsPreconditionFailed()
+    {
+        _fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        var tenant = await ProvisionTenantAsync("T771C", ct);
+        await SendAsAsync(Platform, new DefineRole(tenant, RoleId.New(), "SITE_CRC", "Site CRC", ["observation.record"], Key(), "Seed CRC role"), ct);
+
+        var admin = new DelegatedSecurityAuthority(
+            "site-admin@site.test",
+            new HashSet<string>(StringComparer.Ordinal) { AccountSecurityCapabilities.CreateAccount },
+            new HashSet<string>(StringComparer.Ordinal) { "SITE_CRC" },
+            DelegableCapabilities: new HashSet<string>(StringComparer.Ordinal) { "observation.record" });
+        var worker = new DelegatedSecurityAuthority(
+            "identity-security-worker",
+            new HashSet<string>(StringComparer.Ordinal) { AccountSecurityCapabilities.UpdateSecurityState },
+            new HashSet<string>(StringComparer.Ordinal),
+            HasExplicitSecurityServiceAuthority: true);
+        var unlockOperator = new DelegatedSecurityAuthority(
+            "unlock-ops@site.test",
+            new HashSet<string>(StringComparer.Ordinal) { AccountSecurityCapabilities.UnlockAccount },
+            new HashSet<string>(StringComparer.Ordinal) { "SITE_CRC" });
+
+        var accountId = Guid.CreateVersion7();
+        (await _fixture.AccountSecurityStewardship.CreateDelegatedAccountAsync(
+            tenant,
+            new CreateDelegatedAccountRequest(accountId, "SITE_CRC", "race.user", "race@site.test"),
+            admin,
+            ct)).IsSuccess.Should().BeTrue();
+        (await _fixture.AccountSecurityStewardship.RecordLockoutAsync(
+            tenant, accountId, failedAttemptCount: 5, lockoutWindowSeconds: 900, worker, "Initial lockout", ct)).IsSuccess.Should().BeTrue();
+
+        // Synchronize both callers after reading the exact same security_revision (2) from PostgreSQL.
+        var barrierStore = new ReadBarrierAccountSecurityStore(_fixture.AccountSecurityStore, participants: 2);
+        var concurrentService = new AccountSecurityStewardshipService(barrierStore, _fixture.Clock, _fixture.TrustReader);
+
+        Task<CommandResult<AccountSecurityRecord>> clearTask = concurrentService.ClearLockoutAsync(
+            tenant, accountId, null, unlockOperator, "Concurrent unlock", ct);
+        Task<CommandResult<AccountLockoutStatus>> lockoutTask = concurrentService.RecordLockoutAsync(
+            tenant, accountId, failedAttemptCount: 6, lockoutWindowSeconds: 900, worker, "Concurrent lockout", ct);
+
+        await Task.WhenAll(clearTask, lockoutTask);
+        var clearResult = await clearTask;
+        var lockoutResult = await lockoutTask;
+
+        (clearResult.IsSuccess ^ lockoutResult.IsSuccess).Should().BeTrue("exactly one concurrent update must succeed");
+        var failedError = clearResult.IsSuccess ? lockoutResult.Error : clearResult.Error;
+        failedError.Should().Be(AccountSecurityErrors.PreconditionFailed);
+
+        var persisted = await _fixture.AccountSecurityStore.FindAsync(tenant, accountId, ct);
+        persisted.Should().NotBeNull();
+        persisted!.SecurityRevision.Should().Be(3);
+        persisted.IsLocked.Should().Be(lockoutResult.IsSuccess);
+    }
+
+    [Fact(DisplayName = "WORK-FEAT-768/769/770: Account creation, lockout, and unlock append three Part 11 audit entries in PostgreSQL")]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task WorkFeat768_770_AccountLifecycle_AppendsThreeAuditEntriesWithActorReasonAndBeforeAfterInPostgres()
+    {
+        _fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        var tenant = await ProvisionTenantAsync("T768AUD", ct);
+        await SendAsAsync(Platform, new DefineRole(tenant, RoleId.New(), "SITE_CRC", "Site CRC", ["observation.record"], Key(), "Seed CRC role"), ct);
+
+        var admin = new DelegatedSecurityAuthority(
+            "site-admin@site.test",
+            new HashSet<string>(StringComparer.Ordinal) { AccountSecurityCapabilities.CreateAccount },
+            new HashSet<string>(StringComparer.Ordinal) { "SITE_CRC" },
+            DelegableCapabilities: new HashSet<string>(StringComparer.Ordinal) { "observation.record" });
+        var worker = new DelegatedSecurityAuthority(
+            "identity-security-worker",
+            new HashSet<string>(StringComparer.Ordinal) { AccountSecurityCapabilities.UpdateSecurityState },
+            new HashSet<string>(StringComparer.Ordinal),
+            HasExplicitSecurityServiceAuthority: true);
+        var unlockOperator = new DelegatedSecurityAuthority(
+            "unlock-ops@site.test",
+            new HashSet<string>(StringComparer.Ordinal) { AccountSecurityCapabilities.UnlockAccount },
+            new HashSet<string>(StringComparer.Ordinal) { "SITE_CRC" });
+
+        var service = _fixture.AccountSecurityStewardship;
+        var accountId = Guid.CreateVersion7();
+
+        (await service.CreateDelegatedAccountAsync(
+            tenant,
+            new CreateDelegatedAccountRequest(accountId, "SITE_CRC", "audit.user", "audit@site.test", ReasonForChange: "Onboard clinical research coordinator"),
+            admin,
+            ct)).IsSuccess.Should().BeTrue();
+
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(1));
+        (await service.RecordLockoutAsync(
+            tenant, accountId, failedAttemptCount: 5, lockoutWindowSeconds: 900, worker, "Exceeded 5 failed login attempts", ct)).IsSuccess.Should().BeTrue();
+
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(2));
+        (await service.ClearLockoutAsync(
+            tenant, accountId, null, unlockOperator, "Verified identity over callback", ct)).IsSuccess.Should().BeTrue();
+
+        await using var db = _fixture.CreateContext(tenant);
+        string aggregateId = accountId.ToString("D");
+        var entries = await db.AuditEntries.AsNoTracking()
+            .Where(e => e.TenantId == tenant && e.AggregateType == "AccountSecurityRecord" && e.AggregateId == aggregateId)
+            .OrderBy(e => e.Sequence)
+            .ToListAsync(ct);
+
+        entries.Should().HaveCount(3);
+
+        entries[0].Action.Should().Be(AccountSecurityAuditActions.AccountCreated);
+        entries[0].ActorId.Should().Be("site-admin@site.test");
+        entries[0].ReasonForChange.Should().Be("Onboard clinical research coordinator");
+        entries[0].AggregateVersion.Should().Be(1);
+        entries[0].Changes.Should().Contain("\"after\"").And.Contain("SITE_CRC");
+
+        entries[1].Action.Should().Be(AccountSecurityAuditActions.LockoutRecorded);
+        entries[1].ActorId.Should().Be("identity-security-worker");
+        entries[1].ReasonForChange.Should().Be("Exceeded 5 failed login attempts");
+        entries[1].AggregateVersion.Should().Be(2);
+        entries[1].PredecessorHash.Should().Be(entries[0].Hash);
+        entries[1].Changes.Should().Contain("\"before\"").And.Contain("\"after\"");
+
+        entries[2].Action.Should().Be(AccountSecurityAuditActions.LockoutCleared);
+        entries[2].ActorId.Should().Be("unlock-ops@site.test");
+        entries[2].ReasonForChange.Should().Be("Verified identity over callback");
+        entries[2].AggregateVersion.Should().Be(3);
+        entries[2].PredecessorHash.Should().Be(entries[1].Hash);
+        entries[2].Changes.Should().Contain("\"before\"").And.Contain("\"after\"").And.Contain("unlock-ops@site.test");
+    }
+
+    private sealed class ReadBarrierAccountSecurityStore(IAccountSecurityStore inner, int participants) : IAccountSecurityStore
+    {
+        private readonly TaskCompletionSource _allRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrived;
+
+        public async Task<AccountSecurityRecord?> FindAsync(TenantId tenantId, Guid accountId, CancellationToken ct)
+        {
+            var record = await inner.FindAsync(tenantId, accountId, ct).ConfigureAwait(false);
+            if (Interlocked.Increment(ref _arrived) >= participants)
+            {
+                _allRead.TrySetResult();
+            }
+
+            await _allRead.Task.WaitAsync(TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+            return record;
+        }
+
+        public Task SaveAsync(AccountSecurityRecord record, CancellationToken ct) => inner.SaveAsync(record, ct);
+
+        public Task<bool> CreateAccountWithRoleAtomicAsync(
+            AccountSecurityRecord record,
+            RoleId? roleId,
+            string actorId,
+            DateTimeOffset recordedAt,
+            string reasonForChange,
+            CancellationToken ct) =>
+            inner.CreateAccountWithRoleAtomicAsync(record, roleId, actorId, recordedAt, reasonForChange, ct);
+
+        public Task<bool> TryUpdateAsync(
+            AccountSecurityRecord record,
+            long expectedRevision,
+            AccountSecurityAuditContext audit,
+            CancellationToken ct) =>
+            inner.TryUpdateAsync(record, expectedRevision, audit, ct);
+    }
+
     private async Task<TenantId> ProvisionTenantAsync(string codePrefix, CancellationToken ct)
     {
         var tenantId = TenantId.New();

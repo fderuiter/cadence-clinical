@@ -30,16 +30,19 @@ public sealed record KernelCreateDelegatedAccountRequest(
     string? RoleCode,
     string? Username = null,
     string? Email = null,
-    bool TargetRoleIsPrivileged = false);
+    bool TargetRoleIsPrivileged = false,
+    string? ReasonForChange = null);
 
 /// <summary>Request body for <c>POST /api/v1/kernel/accounts/{accountId}/lockout</c> (<c>WORK-FEAT-769</c>).</summary>
 public sealed record KernelRecordAccountLockoutRequest(
     int FailedAttemptCount,
-    int? LockoutWindowSeconds = null);
+    int? LockoutWindowSeconds = null,
+    string? ReasonForChange = null);
 
 /// <summary>Request body for <c>POST /api/v1/kernel/accounts/{accountId}/unlock</c> (<c>WORK-FEAT-770</c>).</summary>
 public sealed record KernelClearAccountLockoutRequest(
-    string? RoleDescription = null);
+    string? RoleDescription = null,
+    string? ReasonForChange = null);
 
 /// <summary>Wire representation of a tenant-scoped account security record (<c>WORK-FEAT-768</c>, <c>WORK-FEAT-770</c>).</summary>
 public sealed record KernelAccountSecurityResponse(
@@ -126,6 +129,7 @@ public static class KernelAccountStewardshipEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         group.MapPost("/accounts/{accountId:guid}/unlock", ClearAccountLockoutAsync)
@@ -133,7 +137,8 @@ public static class KernelAccountStewardshipEndpoints
             .WithSummary("Clears an account lockout and resets failed attempts when authorized for the stored role (account.lockout.clear).")
             .Produces<KernelAccountSecurityResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return kernel;
     }
@@ -174,7 +179,8 @@ public static class KernelAccountStewardshipEndpoints
                 request.RoleCode,
                 request.Username,
                 request.Email,
-                TargetRoleIsPrivileged: request.TargetRoleIsPrivileged),
+                TargetRoleIsPrivileged: request.TargetRoleIsPrivileged,
+                ReasonForChange: request.ReasonForChange),
             authority,
             cancellationToken).ConfigureAwait(false);
 
@@ -248,6 +254,7 @@ public static class KernelAccountStewardshipEndpoints
             request.FailedAttemptCount,
             request.LockoutWindowSeconds,
             authority,
+            request.ReasonForChange,
             cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -283,6 +290,7 @@ public static class KernelAccountStewardshipEndpoints
             accountId,
             request?.RoleDescription,
             authority,
+            request?.ReasonForChange,
             cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {

@@ -271,6 +271,7 @@ export interface components {
     };
     Kernel_KernelClearAccountLockoutRequest: {
       role_description?: null | string;
+      reason_for_change?: null | string;
     };
     Kernel_KernelCreateDelegatedAccountRequest: {
       /** Format: uuid */
@@ -280,6 +281,7 @@ export interface components {
       email?: null | string;
       /** @default false */
       target_role_is_privileged: boolean;
+      reason_for_change?: null | string;
     };
     Kernel_KernelDefineQualificationRequirementRequest: {
       capability: null | string;
@@ -438,6 +440,7 @@ export interface components {
       failed_attempt_count: number | string;
       /** Format: int32 */
       lockout_window_seconds?: null | number | string;
+      reason_for_change?: null | string;
     };
     /**
      * @description Shared typed wire request for `POST /api/v1/kernel/qualifications` (RecordQualification).
@@ -1533,6 +1536,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
       /** @description Unprocessable Entity */
       422: {
         headers: {
@@ -1581,6 +1593,15 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
