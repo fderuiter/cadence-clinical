@@ -1616,19 +1616,6 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
         return string.Join('\n', sectionLines);
     }
 
-    private static string ExtractFullClassifyStepScript(string[] lines)
-    {
-        int classifyIdIdx = Array.FindIndex(lines, l => l.Trim() == "id: classify");
-        int runIdx = Array.FindIndex(lines, classifyIdIdx, l => l == "        run: |");
-        classifyIdIdx.Should().BeGreaterThan(0);
-        runIdx.Should().BeGreaterThan(classifyIdIdx);
-
-        var scriptLines = lines[(runIdx + 1)..]
-            .TakeWhile(l => l.Length == 0 || l.StartsWith("          ", StringComparison.Ordinal))
-            .Select(l => l.Length >= 10 ? l[10..] : string.Empty);
-        return string.Join('\n', scriptLines);
-    }
-
     private static void CommitBranchAndPushQueueRef(
         string repoDir,
         string branchName,
@@ -1685,18 +1672,6 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
         string outputs = File.ReadAllText(outputFile);
         File.Delete(outputFile);
         return (proc.ExitCode, outputs, stderr);
-    }
-
-    private static string ExtractClassifyLoopFromCiWorkflow(string[] lines)
-    {
-        int start = Array.FindIndex(lines, l => l.Trim() == "SAFE=true");
-        int end = Array.FindIndex(lines, start, l => l.Trim() == "} >> \"$GITHUB_OUTPUT\"");
-        start.Should().BeGreaterThan(0);
-        end.Should().BeGreaterThan(start);
-
-        var scriptLines = lines[start..(end + 1)]
-            .Select(l => l.Length >= 10 ? l[10..] : l.TrimStart());
-        return string.Join('\n', scriptLines);
     }
 
     private void Write(string relativePath, string content)
