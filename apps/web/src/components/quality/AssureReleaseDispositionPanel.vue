@@ -120,6 +120,7 @@ async function handleSignedDisposition(
     ),
     reasonForChange: reason,
     sigToken: sigToken.trim(),
+    idempotencyKey: draft.idempotencyKey,
   });
   pendingSignDraft.value = null;
   emit("notify", {

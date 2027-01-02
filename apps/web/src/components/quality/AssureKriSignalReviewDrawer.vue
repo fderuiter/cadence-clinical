@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { ClinicalDataTable, ClinicalDrawer } from "ui/components";
 import type { AssureCapaSummary } from "../../composables/useAssureQualityQueries";
 import {
+  createIdempotencyKey,
   formatAssureAccessError,
   useAssureKriReviewsQuery,
   useRecordKriSignalReviewMutation,
@@ -43,6 +44,7 @@ const reviewsQuery = useAssureKriReviewsQuery(
 );
 const recordReviewMutation = useRecordKriSignalReviewMutation();
 const formError = ref<string | null>(null);
+const submissionIdempotencyKey = ref(createIdempotencyKey("assure-kri-review"));
 
 const reviewForm = reactive({
   groupCode: "",
@@ -60,10 +62,11 @@ const drawerTitle = computed(() => {
 const reviews = computed(() => reviewsQuery.data.value ?? []);
 
 watch(
-  () => props.evaluation,
-  (evalRow) => {
+  () => [props.modelValue, props.evaluation] as const,
+  ([open, evalRow]) => {
     formError.value = null;
-    if (!evalRow) return;
+    if (!open || !evalRow) return;
+    submissionIdempotencyKey.value = createIdempotencyKey("assure-kri-review");
     const firstGroup = evalRow.group_results?.[0]?.group_code ?? "";
     reviewForm.groupCode = firstGroup;
     reviewForm.decision = "Escalate to CAPA";
@@ -93,7 +96,9 @@ async function handleSubmitReview(): Promise<void> {
       rationale: reviewForm.rationale,
       linkedCapaId: reviewForm.linkedCapaId || null,
       reasonForChange: reviewForm.reasonForChange,
+      idempotencyKey: submissionIdempotencyKey.value,
     });
+    submissionIdempotencyKey.value = createIdempotencyKey("assure-kri-review");
     reviewForm.rationale = "";
     reviewForm.reasonForChange = "";
     emit(

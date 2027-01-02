@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { reactive, watch } from "vue";
+import { reactive, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
-import type { KriPolicySummary } from "../../composables/useAssureKriQueries";
+import {
+  createIdempotencyKey,
+  type KriPolicySummary,
+} from "../../composables/useAssureKriQueries";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -22,9 +25,14 @@ const emit = defineEmits<{
       numeratorExpression: string;
       denominatorExpression: string;
       reasonForChange: string;
+      idempotencyKey: string;
     }
   ): void;
 }>();
+
+const submissionIdempotencyKey = ref(
+  createIdempotencyKey("assure-kri-mapping")
+);
 
 const mappingForm = reactive({
   policyId: "",
@@ -41,6 +49,7 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
+    submissionIdempotencyKey.value = createIdempotencyKey("assure-kri-mapping");
     Object.assign(mappingForm, {
       policyId: props.policies[0]?.policy_id ?? "",
       mappingCode: "",
@@ -51,7 +60,8 @@ watch(
       denominatorExpression: "enrolled_count",
       reasonForChange: "",
     });
-  }
+  },
+  { immediate: true }
 );
 </script>
 
@@ -64,7 +74,12 @@ watch(
     <form
       id="form-create-kri-mapping"
       class="assure-form"
-      @submit.prevent="emit('submit', { ...mappingForm })"
+      @submit.prevent="
+        emit('submit', {
+          ...mappingForm,
+          idempotencyKey: submissionIdempotencyKey,
+        })
+      "
     >
       <div class="assure-field">
         <label for="kri-mapping-policy">KRI Policy</label>

@@ -165,10 +165,12 @@ import "./auditorPortal.css";
 const props = withDefaults(
   defineProps<{
     embedded?: boolean;
+    studyKey?: string;
     studyCode?: string;
   }>(),
   {
     embedded: false,
+    studyKey: "",
     studyCode: "",
   }
 );
@@ -189,7 +191,10 @@ function getBinderRowClass(row: InspectionBinderSummary): string {
     : "";
 }
 
-const studyKeyRef = computed<string | undefined>(() => undefined);
+const studyKeyRef = computed<string | undefined>(() => {
+  if (!props.embedded) return undefined;
+  return props.studyKey?.trim() || props.studyCode?.trim() || undefined;
+});
 const integrityQuery = useAuditIntegrityQuery();
 const bindersQuery = useInspectionBindersQuery(studyKeyRef);
 
@@ -204,7 +209,20 @@ const downloadingBinderId = ref<string | null>(null);
 const downloadError = ref<string | null>(null);
 
 const integrityData = computed(() => integrityQuery.data.value ?? null);
-const binders = computed(() => bindersQuery.data.value?.items ?? []);
+const binders = computed(() => {
+  const items = bindersQuery.data.value?.items ?? [];
+  if (!props.embedded) return items;
+  const expectedKey = props.studyKey?.trim().toLowerCase();
+  const expectedCode = props.studyCode?.trim().toLowerCase();
+  if (!expectedKey && !expectedCode) return items;
+  return items.filter((item) => {
+    const itemKey = (item.study_key || "").trim().toLowerCase();
+    const itemCode = (item.study_code || "").trim().toLowerCase();
+    if (expectedKey && itemKey) return itemKey === expectedKey;
+    if (expectedCode && itemCode) return itemCode === expectedCode;
+    return true;
+  });
+});
 
 const activeStudyCode = computed(
   () => props.studyCode?.trim() || binders.value[0]?.study_code || ""

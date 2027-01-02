@@ -77,6 +77,7 @@
         <InspectionBinderPortalSection
           v-if="activeTab === 'binders'"
           embedded
+          :study-key="activeStudyKey"
           :study-code="activeStudyCode"
         />
       </div>
@@ -101,6 +102,7 @@ import { ClinicalTabs } from "ui/components";
 import AuditTrailViewer from "@/components/auditor/AuditTrailViewer.vue";
 import "@/components/auditor/auditorPortal.css";
 import {
+  AUDITOR_STUDY_OPTIONS,
   auditorQueryClient,
   correlateAuditEntriesWithReceipts,
   useAuditIntegrityQuery,
@@ -151,6 +153,19 @@ const activeStudyCode = computed(() => {
   const query = route?.query;
   const candidate = String(query?.studyCode ?? query?.studyId ?? "").trim();
   return candidate && !UUID_PATTERN.test(candidate) ? candidate : "";
+});
+
+const activeStudyKey = computed(() => {
+  const query = route?.query;
+  const qKey = String(query?.studyKey ?? "").trim();
+  if (qKey) return qKey;
+  const qId = String(query?.studyId ?? "").trim();
+  if (UUID_PATTERN.test(qId)) return qId;
+  if (!activeStudyCode.value) return "";
+  const match = AUDITOR_STUDY_OPTIONS.find(
+    (s) => s.code.toLowerCase() === activeStudyCode.value.toLowerCase()
+  );
+  return match?.key ?? "";
 });
 
 const evidenceParams = computed<AuditLogParams>(() => ({

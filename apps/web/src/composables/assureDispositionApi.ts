@@ -1,5 +1,6 @@
 import { createOpenApiClient, unwrapResponse } from "../api/client";
 import type { components, paths } from "../api/generated/assure";
+import { createIdempotencyKey } from "./assureKriApi";
 
 export type ReleaseDispositionRequest =
   components["schemas"]["Platform_ReleaseDispositionRequest"];
@@ -22,16 +23,6 @@ export interface RecordReleaseDispositionInput {
 }
 
 export const assureDispositionClient = createOpenApiClient<paths>();
-
-function createIdempotencyKey(prefix: string): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 export const assureDispositionApi = {
   listDispositions(studyKey: string): Promise<ReleaseDispositionSummary[]> {

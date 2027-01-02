@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { reactive, watch } from "vue";
+import { reactive, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
+import { createIdempotencyKey } from "../../composables/useAssureKriQueries";
 
 export interface ReleaseDispositionDraft {
   useRevision: string;
@@ -9,6 +10,7 @@ export interface ReleaseDispositionDraft {
   residualRiskRationale: string;
   requiredActivitiesSatisfied: boolean;
   reasonForChange: string;
+  idempotencyKey: string;
 }
 
 const props = defineProps<{
@@ -20,7 +22,11 @@ const emit = defineEmits<{
   (e: "submit", draft: ReleaseDispositionDraft): void;
 }>();
 
-const form = reactive<ReleaseDispositionDraft>({
+const submissionIdempotencyKey = ref(
+  createIdempotencyKey("assure-release-disposition")
+);
+
+const form = reactive({
   useRevision: "",
   riskLevel: "Medium",
   controlEvidenceSummary: "",
@@ -33,6 +39,9 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
+    submissionIdempotencyKey.value = createIdempotencyKey(
+      "assure-release-disposition"
+    );
     Object.assign(form, {
       useRevision: "",
       riskLevel: "Medium",
@@ -41,7 +50,8 @@ watch(
       requiredActivitiesSatisfied: true,
       reasonForChange: "",
     });
-  }
+  },
+  { immediate: true }
 );
 
 function handleSubmit(): void {
@@ -52,6 +62,7 @@ function handleSubmit(): void {
     residualRiskRationale: form.residualRiskRationale.trim(),
     requiredActivitiesSatisfied: form.requiredActivitiesSatisfied,
     reasonForChange: form.reasonForChange.trim(),
+    idempotencyKey: submissionIdempotencyKey.value,
   });
 }
 </script>

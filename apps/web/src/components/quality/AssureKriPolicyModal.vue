@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { reactive, watch } from "vue";
+import { reactive, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
+import { createIdempotencyKey } from "../../composables/useAssureKriQueries";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -23,9 +24,12 @@ const emit = defineEmits<{
       minimumAccrualSupport: number;
       weight: number;
       reasonForChange: string;
+      idempotencyKey: string;
     }
   ): void;
 }>();
+
+const submissionIdempotencyKey = ref(createIdempotencyKey("assure-kri-policy"));
 
 const policyForm = reactive({
   policyCode: "",
@@ -45,6 +49,7 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
+    submissionIdempotencyKey.value = createIdempotencyKey("assure-kri-policy");
     Object.assign(policyForm, {
       policyCode: "",
       title: "",
@@ -58,7 +63,8 @@ watch(
       weight: 1,
       reasonForChange: "",
     });
-  }
+  },
+  { immediate: true }
 );
 </script>
 
@@ -71,7 +77,12 @@ watch(
     <form
       id="form-create-kri-policy"
       class="assure-form"
-      @submit.prevent="emit('submit', { ...policyForm })"
+      @submit.prevent="
+        emit('submit', {
+          ...policyForm,
+          idempotencyKey: submissionIdempotencyKey,
+        })
+      "
     >
       <div class="assure-field-row">
         <div class="assure-field">

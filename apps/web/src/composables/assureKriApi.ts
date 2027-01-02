@@ -78,7 +78,7 @@ export interface RecordKriSignalReviewInput {
 
 export const assureKriClient = createOpenApiClient<paths>();
 
-function createIdempotencyKey(prefix: string): string {
+export function createIdempotencyKey(prefix: string): string {
   if (
     typeof crypto !== "undefined" &&
     typeof crypto.randomUUID === "function"

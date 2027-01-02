@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { reactive, watch } from "vue";
+import { reactive, ref, watch } from "vue";
 import { ClinicalModal } from "ui/components";
-import type {
-  KriObservationInput,
-  KriPolicySummary,
+import {
+  createIdempotencyKey,
+  type KriObservationInput,
+  type KriPolicySummary,
 } from "../../composables/useAssureKriQueries";
 
 const props = defineProps<{
@@ -21,6 +22,7 @@ const emit = defineEmits<{
       snapshotLabel: string;
       observations: KriObservationInput[];
       reasonForChange: string;
+      idempotencyKey: string;
     }
   ): void;
 }>();
@@ -31,6 +33,10 @@ interface SiteObservationRow {
   numerator: number;
   denominator: number;
 }
+
+const submissionIdempotencyKey = ref(
+  createIdempotencyKey("assure-kri-evaluate")
+);
 
 const form = reactive({
   policyId: "",
@@ -43,6 +49,9 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
+    submissionIdempotencyKey.value = createIdempotencyKey(
+      "assure-kri-evaluate"
+    );
     form.policyId = props.policies[0]?.policy_id ?? "";
     form.snapshotLabel = "";
     form.reasonForChange = "";
@@ -54,7 +63,8 @@ watch(
         denominator: 10,
       },
     ];
-  }
+  },
+  { immediate: true }
 );
 
 function addObservationRow(): void {
@@ -86,6 +96,7 @@ function handleSubmit(): void {
     snapshotLabel: form.snapshotLabel.trim(),
     observations,
     reasonForChange: form.reasonForChange.trim(),
+    idempotencyKey: submissionIdempotencyKey.value,
   });
 }
 </script>
