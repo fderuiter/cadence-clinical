@@ -26,11 +26,25 @@ internal sealed class KernelClinicalWriteLock(HttpClient client) : IGxPClinicalW
         CancellationToken cancellationToken) =>
         IsWritableAsync(studyCode, siteCode, subjectCode, enrollmentId: null, cancellationToken);
 
-    public async Task<bool> IsWritableAsync(
+    public Task<bool> IsWritableAsync(
         string studyCode,
         string? siteCode,
         string? subjectCode,
         Guid? enrollmentId,
+        CancellationToken cancellationToken) =>
+        CheckAsync(studyCode, siteCode, subjectCode, enrollmentId, requireStudyExists: true, cancellationToken);
+
+    public Task<bool> IsWritableOrUnregisteredAsync(
+        string studyCode,
+        CancellationToken cancellationToken) =>
+        CheckAsync(studyCode, siteCode: null, subjectCode: null, enrollmentId: null, requireStudyExists: false, cancellationToken);
+
+    private async Task<bool> CheckAsync(
+        string studyCode,
+        string? siteCode,
+        string? subjectCode,
+        Guid? enrollmentId,
+        bool requireStudyExists,
         CancellationToken cancellationToken)
     {
         var scope = new Dictionary<string, string?>
@@ -48,9 +62,13 @@ internal sealed class KernelClinicalWriteLock(HttpClient client) : IGxPClinicalW
         try
         {
             using HttpResponseMessage response = await client.GetAsync(path, cancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode
-                && await response.Content.ReadFromJsonAsync<LockStatus>(WireJson, cancellationToken).ConfigureAwait(false)
-                    is { StudyExists: true, Locked: false };
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            LockStatus? status = await response.Content.ReadFromJsonAsync<LockStatus>(WireJson, cancellationToken).ConfigureAwait(false);
+            return status is { Locked: false } && (!requireStudyExists || status.StudyExists == true);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException
             || error is OperationCanceledException && !cancellationToken.IsCancellationRequested)

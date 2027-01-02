@@ -25,11 +25,25 @@ internal sealed class LocalKernelClinicalWriteLock(
         CancellationToken cancellationToken) =>
         IsWritableAsync(studyCode, siteCode, subjectCode, enrollmentId: null, cancellationToken);
 
-    public async Task<bool> IsWritableAsync(
+    public Task<bool> IsWritableAsync(
         string studyCode,
         string? siteCode,
         string? subjectCode,
         Guid? enrollmentId,
+        CancellationToken cancellationToken) =>
+        CheckAsync(studyCode, siteCode, subjectCode, enrollmentId, requireStudyExists: true, cancellationToken);
+
+    public Task<bool> IsWritableOrUnregisteredAsync(
+        string studyCode,
+        CancellationToken cancellationToken) =>
+        CheckAsync(studyCode, siteCode: null, subjectCode: null, enrollmentId: null, requireStudyExists: false, cancellationToken);
+
+    private async Task<bool> CheckAsync(
+        string studyCode,
+        string? siteCode,
+        string? subjectCode,
+        Guid? enrollmentId,
+        bool requireStudyExists,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(studyCode))
@@ -55,7 +69,7 @@ internal sealed class LocalKernelClinicalWriteLock(
                     enrollmentId: normalizedEnrollmentId,
                     cancellationToken)
                 .ConfigureAwait(false);
-            return check.StudyExists && !check.Locked;
+            return (!requireStudyExists || check.StudyExists) && !check.Locked;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

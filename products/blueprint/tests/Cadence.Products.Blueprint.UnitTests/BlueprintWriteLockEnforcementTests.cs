@@ -83,9 +83,74 @@ public sealed class BlueprintWriteLockEnforcementTests
         (await audit.GetChainAsync(tenantId, cancellationToken: ct)).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task CompileProtocolAsync_WhenLockedBetweenPreCheckAndBeforeWrite_ThrowsScopeLockedAndPersistsZeroMutations()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var clock = new FakeGxPClock(FixedNow);
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock);
+        services.AddCadenceCoreGxP();
+        using ServiceProvider sp = services.BuildServiceProvider();
+
+        DbContextOptions<BlueprintDbContext> options = new DbContextOptionsBuilder<BlueprintDbContext>()
+            .UseInMemoryDatabase($"blueprint-lock-race-{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestEfServiceProviders.InMemoryIgnoringTransactions)
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+        await using var db = new BlueprintDbContext(options);
+
+        var raceLock = new LockAfterFirstCallWriteLock();
+        IGxPMerkleAuditService<BlueprintDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BlueprintDbContext>>();
+        var compiler = new BlueprintCompilerService(
+            db,
+            clock,
+            audit,
+            raceLock,
+            new ProtocolDesignImporterService(),
+            new ProtocolFormCompiler());
+
+        ClinicalTenantId tenantId = ClinicalTenantId.New();
+        ClinicalStudyId studyId = ClinicalStudyId.New();
+        var caller = new GxPCallerContext(
+            "designer-lock-02",
+            tenantId,
+            new HashSet<string>(["sponsor_designer"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            IsParticipant: false,
+            ParticipantSubject: null);
+
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(
+                tenantId,
+                studyId,
+                "v1.0",
+                """{"study":{"version":"1.0","name":"Race Locked Study"},"armCount":2}""",
+                ["VISIT-SCREEN"],
+                ["EC-001"],
+                "Attempt compile when lock engages before write"),
+            ct);
+
+        await act.Should().ThrowAsync<GxPClinicalScopeLockedException>();
+        raceLock.Calls.Should().Be(2);
+        (await db.ProtocolBuilds.CountAsync(ct)).Should().Be(0);
+        (await db.CompilationArtifacts.CountAsync(ct)).Should().Be(0);
+        (await audit.GetChainAsync(tenantId, cancellationToken: ct)).Should().BeEmpty();
+    }
+
     private sealed class AlwaysLockedClinicalWriteLock : IGxPClinicalWriteLock
     {
         public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
             Task.FromResult(false);
+    }
+
+    private sealed class LockAfterFirstCallWriteLock : IGxPClinicalWriteLock
+    {
+        public int Calls { get; private set; }
+
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(++Calls == 1);
     }
 }

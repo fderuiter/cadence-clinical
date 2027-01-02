@@ -56,13 +56,6 @@ public sealed class AtlasMonitoringService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.MonitorActorId);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
 
-        await _writeLock.EnsureWritableOrThrowAsync(
-            request.StudyKey.ToString(),
-            request.SiteKey.ToString(),
-            subjectCode: null,
-            enrollmentId: null,
-            cancellationToken).ConfigureAwait(false);
-
         Guid visitId = Guid.CreateVersion7();
         DateTimeOffset nowUtc = _clock.UtcNow;
         string visitType = request.VisitType.Trim().ToUpperInvariant();
@@ -76,6 +69,13 @@ public sealed class AtlasMonitoringService(
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             string payloadJson = JsonSerializer.Serialize(new
             {
                 visit_id = visitId,

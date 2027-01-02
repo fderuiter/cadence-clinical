@@ -169,6 +169,144 @@ public sealed class BeaconWriteLockEnforcementTests
         }
     }
 
+    [Fact]
+    public async Task BeaconWritePaths_ResolveCanonicalSubjectEnrollmentAndSiteScopeForLockChecks()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        (BeaconDbContext db, FakeGxPClock clock, IGxPMerkleAuditService<BeaconDbContext> audit, ServiceProvider sp, ReplayCache replay) = CreateHarness();
+        await using (db)
+        using (sp)
+        {
+            ClinicalTenantId tenantId = ClinicalTenantId.New();
+            ClinicalStudyId studyId = ClinicalStudyId.New();
+            ClinicalSiteId siteId = ClinicalSiteId.New();
+            Guid kernelEnrollmentId = Guid.CreateVersion7();
+            var subjectId = BeaconSubjectId.New();
+            ClinicalParticipantId participantId = subjectId.AsParticipantId();
+
+            ClinicalSubject subject = ClinicalSubject.Create(
+                tenantId,
+                new BeaconSubjectCode("SUBJ-LOCK-001"),
+                new BeaconStudyCode(studyId.ToString()),
+                new BeaconSiteCode(siteId.ToString()),
+                enrollmentIndex: 1,
+                encryptedDemographics: null,
+                stratFactors: null,
+                kernelEnrollmentId: kernelEnrollmentId,
+                id: subjectId);
+            db.ClinicalSubjects.Add(subject);
+            await db.SaveChangesAsync(ct);
+
+            var recordingLock = new RecordingClinicalWriteLock { Allow = false };
+            GxPCallerContext participant = ParticipantCaller(tenantId, studyId, participantId);
+
+            var epro = new BeaconEproIngestionService(db, clock, audit, recordingLock);
+            await FluentActions.Awaiting(() => epro.IngestSubmissionAsync(
+                participant,
+                tenantId,
+                studyId,
+                new BeaconEproSubmissionRequest(participantId, "DIARY-01", "idem-scope-1", "v1.0", FixedNow, "{\"pain\":3}"),
+                ct)).Should().ThrowAsync<GxPClinicalScopeLockedException>();
+
+            var offline = new BeaconOfflineReplayService(db, clock, audit, recordingLock);
+            await FluentActions.Awaiting(() => offline.ProcessOfflineSubmissionAsync(
+                participant,
+                tenantId,
+                studyId,
+                new OfflineSubmissionEnvelope("op-scope-1", "v1.0", participantId, FixedNow, SampleDigestV1, "en-US"),
+                ct)).Should().ThrowAsync<GxPClinicalScopeLockedException>();
+
+            var consent = new BeaconConsentService(
+                db,
+                clock,
+                audit,
+                sp.GetRequiredService<IGxPESignatureService>(),
+                new SigTokenUseStoreGxPAdapter(replay),
+                new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
+                Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }),
+                recordingLock);
+            await FluentActions.Awaiting(() => consent.SubmitConsentAsync(
+                participant,
+                new ParticipantConsentSubmissionRequest(
+                    tenantId, studyId, siteId, participantId,
+                    "ICF-LOCK", "v1.0", "en-US", "comp-token", "live-token", "I consent", SampleDigestV1),
+                ct)).Should().ThrowAsync<GxPClinicalScopeLockedException>();
+
+            recordingLock.Calls.Should().HaveCount(3);
+            foreach ((string StudyCode, string? SiteCode, string? SubjectCode, Guid? EnrollmentId) call in recordingLock.Calls)
+            {
+                call.StudyCode.Should().Be(studyId.ToString());
+                call.SiteCode.Should().Be(siteId.ToString());
+                call.SubjectCode.Should().Be("SUBJ-LOCK-001");
+                call.EnrollmentId.Should().Be(kernelEnrollmentId);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task SubmitConsent_WhenLockedBetweenPreCheckAndTransaction_ThrowsScopeLockedAndPersistsZeroRows()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        (BeaconDbContext db, FakeGxPClock clock, IGxPMerkleAuditService<BeaconDbContext> audit, ServiceProvider sp, ReplayCache replay) = CreateHarness();
+        await using (db)
+        using (sp)
+        {
+            var scriptedLock = new ScriptedClinicalWriteLock([true, true, false]);
+            var consent = new BeaconConsentService(
+                db,
+                clock,
+                audit,
+                sp.GetRequiredService<IGxPESignatureService>(),
+                new SigTokenUseStoreGxPAdapter(replay),
+                new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
+                Options.Create(new BeaconComprehensionOptions { KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64 }),
+                scriptedLock);
+
+            ClinicalTenantId tenantId = ClinicalTenantId.New();
+            ClinicalStudyId studyId = ClinicalStudyId.New();
+            ClinicalSiteId siteId = ClinicalSiteId.New();
+            ClinicalParticipantId participantId = ClinicalParticipantId.New();
+            GxPCallerContext staff = StaffCaller(tenantId);
+            GxPCallerContext participant = ParticipantCaller(tenantId, studyId, participantId);
+
+            var template = new ConsentTemplateSummary(
+                "ICF-RACE", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, FixedNow, DefaultAnswerKey);
+            await consent.PinTemplateAsync(staff, tenantId, studyId, template, ct); // call 1 -> true
+
+            ParticipantComprehensionAttemptOutcome attempt = await consent.SubmitComprehensionAttemptAsync(
+                participant,
+                new ParticipantComprehensionAttemptRequest(tenantId, studyId, participantId, "ICF-RACE", "v1.0", "en-US", SampleDigestV1, DefaultAnswerKey),
+                ct);
+            attempt.Passed.Should().BeTrue();
+            int auditCountBeforeSubmit = (await audit.GetChainAsync(tenantId, cancellationToken: ct)).Count;
+
+            string livenessToken = BiometricLivenessTokenService.IssueToken(
+                subjectPseudonym: participantId.ToString(),
+                antiSpoofScore: 0.97m,
+                isLive: true,
+                mode: BiometricLivenessTokenService.CameraMode,
+                secret: TestSecurityContext.BiometricLivenessKeyBytes,
+                now: FixedNow,
+                tenantId: tenantId.ToString(),
+                issuerId: participantId.ToString(),
+                studyId: studyId.ToString(),
+                siteId: siteId.ToString());
+
+            // SubmitConsentAsync: pre-check (call 2 -> true), in-transaction check (call 3 -> false -> 423).
+            Func<Task> submitAct = () => consent.SubmitConsentAsync(
+                participant,
+                new ParticipantConsentSubmissionRequest(
+                    tenantId, studyId, siteId, participantId,
+                    "ICF-RACE", "v1.0", "en-US", attempt.AttestationToken!, livenessToken, "I consent", SampleDigestV1),
+                ct);
+
+            await submitAct.Should().ThrowAsync<GxPClinicalScopeLockedException>();
+            scriptedLock.Calls.Should().Be(3);
+            (await db.ConsentRecords.CountAsync(ct)).Should().Be(0);
+            (await audit.GetChainAsync(tenantId, cancellationToken: ct)).Count.Should().Be(auditCountBeforeSubmit);
+        }
+    }
+
     [Theory]
     [InlineData("KERNEL_LOCK_ACTIVE")]
     [InlineData("KERNEL_SCOPE_LOCKED")]
@@ -230,5 +368,32 @@ public sealed class BeaconWriteLockEnforcementTests
 
         public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
             Task.FromResult(IsWritable);
+    }
+
+    private sealed class RecordingClinicalWriteLock : IGxPClinicalWriteLock
+    {
+        public bool Allow { get; set; }
+
+        public List<(string StudyCode, string? SiteCode, string? SubjectCode, Guid? EnrollmentId)> Calls { get; } = [];
+
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            IsWritableAsync(studyCode, siteCode, subjectCode, enrollmentId: null, cancellationToken);
+
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, Guid? enrollmentId, CancellationToken cancellationToken)
+        {
+            Calls.Add((studyCode, siteCode, subjectCode, enrollmentId));
+            return Task.FromResult(Allow);
+        }
+    }
+
+    private sealed class ScriptedClinicalWriteLock(bool[] outcomes) : IGxPClinicalWriteLock
+    {
+        public int Calls { get; private set; }
+
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken)
+        {
+            int index = Calls++;
+            return Task.FromResult(index < outcomes.Length && outcomes[index]);
+        }
     }
 }

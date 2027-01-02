@@ -73,13 +73,6 @@ public sealed partial class BeaconConsentService(
         ArgumentException.ThrowIfNullOrWhiteSpace(template.Locale);
         ArgumentException.ThrowIfNullOrWhiteSpace(template.DocumentDigestSha256);
 
-        await _writeLock.EnsureWritableOrThrowAsync(
-            studyKey.ToString(),
-            siteCode: null,
-            subjectCode: null,
-            enrollmentId: null,
-            cancellationToken).ConfigureAwait(false);
-
         ConsentTemplateSummary normalized = template with
         {
             TemplateCode = template.TemplateCode.Trim(),
@@ -92,6 +85,13 @@ public sealed partial class BeaconConsentService(
 
         await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                studyKey.ToString(),
+                siteCode: null,
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             await StageTemplateUpsertAsync(caller, tenantKey, studyKey, normalized, ct).ConfigureAwait(false);
             return await _auditService.StageAppendAsync(_db, new GxPAuditEntryInput(
                 tenantKey,
@@ -154,11 +154,14 @@ public sealed partial class BeaconConsentService(
                 "Participant caller is not authorized for the requested study or participant record.", false);
         }
 
+        BeaconParticipantLockScope lockScope = await _siteScopeGuard
+            .ResolveParticipantLockScopeAsync(request.TenantKey, request.StudyKey, request.ParticipantKey, request.SiteKey, cancellationToken)
+            .ConfigureAwait(false);
         await _writeLock.EnsureWritableOrThrowAsync(
-            request.StudyKey.ToString(),
-            request.SiteKey.IsEmpty ? null : request.SiteKey.ToString(),
-            request.ParticipantKey.ToString(),
-            enrollmentId: null,
+            lockScope.StudyCode,
+            lockScope.SiteCode,
+            lockScope.SubjectCode,
+            lockScope.EnrollmentId,
             cancellationToken).ConfigureAwait(false);
 
         ParticipantEligibilityStatus initialStatus = await _gate
@@ -268,6 +271,13 @@ public sealed partial class BeaconConsentService(
 
         async Task<ParticipantConsentCaptureOutcome> StageConsentAsync(CancellationToken ct)
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                lockScope.StudyCode,
+                lockScope.SiteCode,
+                lockScope.SubjectCode,
+                lockScope.EnrollmentId,
+                ct).ConfigureAwait(false);
+
             ParticipantEligibilityStatus lockedStatus = await _gate
                 .EvaluateEligibilityAsync(request.TenantKey, request.StudyKey, request.ParticipantKey, acquireLock: true, ct)
                 .ConfigureAwait(false);

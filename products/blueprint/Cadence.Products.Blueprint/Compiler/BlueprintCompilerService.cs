@@ -68,11 +68,8 @@ public sealed partial class BlueprintCompilerService(
         string actorId = caller.ActorId.Trim();
         string reason = request.ReasonForChange.Trim();
 
-        await _writeLock.EnsureWritableOrThrowAsync(
+        await _writeLock.EnsureWritableOrUnregisteredOrThrowAsync(
             request.StudyKey.ToString(),
-            siteCode: null,
-            subjectCode: null,
-            enrollmentId: null,
             cancellationToken).ConfigureAwait(false);
 
         DateTimeOffset nowUtc = _clock.UtcNow;
@@ -162,11 +159,8 @@ public sealed partial class BlueprintCompilerService(
                     VersionIndex = 1,
                 });
             },
-            beforeWrite: ct => _writeLock.EnsureWritableOrThrowAsync(
+            beforeWrite: ct => _writeLock.EnsureWritableOrUnregisteredOrThrowAsync(
                 request.StudyKey.ToString(),
-                siteCode: null,
-                subjectCode: null,
-                enrollmentId: null,
                 ct),
             cancellationToken).ConfigureAwait(false);
 

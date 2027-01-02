@@ -132,13 +132,6 @@ public sealed class AtlasSiteStartupService(
         AtlasGreenlightReadinessEvaluator.EnsureValidCallerAndTenant(caller, request.TenantKey);
         AtlasGreenlightReadinessEvaluator.ValidateRequest(request, requireExpectedRevision: false);
 
-        await _writeLock.EnsureWritableOrThrowAsync(
-            request.StudyKey.ToString(),
-            request.SiteKey.ToString(),
-            subjectCode: null,
-            enrollmentId: null,
-            cancellationToken).ConfigureAwait(false);
-
         string normalizedCountry = request.CountryCode.Trim().ToUpperInvariant();
         string trimmedReason = request.ReasonForChange.Trim();
         string? studyCode = AtlasGreenlightReadinessEvaluator.NormalizeOptionalCode(request.StudyCode);
@@ -147,6 +140,13 @@ public sealed class AtlasSiteStartupService(
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             AtlasSiteGreenlightRecord? existing = await _db.SiteGreenlightRecords
                 .FirstOrDefaultAsync(
                     r => r.TenantId == request.TenantKey
@@ -292,19 +292,19 @@ public sealed class AtlasSiteStartupService(
         AtlasGreenlightReadinessEvaluator.EnsureValidCallerAndTenant(caller, request.TenantKey);
         AtlasGreenlightReadinessEvaluator.ValidateRequest(request, requireExpectedRevision: true);
 
-        await _writeLock.EnsureWritableOrThrowAsync(
-            request.StudyKey.ToString(),
-            request.SiteKey.ToString(),
-            subjectCode: null,
-            enrollmentId: null,
-            cancellationToken).ConfigureAwait(false);
-
         string expectedRevision = request.ExpectedReadinessRevision!.Trim();
         string trimmedReason = request.ReasonForChange.Trim();
         DateTimeOffset nowUtc = _clock.UtcNow;
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            await _writeLock.EnsureWritableOrThrowAsync(
+                request.StudyKey.ToString(),
+                request.SiteKey.ToString(),
+                subjectCode: null,
+                enrollmentId: null,
+                ct).ConfigureAwait(false);
+
             AtlasSiteGreenlightRecord? existing = await _db.SiteGreenlightRecords
                 .FirstOrDefaultAsync(
                     r => r.TenantId == request.TenantKey

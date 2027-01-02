@@ -128,6 +128,44 @@ public sealed class AtlasWriteLockEnforcementTests
     }
 
     [Fact]
+    public async Task DocumentFile_WhenLockedBetweenPreCheckAndTransaction_ThrowsScopeLockedAndPersistsZeroRows()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        (AtlasDbContext db, FakeGxPClock clock, IGxPMerkleAuditService<AtlasDbContext> audit, ServiceProvider sp) = CreateHarness();
+        await using (db)
+        using (sp)
+        {
+            var storage = new RecordingDocumentStoragePort();
+            var raceLock = new LockAfterFirstCallWriteLock();
+            var documents = new AtlasDocumentService(db, storage, clock, audit, raceLock);
+
+            ClinicalTenantId tenantId = ClinicalTenantId.New();
+            ClinicalStudyId studyId = ClinicalStudyId.New();
+            ClinicalSiteId siteId = ClinicalSiteId.New();
+            GxPCallerContext caller = StaffCaller(tenantId);
+
+            Func<Task> fileAct = () => documents.FileDocumentAsync(
+                caller,
+                new EssentialDocumentFilingRequest(
+                    tenantId,
+                    studyId,
+                    siteId,
+                    TmfZoneCode: "05.02.02",
+                    Title: "FDA Form 1572",
+                    FileName: "1572.pdf",
+                    ContentType: "application/pdf",
+                    ContentBytes: [0x25, 0x50, 0x44, 0x46],
+                    ReasonForChange: "Verify transactional lock check"),
+                ct);
+
+            await fileAct.Should().ThrowAsync<GxPClinicalScopeLockedException>();
+            raceLock.Calls.Should().Be(2);
+            (await db.EssentialDocumentRecords.CountAsync(ct)).Should().Be(0);
+            (await audit.GetChainAsync(tenantId, cancellationToken: ct)).Should().BeEmpty();
+        }
+    }
+
+    [Fact]
     public async Task SiteStartupEvaluateAndCertifyGreenlight_WhenScopeIsLocked_ThrowScopeLockedAndPersistZeroMutations()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -274,5 +312,13 @@ public sealed class AtlasWriteLockEnforcementTests
             string storageKey,
             CancellationToken cancellationToken) =>
             Task.FromResult<EssentialDocumentPayload?>(null);
+    }
+
+    private sealed class LockAfterFirstCallWriteLock : IGxPClinicalWriteLock
+    {
+        public int Calls { get; private set; }
+
+        public Task<bool> IsWritableAsync(string studyCode, string? siteCode, string? subjectCode, CancellationToken cancellationToken) =>
+            Task.FromResult(++Calls == 1);
     }
 }

@@ -82,13 +82,6 @@ public sealed partial class BeaconEproIngestionService(
                 "DiaryId and IdempotencyKey are required for durable ePRO submission.");
         }
 
-        await _writeLock.EnsureWritableOrThrowAsync(
-            studyKey.ToString(),
-            siteCode: null,
-            subjectCode: request.ParticipantKey.ToString(),
-            enrollmentId: null,
-            cancellationToken).ConfigureAwait(false);
-
         string answersJson = string.IsNullOrWhiteSpace(request.AnswersJson) ? "{}" : request.AnswersJson.Trim();
         string markersJson = string.IsNullOrWhiteSpace(request.OfflineSyncMarkersJson) ? "{}" : request.OfflineSyncMarkersJson.Trim();
         string revision = request.ConsentRevision?.Trim() ?? string.Empty;
@@ -97,6 +90,16 @@ public sealed partial class BeaconEproIngestionService(
 
         return await db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            BeaconParticipantLockScope lockScope = await _siteScopeGuard
+                .ResolveParticipantLockScopeAsync(tenantKey, studyKey, request.ParticipantKey, explicitSiteKey: null, ct)
+                .ConfigureAwait(false);
+            await _writeLock.EnsureWritableOrThrowAsync(
+                lockScope.StudyCode,
+                lockScope.SiteCode,
+                lockScope.SubjectCode,
+                lockScope.EnrollmentId,
+                ct).ConfigureAwait(false);
+
             ParticipantEligibilityStatus status = await _gate
                 .EvaluateEligibilityAsync(tenantKey, studyKey, request.ParticipantKey, acquireLock: true, ct)
                 .ConfigureAwait(false);

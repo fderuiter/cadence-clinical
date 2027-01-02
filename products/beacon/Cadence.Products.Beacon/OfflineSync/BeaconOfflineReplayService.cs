@@ -31,6 +31,7 @@ public sealed class BeaconOfflineReplayService(
 {
     private readonly BeaconDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
+    private readonly BeaconStaffSiteScopeGuard _siteScopeGuard = new(db ?? throw new ArgumentNullException(nameof(db)));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<BeaconDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
@@ -83,16 +84,19 @@ public sealed class BeaconOfflineReplayService(
                 "A stable idempotency key is required for offline submission replay.");
         }
 
-        await _writeLock.EnsureWritableOrThrowAsync(
-            studyKey.ToString(),
-            siteCode: null,
-            subjectCode: envelope.ParticipantKey.ToString(),
-            enrollmentId: null,
-            cancellationToken).ConfigureAwait(false);
-
         return await _db.ExecuteGxPProductWriteAsync(
             async ct =>
             {
+                BeaconParticipantLockScope lockScope = await _siteScopeGuard
+                    .ResolveParticipantLockScopeAsync(tenantKey, studyKey, envelope.ParticipantKey, explicitSiteKey: null, ct)
+                    .ConfigureAwait(false);
+                await _writeLock.EnsureWritableOrThrowAsync(
+                    lockScope.StudyCode,
+                    lockScope.SiteCode,
+                    lockScope.SubjectCode,
+                    lockScope.EnrollmentId,
+                    ct).ConfigureAwait(false);
+
                 (OfflineSubmissionResult result, GxPAuditEntryInput? auditInput) =
                     await ProcessSubmissionInTransactionAsync(caller, tenantKey, studyKey, envelope, now, ct).ConfigureAwait(false);
                 if (auditInput is not null)
