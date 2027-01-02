@@ -71,8 +71,9 @@ public class CliDocsParityTests
                 File.Copy(Path.Combine(realRoot, relPath.Replace('/', Path.DirectorySeparatorChar)), dest, overwrite: true);
             }
 
-            // Copy/symlink inputs read by CodeMetadataCatalog during region rendering.
+            // Copy/symlink inputs read by CodeMetadataCatalog and CI synthesis during region rendering.
             CopyTree(Path.Combine(realRoot, "docs", "schema"), Path.Combine(tempRoot, "docs", "schema"));
+            Directory.CreateSymbolicLink(Path.Combine(tempRoot, ".github"), Path.Combine(realRoot, ".github"));
             Directory.CreateSymbolicLink(Path.Combine(tempRoot, "apps"), Path.Combine(realRoot, "apps"));
             Directory.CreateSymbolicLink(Path.Combine(tempRoot, "packages"), Path.Combine(realRoot, "packages"));
             Directory.CreateSymbolicLink(Path.Combine(tempRoot, "platform"), Path.Combine(realRoot, "platform"));
@@ -95,11 +96,15 @@ public class CliDocsParityTests
             GateDocs.Check(tempRoot).Should().BeFalse();
             File.WriteAllText(cliDoc, originalCli);
 
-            // Removing a build-time marker in docs/CI.md fails closed.
+            // Removing any build-time marker in docs/CI.md fails closed.
             string ciDoc = Path.Combine(tempRoot, "docs", "CI.md");
             string originalCi = File.ReadAllText(ciDoc);
-            File.WriteAllText(ciDoc, originalCi.Replace("<!-- quality-gates:end -->", "", StringComparison.Ordinal));
-            GateDocs.Check(tempRoot).Should().BeFalse();
+            foreach (string marker in new[] { "<!-- quality-gates:end -->", "<!-- ci-workflows:end -->", "<!-- ci-jobs:end -->" })
+            {
+                File.WriteAllText(ciDoc, originalCi.Replace(marker, "", StringComparison.Ordinal));
+                GateDocs.Check(tempRoot).Should().BeFalse($"removing {marker} must fail closed");
+                File.WriteAllText(ciDoc, originalCi);
+            }
         }
         finally
         {
@@ -122,6 +127,8 @@ public class CliDocsParityTests
             string cliGates = File.ReadAllText(Path.Combine(tempOut, "cli-quality-gates.md"));
             string cliPorts = File.ReadAllText(Path.Combine(tempOut, "cli-check-ports.md"));
             string ciGates = File.ReadAllText(Path.Combine(tempOut, "ci-quality-gates.md"));
+            string ciWorkflows = File.ReadAllText(Path.Combine(tempOut, "ci-workflows.md"));
+            string ciJobs = File.ReadAllText(Path.Combine(tempOut, "ci-jobs.md"));
 
             foreach (var gate in QualityGates.All)
             {
@@ -131,6 +138,11 @@ public class CliDocsParityTests
 
             ciGates.Should().Contain($"runs these {QualityGates.All.Count} gates");
             cliPorts.Should().Contain(PortCheckerService.FormatPortRanges(PortCheckerService.DefaultPorts));
+            ciWorkflows.Should().Contain("`ci.yml`");
+            ciWorkflows.Should().Contain("`conflict-check.yml`");
+            ciJobs.Should().Contain("`static-and-lint`");
+            ciJobs.Should().Contain("`ci-gate`");
+            ciJobs.Should().Contain("`classify`");
         }
         finally
         {

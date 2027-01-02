@@ -24,14 +24,23 @@ public sealed record CiPlanSnapshot(
 
 /// <summary>
 /// Derives the local CI execution plan directly from <c>.github/workflows/ci.yml</c> overlaid with the thin
-/// local-only metadata in <c>packages/cli/src/Services/ci-local-overrides.json</c>.
+/// domain-sharded local-only metadata in <c>packages/cli/src/Services/Ci/Overrides/*.json</c>.
 /// </summary>
 public static class CiPlan
 {
     /// <summary>The job key of the container build and Trivy scan job in <c>ci.yml</c>.</summary>
     public const string ContainerSecurityJobKey = "container-security";
 
-    private const string OverridesResourceName = "Cadence.Cli.Services.ci-local-overrides.json";
+    private const string OverridesResourcePrefix = "Cadence.Cli.Services.Ci.Overrides.";
+    private static readonly string[] OverridesShardNames =
+    [
+        "github-only.json",
+        "lint-and-quality.json",
+        "dotnet-and-db.json",
+        "frontend-and-e2e.json",
+        "security-and-containers.json",
+        "compliance.json",
+    ];
     private const string DockerBuildCiText = "docker build";
     private const string TrivyImageCiText = "trivy image";
 
@@ -70,30 +79,104 @@ public static class CiPlan
     /// <summary>The jobs, in the order <c>cadence ci</c> runs them.</summary>
     public static IReadOnlyList<CiJob> Jobs => DefaultSnapshot.Value.Jobs;
 
-    /// <summary>Loads the embedded <c>ci-local-overrides.json</c> overlay using source-generated <see cref="System.Text.Json"/>.</summary>
+    /// <summary>
+    /// Loads and deterministically merges all embedded override shards under
+    /// <c>packages/cli/src/Services/Ci/Overrides/*.json</c> using source-generated <see cref="System.Text.Json"/>,
+    /// failing closed on missing shards, orphan embedded resources, or duplicate keys.
+    /// </summary>
     public static CiLocalOverrides LoadEmbeddedOverrides()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(OverridesResourceName)
-            ?? throw new InvalidOperationException($"Embedded resource '{OverridesResourceName}' was not found.");
-        return JsonSerializer.Deserialize(stream, CiLocalOverridesJsonContext.Default.CiLocalOverrides)
-            ?? throw new InvalidOperationException($"Failed to deserialize '{OverridesResourceName}'.");
+        var assembly = Assembly.GetExecutingAssembly();
+        var expectedResources = OverridesShardNames
+            .Select(name => OverridesResourcePrefix + name)
+            .ToArray();
+        var actualResources = assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith(OverridesResourcePrefix, StringComparison.Ordinal))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+        var orphanResources = actualResources.Except(expectedResources, StringComparer.Ordinal).ToArray();
+        if (orphanResources.Length > 0)
+        {
+            throw new InvalidOperationException(
+                $"Unregistered CI override embedded resource(s): {string.Join(", ", orphanResources)}.");
+        }
+
+        var shards = new List<(string SourceName, CiLocalOverrides Shard)>(expectedResources.Length);
+        foreach (string resourceName in expectedResources)
+        {
+            using var stream = assembly.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Embedded resource '{resourceName}' was not found.");
+            var shard = JsonSerializer.Deserialize(stream, CiLocalOverridesJsonContext.Default.CiLocalOverrides)
+                ?? throw new InvalidOperationException($"Failed to deserialize '{resourceName}'.");
+            shards.Add((resourceName, shard));
+        }
+
+        return MergeOverrideShards(shards);
+    }
+
+    /// <summary>
+    /// Merges multiple <see cref="CiLocalOverrides"/> shards into one overlay, failing closed if any key in
+    /// <c>GitHubOnlyJobs</c>, <c>Jobs</c>, or <c>Steps</c> appears in more than one shard.
+    /// </summary>
+    public static CiLocalOverrides MergeOverrideShards(IEnumerable<(string SourceName, CiLocalOverrides Shard)> shards)
+    {
+        var gitHubOnly = new Dictionary<string, string>(StringComparer.Ordinal);
+        var jobs = new Dictionary<string, CiJobOverride>(StringComparer.Ordinal);
+        var steps = new Dictionary<string, CiStepOverride>(StringComparer.Ordinal);
+
+        foreach (var (sourceName, shard) in shards)
+        {
+            foreach (var (key, value) in shard.GitHubOnlyJobs)
+            {
+                if (!gitHubOnly.TryAdd(key, value))
+                {
+                    throw new InvalidOperationException($"Duplicate GitHubOnlyJob override '{key}' found in '{sourceName}'.");
+                }
+            }
+
+            foreach (var (key, value) in shard.Jobs)
+            {
+                if (!jobs.TryAdd(key, value))
+                {
+                    throw new InvalidOperationException($"Duplicate Job override '{key}' found in '{sourceName}'.");
+                }
+            }
+
+            foreach (var (key, value) in shard.Steps)
+            {
+                if (!steps.TryAdd(key, value))
+                {
+                    throw new InvalidOperationException($"Duplicate Step override '{key}' found in '{sourceName}'.");
+                }
+            }
+        }
+
+        return new CiLocalOverrides
+        {
+            GitHubOnlyJobs = gitHubOnly,
+            Jobs = jobs,
+            Steps = steps,
+        };
     }
 
     /// <summary>
     /// Builds a <see cref="CiPlanSnapshot"/> from raw workflow YAML lines and a <see cref="CiLocalOverrides"/> overlay.
     /// Fails closed if any override references a job or step not present in the workflow.
     /// </summary>
-    public static CiPlanSnapshot LoadFromWorkflowLines(string[] workflowLines, CiLocalOverrides overrides)
+    public static CiPlanSnapshot LoadFromWorkflowLines(
+        string[] workflowLines,
+        CiLocalOverrides overrides,
+        Func<string, string[]?>? auxiliaryFileResolver = null)
     {
         var workflowJobs = CiWorkflowParser.ParseWorkflow(workflowLines);
         var activeTargets = CiWorkflowParser.ParseActiveContainerScanTargets(workflowLines)
             .Select(t => new CiContainerScanTarget(t.Target, t.Context, t.Dockerfile, t.AppName))
             .ToList();
-        var allTargets = CiWorkflowParser.ParseAllContainerScanTargets(workflowLines)
+        var allTargets = CiWorkflowParser.ParseAllContainerScanTargets(workflowLines, auxiliaryFileResolver)
             .Select(t => new CiContainerScanTarget(t.Target, t.Context, t.Dockerfile, t.AppName))
             .ToList();
-        var excludedGlobs = CiWorkflowParser.ParseContainerScanExcludedGlobs(workflowLines);
-        var triggerGlobs = CiWorkflowParser.ParseContainerScanTriggerGlobs(workflowLines);
+        var excludedGlobs = CiWorkflowParser.ParseContainerScanExcludedGlobs(workflowLines, auxiliaryFileResolver);
+        var triggerGlobs = CiWorkflowParser.ParseContainerScanTriggerGlobs(workflowLines, auxiliaryFileResolver);
 
         var workflowJobByKey = workflowJobs.ToDictionary(j => j.Key, StringComparer.Ordinal);
         ValidateOverridesAgainstWorkflow(workflowJobByKey, overrides);
@@ -218,7 +301,14 @@ public static class CiPlan
         }
 
         string[] lines = File.ReadAllLines(workflowPath);
-        return LoadFromWorkflowLines(lines, LoadEmbeddedOverrides());
+        return LoadFromWorkflowLines(
+            lines,
+            LoadEmbeddedOverrides(),
+            relPath =>
+            {
+                string fullPath = Path.Combine(repoRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
+                return File.Exists(fullPath) ? File.ReadAllLines(fullPath) : null;
+            });
     }
 
     private static void ValidateOverridesAgainstWorkflow(

@@ -66,7 +66,7 @@ Validation commands such as `validate-readmes`, `validate-markdown`, `validate-i
 - `tests/Cadence.UnitTests/Packages/DoctorCommandTests.cs`: covers read-only `cadence doctor` diagnostics, `--auto-fix`
   workspace provisioning (`DoctorProvisioningService`), SHA-256 checksum matrix verification, Windows `arm64` x64-emulation
   fail-closed verification, `core.hooksPath` rollback, and fail-closed `setup_wizard` / `Makefile` bootstrap wrappers.
-- `tests/Cadence.UnitTests/Packages/LocalCiPlanTests.cs`: reads `.github/workflows/ci.yml` and fails when a job or step
+- `tests/Cadence.UnitTests/Packages/LocalCiPlanTests.PlanParity.cs` (and sibling `LocalCiPlanTests.*.cs` partials): reads `.github/workflows/ci.yml` and fails when a job or step
   is added, renamed, removed or runs a different command without `CiPlan` following. `LocalCiRunnerTests.cs` covers the
   run rules (`if: always()`, covered steps, missing tools, PostgreSQL, job needs, changed files).
 - `tests/Cadence.UnitTests/Packages/CliDocsParityTests.cs`: the `cli-docs` gate's command discovery.

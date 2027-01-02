@@ -28,7 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Services\ci-local-overrides.json" LogicalName="Cadence.Cli.Services.ci-local-overrides.json" />
+    <EmbeddedResource Include="Services\Ci\Overrides\*.json" LogicalName="Cadence.Cli.Services.Ci.Overrides.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

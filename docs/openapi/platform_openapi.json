@@ -171,6 +171,37 @@
         }
       }
     },
+    "/api/v1/core/authority/evaluate": {
+      "post": {
+        "tags": [
+          "Core Platform"
+        ],
+        "summary": "Evaluates a bounded batch of GxP capabilities for the authenticated caller within an optional study, site, or scope key.",
+        "operationId": "EvaluateCoreAuthorityBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CoreAuthorityBatchEvaluateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CoreAuthorityBatchEvaluateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/core/enrollments/{enrollmentId}/status": {
       "post": {
         "tags": [
@@ -252,6 +283,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -637,6 +678,67 @@
             ],
             "items": {
               "$ref": "#/components/schemas/Platform_GxPSchemaAuditVerificationResult"
+            }
+          }
+        }
+      },
+      "Platform_CoreAuthorityBatchEvaluateRequest": {
+        "required": [
+          "capabilities"
+        ],
+        "type": "object",
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scope_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CoreAuthorityBatchEvaluateResponse": {
+        "required": [
+          "actor_id",
+          "tenant_code",
+          "scope_key",
+          "capabilities"
+        ],
+        "type": "object",
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "tenant_code": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
             }
           }
         }

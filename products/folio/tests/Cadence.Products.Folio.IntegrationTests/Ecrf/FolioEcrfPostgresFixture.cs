@@ -137,6 +137,17 @@ public sealed class FolioEcrfPostgresFixture : IAsyncLifetime
     /// <summary>Simulation engine resolved from the fixture provider.</summary>
     public ISimulationEngine Simulation => Scope().GetRequiredService<ISimulationEngine>();
 
+    /// <summary>Real PostgreSQL kernel lock records read port.</summary>
+    public ILockRecords LockRecords => Scope().GetRequiredService<ILockRecords>();
+
+    /// <summary>Real PostgreSQL kernel scope graph read port.</summary>
+    internal Cadence.Kernel.Application.Navigation.IKernelScopeGraph ScopeGraph =>
+        Scope().GetRequiredService<Cadence.Kernel.Application.Navigation.IKernelScopeGraph>();
+
+    /// <summary>Real PostgreSQL tenant-scoped Execution module DbContext factory.</summary>
+    public IModuleTenantContextFactory<ExecutionModuleDbContext> ExecutionContexts =>
+        Scope().GetRequiredService<IModuleTenantContextFactory<ExecutionModuleDbContext>>();
+
     /// <inheritdoc />
     public async ValueTask InitializeAsync()
     {

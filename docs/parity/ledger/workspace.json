@@ -2735,11 +2735,11 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 6,
     "assertions_total": 6,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -2750,21 +2750,36 @@
       "apps/web/src/router/index.ts",
       "apps/web/src/stores/workspaceScope.ts",
       "packages/kernel/src/Cadence.Kernel.Application/Authorization/AuthorityEvaluator.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Trust/AuthorityCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Trust/AuthorityCommandHandlers.cs",
+      "platform/host/Cadence.Platform.Host/CoreEndpoints.cs",
+      "apps/web/src/composables/assureQualityApi.ts",
+      "apps/web/src/composables/useAssureQualityQueries.ts",
+      "apps/web/src/components/quality/useAssureQualityScope.ts",
+      "apps/web/src/components/quality/AssureQualityTables.vue",
+      "apps/web/src/components/quality/AssureGovernanceRail.vue",
+      "apps/web/src/router/workspaceRoles.ts",
+      "apps/web/src/router/destinationRegistry.ts",
+      "apps/web/src/router/guards.ts",
+      "apps/web/src/api/authorization.js",
+      "apps/web/src/components/AppShell.vue"
     ],
     "test_evidence": [
       "apps/web/tests/clinical_context_bar_route_scope.spec.ts",
       "apps/web/tests/router_rbac.test.js",
       "apps/web/tests/stores/workspaceScopeSync.spec.ts",
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs"
+      "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs",
+      "apps/web/tests/assure_quality_cockpit_live.spec.ts",
+      "apps/web/tests/destination_registry_work_feat_701.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20270101-workspace-http-security-boundary-sri-and-contribution-admission"
+    ],
     "amb_refs": [
       "WORK-AMB-704"
     ],
-    "gap_summary": "Verify records, lists, counts, attributes, actions, attachments, exports and deferred operations under denied scopes and blinding.",
+    "gap_summary": "",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -3345,11 +3360,11 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -3358,18 +3373,33 @@
       ".dependency-cruiser.frontend.cjs",
       "apps/web/vite.config.js",
       "tools/eslint-plugin-cadence/index.mjs",
-      "tools/frontend-checks/ratchet.mjs"
+      "tools/frontend-checks/ratchet.mjs",
+      "packages/telemetry/src/CadenceSecurityHeaders.cs",
+      "packages/telemetry/src/CadenceHttpHardening.cs",
+      "packages/telemetry/src/CadenceTelemetryExtensions.cs",
+      "scripts/vite-hoist-csp.mjs",
+      "apps/web/index.html",
+      "apps/web/src/router/workspaceDestinations.ts",
+      "apps/web/src/router/workspaceRegistryHelpers.ts",
+      "apps/web/src/router/destinationRegistry.ts",
+      "docs/env/hosting.json"
     ],
     "test_evidence": [
       "apps/web/tests/router_rbac.test.js",
-      "tools/eslint-plugin-cadence/rules.test.mjs"
+      "tools/eslint-plugin-cadence/rules.test.mjs",
+      "tests/Cadence.UnitTests/Packages/WorkspaceHttpSecurityHeadersTests.cs",
+      "apps/web/tests/vite_csp_profiles.test.js",
+      "apps/web/tests/destination_registry_work_feat_701.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-2498",
+      "ADR-SECURITY-20270101-workspace-http-security-boundary-sri-and-contribution-admission"
+    ],
     "amb_refs": [
       "WORK-AMB-706"
     ],
-    "gap_summary": "Route restrictions and CSP exist. Qualify admitted origin, exact integrity, rendering and denial of unapproved contributions.",
+    "gap_summary": "",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

@@ -167,10 +167,7 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import { ClinicalAnchorLink } from "ui/components";
 import { handoffFocus } from "ui/composables";
-import {
-  resolveProductFromRoute,
-  workspaceDestinationRegistry,
-} from "../router/destinationRegistry";
+import { resolveProductFromRoute } from "../router/destinationRegistry";
 import { useAuthStore } from "../stores/auth";
 import {
   readPassiveOnboardingSummary,
@@ -181,6 +178,7 @@ import { isDemoBuild } from "../utils/demoMode.js";
 import AppShellHeader from "./shell/AppShellHeader.vue";
 import { useAppShellWorkspaceNavigation } from "./shell/appShellScope.js";
 import { useAppShellChromeAndSession } from "./shell/useAppShellChromeAndSession.js";
+import { useAppShellRevocationSync } from "../composables/useAppShellRevocationSync";
 import { provideDirtyBranchBoundary } from "../composables/useUnsavedNavigationGuard";
 
 const ClinicalThemeToggle = defineAsyncComponent(
@@ -275,41 +273,16 @@ const {
   showOnboardingTour,
 });
 
-watch(
-  () => [
-    authStore.isAuthenticated,
-    authStore.identity?.tenantId,
-    activeProduct.value,
-    activeStudyCode.value,
-    workspaceScope.value.siteId,
-    workspaceScope.value.subjectCode,
-    normalizedRoles.value.join(","),
-  ],
-  ([authenticated]) => {
-    if (!authenticated) return;
-    const nextContext = {
-      tenantId: authStore.identity?.tenantId || "default",
-      department: activeProduct.value,
-      siteId: workspaceScope.value.siteId || "*",
-      studyCode: activeStudyCode.value || "",
-      subjectCode: workspaceScope.value.subjectCode || "",
-      roles: normalizedRoles.value,
-    };
-    workspaceDestinationRegistry.setActiveContext(nextContext);
-    if (workspaceDestinationRegistry.isScopeRevoked(nextContext)) {
-      const recoveryPath =
-        workspaceDestinationRegistry.findAuthorizedRecoveryPath(
-          normalizedRoles.value
-        );
-      statusAnnouncement.value =
-        "Access grant changed for the active workspace scope; redirecting to an authorized destination.";
-      if (route?.path !== recoveryPath) {
-        void router?.replace?.(recoveryPath);
-      }
-    }
-  },
-  { immediate: true }
-);
+useAppShellRevocationSync({
+  authStore,
+  route,
+  router,
+  activeProduct,
+  activeStudyCode,
+  workspaceScope,
+  normalizedRoles,
+  statusAnnouncement,
+});
 
 function handleExpiredUpgradeLinkClick() {
   if (route?.path === "/plans" && route?.hash === "#scoped-upgrade-intake") {

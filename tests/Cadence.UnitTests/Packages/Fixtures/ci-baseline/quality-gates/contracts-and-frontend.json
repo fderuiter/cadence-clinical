@@ -1,0 +1,134 @@
+[
+  {
+    "Index": 29,
+    "Name": "openapi",
+    "Aliases": ["auto-stage-openapi"],
+    "Checks": "`docs/openapi` matches what the .NET services serve, and `docs/api` matches `docs/openapi`",
+    "PreCommit": "Quick",
+    "PreCommitNote": "exports specs only for the services the staged C# files touch, otherwise checks staged `docs/api` against staged `docs/openapi`",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 30,
+    "Name": "api-clients",
+    "Aliases": ["validate-api-clients"],
+    "Checks": "The web API types are generated from the current `docs/openapi`, and the frontend workspace typechecks against them (`pnpm -r typecheck`)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "runs `generate:api --check` and `pnpm -r typecheck` when staged files touch `docs/openapi` or frontend inputs; fails closed when `pnpm` or `apps/web/tsconfig.json` is missing",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 31,
+    "Name": "msw-parity",
+    "Aliases": ["validate-msw-parity"],
+    "Checks": "Every `/api/v1/*` MSW handler matches `docs/openapi/*_openapi.json` or is explicitly quarantined in `apps/web/src/mocks/demo-only-routes.json`, `packages/ui/mockGateway.js` enforces all signed endpoints in `docs/SDLC/Signature_Token_Cryptographic_Contract.md`, both MSW suites mount the pre-handler fail-closed gateway guard first, and `decodeReasonHeader` never injects a synthetic fallback reason",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 32,
+    "Name": "schema-doc",
+    "Aliases": ["auto-stage-schema-doc"],
+    "Checks": "`docs/schema` matches the EF Core models, and all 18 persistence modules pass snapshot, `.Designer.cs`, attribute, and DDL uniqueness checks",
+    "PreCommit": "Quick",
+    "PreCommitNote": "runs the drift check when staged files include Entity Framework entities, migrations, configurations, or `docs/schema`",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 33,
+    "Name": "path-patterns",
+    "Aliases": ["validate-path-patterns"],
+    "Checks": "No `tmp`, `temp`, `scratch` or `old_src` directories, `.vue` files only under `apps/`, `packages/` and `docs/.vitepress/`, `.sh` files only under `scripts/`",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 34,
+    "Name": "query-linter",
+    "Aliases": ["query-style-linter"],
+    "Checks": "No interpolated SQL string passed to `FromSqlRaw` or `ExecuteSqlRaw`, and no comparison with a boolean literal",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 35,
+    "Name": "vulnerabilities",
+    "Aliases": ["validate-vulnerabilities"],
+    "Checks": "NuGet and pnpm dependency vulnerabilities not exempted by a valid `docs/SDLC/vulnerability_exclusions_ledger.json` entry (fails closed on missing or broken scanners)",
+    "PreCommit": "Quick",
+    "PreCommitNote": "validates `docs/SDLC/vulnerability_exclusions_ledger.json` offline and scans only ecosystems with staged manifests, lockfiles or ledger edits",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 36,
+    "Name": "licenses",
+    "Aliases": ["validate-licenses", "spdx-licenses"],
+    "Checks": "SPDX license allowlist, denylist, and time-bounded exemption scope compliance across all resolved NuGet and pnpm dependencies against `docs/SDLC/license_policy.json`",
+    "PreCommit": "Quick",
+    "PreCommitNote": "validates `docs/SDLC/license_policy.json` offline and scans only ecosystems with staged dependency manifests, lockfiles, or policy edits",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 37,
+    "Name": "frontend-dependencies",
+    "Aliases": ["validate-frontend-dependencies"],
+    "Checks": "All direct frontend workspace dependencies in `package.json` manifests are allowlisted in `tools/approved-dependencies.json` (`tools/frontend-checks/approved-dependencies.mjs`)",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 38,
+    "Name": "dependencies",
+    "Aliases": ["validate-dependencies"],
+    "Checks": "Valid JSON/XML/YAML across workspace `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.config/dotnet-tools.json`, `Directory.Build.props`, and `Directory.Packages.props` manifests, lockstep NuGet/pnpm/CLI cohorts, `Directory.Packages.props` direct or transitive consumer reachability, comment-stripped `.csproj` and npm package usage, `pnpm-lock.yaml` catalog peer parity and ratcheted multi-version families, unique `.github/dependabot.yml` update targets and group/ignore rules, synchronized `PostgresTestImage` `@sha256` digests across Compose, CI, and AppHost, and no forbidden client-side crypto (`node-forge`, `elliptic`, `jose`) or runtime test-harness (`axe-core`, `@axe-core/playwright`, `vitest`, `@vue/test-utils`, `jsdom`, `fake-indexeddb`, `msw`) packages",
+    "PreCommit": "Quick",
+    "PreCommitNote": "validates staged dependency manifests, `.csproj`/C#/JS/TS consumers, `pnpm-lock.yaml`, `.github/dependabot.yml`, Compose, CI workflow, and AppHost blobs",
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 39,
+    "Name": "doc-index",
+    "Aliases": ["validate-doc-index"],
+    "Checks": "Every non-ADR Markdown document under `docs/` is listed in its owning category shard (`docs/ROOT_INDEX.md`, `docs/<category>/INDEX.md`, `docs/<category>/DOC_INDEX.md`), sorted alphabetically by file path, and `docs/DOCUMENTATION_INDEX.md` links only to shards",
+    "PreCommit": "Full",
+    "PreCommitNote": null,
+    "TakesFiles": false,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  },
+  {
+    "Index": 40,
+    "Name": "demo-manifest",
+    "Aliases": ["validate-demo-manifest"],
+    "Checks": "`packages/demo-fixtures/demo-seed.json` matches `docker/cadence-realm.json` in memory with zero committed `manifest.js` or `manifest.d.ts` files",
+    "PreCommit": "Quick",
+    "PreCommitNote": "runs when staged files touch `packages/demo-fixtures`, `DevelopmentDemoData.cs`, `ExecutionDbSeeder.cs` or `docker/cadence-realm.json`, otherwise skips it",
+    "TakesFiles": true,
+    "PostBuild": false,
+    "PostBuildSkipNote": null
+  }
+]

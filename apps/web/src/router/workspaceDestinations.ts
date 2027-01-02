@@ -1,4 +1,5 @@
 import type { DeclSeed } from "./routeTypes";
+import { computeCanonicalAdmissionDigest } from "./workspaceRegistryHelpers";
 import {
   type AdmittedDestinationDeclaration,
   type CadenceRootProduct,
@@ -12,8 +13,9 @@ function buildDecl([
   product,
   roles = [],
   requiresI18n = false,
+  allowAuthenticatedBase = false,
 ]: DeclSeed): AdmittedDestinationDeclaration {
-  return Object.freeze({
+  const baseDecl: AdmittedDestinationDeclaration = {
     id: `workspace:${key}`,
     destinationKey: key,
     contributionId: `cadence-workspace-${product}`,
@@ -22,9 +24,15 @@ function buildDecl([
     routeName: key,
     requiredRoles: roles,
     requiresI18n,
+    allowAuthenticatedBase,
+    origin: "self",
     admitted: true,
     admittedOrder: order,
     revision: 1,
+  };
+  return Object.freeze({
+    ...baseDecl,
+    integrity: computeCanonicalAdmissionDigest(baseDecl),
   });
 }
 
@@ -43,6 +51,20 @@ const DISCOVERED_SEEDS: readonly DeclSeed[] = Object.keys(seedModules)
  */
 export const WORKSPACE_ADMITTED_DESTINATIONS: readonly AdmittedDestinationDeclaration[] =
   Object.freeze(DISCOVERED_SEEDS.map(buildDecl));
+
+/**
+ * Sealed build-time admission manifest mapping each canonical declaration ID
+ * to its verified origin-bound integrity digest (`WORK-NFR-715`, `WORK-ADR-703`).
+ */
+export const SEALED_ADMISSION_MANIFEST: ReadonlyMap<string, string> =
+  Object.freeze(
+    new Map(
+      WORKSPACE_ADMITTED_DESTINATIONS.map((decl) => [
+        decl.id,
+        decl.integrity ?? "",
+      ])
+    )
+  );
 
 const VALID_ROOT_PRODUCTS = new Set<string>([
   "blueprint",

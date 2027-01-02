@@ -1,6 +1,11 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import {
+  EMPTY_ASSURE_CAPABILITIES,
+  useAssureCapabilitiesQuery,
+  type AssureCapabilities,
+} from "../../composables/useAssureQualityQueries";
+import {
   buildWorkspaceAttestation,
   formatShortRevisionLabel,
 } from "../../features/signatures/attestation";
@@ -34,14 +39,45 @@ export function useAssureQualityScope() {
     return typeof raw === "string" ? raw.trim() : "";
   });
 
+  const normalizedRoles = computed<readonly string[]>(
+    () => authStore.normalizedRoles || []
+  );
+
   const signerDisplayName = computed<string>(() => {
     const id = authStore.identity;
     const full = `${id?.firstName || ""} ${id?.lastName || ""}`.trim();
     return full || id?.username || "Quality Lead";
   });
 
-  const canMutateStudy = computed<boolean>(() =>
-    Boolean(studyKey.value && tenantKey.value)
+  const capabilitiesQuery = useAssureCapabilitiesQuery(
+    studyKey,
+    tenantKey,
+    normalizedRoles
+  );
+
+  const capabilities = computed<AssureCapabilities>(() => {
+    if (
+      !studyKey.value ||
+      !tenantKey.value ||
+      capabilitiesQuery.isPending.value ||
+      capabilitiesQuery.isError.value ||
+      !capabilitiesQuery.data.value
+    ) {
+      return EMPTY_ASSURE_CAPABILITIES;
+    }
+    return capabilitiesQuery.data.value;
+  });
+
+  const canWriteCtq = computed<boolean>(() => capabilities.value.canWriteCtq);
+  const canWriteCapa = computed<boolean>(() => capabilities.value.canWriteCapa);
+  const canEvaluateLockReadiness = computed<boolean>(
+    () => capabilities.value.canEvaluateLockReadiness
+  );
+  const canEnforceLock = computed<boolean>(
+    () => capabilities.value.canEnforceLock
+  );
+  const canExportInspectionBinder = computed<boolean>(
+    () => capabilities.value.canExportInspectionBinder
   );
 
   function buildQualityAttestation(
@@ -79,7 +115,13 @@ export function useAssureQualityScope() {
     siteDisplayLabel,
     tenantKey,
     signerDisplayName,
-    canMutateStudy,
+    capabilities,
+    capabilitiesQuery,
+    canWriteCtq,
+    canWriteCapa,
+    canEvaluateLockReadiness,
+    canEnforceLock,
+    canExportInspectionBinder,
     buildQualityAttestation,
     timezoneLabel: getLocalTimezoneLabel(),
   };

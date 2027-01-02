@@ -553,6 +553,14 @@ public sealed class BuildDocsScriptTests : IDisposable
         const string initialCiDoc = """
             # CI Reference
 
+            <!-- ci-workflows:begin (generated from .github/workflows/*.yml by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- ci-workflows:end -->
+
+            <!-- ci-jobs:begin (generated from .github/workflows/ci.yml and CiPlan by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- ci-jobs:end -->
+
             <!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
             _Synthesized at build time._
             <!-- quality-gates:end -->
@@ -578,6 +586,8 @@ public sealed class BuildDocsScriptTests : IDisposable
               fs.mkdirSync(outDir, { recursive: true });
               fs.writeFileSync(path.join(outDir, "cli-quality-gates.md"), "| Gate | Summary |\n| --- | --- |\n| `cli-docs` | Synthesized CLI table |\n", "utf8");
               fs.writeFileSync(path.join(outDir, "cli-check-ports.md"), "Probes 22 default ports.\n", "utf8");
+              fs.writeFileSync(path.join(outDir, "ci-workflows.md"), "| Workflow | Name |\n| --- | --- |\n| `ci.yml` | Synthesized workflows table |\n", "utf8");
+              fs.writeFileSync(path.join(outDir, "ci-jobs.md"), "| Job key | Display name |\n| --- | --- |\n| `ci-gate` | Synthesized jobs table |\n", "utf8");
               fs.writeFileSync(path.join(outDir, "ci-quality-gates.md"), "| Gate | Summary |\n| --- | --- |\n| `cli-docs` | Synthesized CI table |\n", "utf8");
             }
             process.exit(0);
@@ -600,6 +610,8 @@ public sealed class BuildDocsScriptTests : IDisposable
         string snapshotDuringBuild = File.ReadAllText(Path.Combine(_fixtureRoot, "vitepress-snapshot.txt"));
         snapshotDuringBuild.Should().Contain("Synthesized CLI table");
         snapshotDuringBuild.Should().Contain("Probes 22 default ports.");
+        snapshotDuringBuild.Should().Contain("Synthesized workflows table");
+        snapshotDuringBuild.Should().Contain("Synthesized jobs table");
         snapshotDuringBuild.Should().Contain("Synthesized CI table");
 
         File.ReadAllText(cliDocPath).Should().Be(initialCliDoc);
