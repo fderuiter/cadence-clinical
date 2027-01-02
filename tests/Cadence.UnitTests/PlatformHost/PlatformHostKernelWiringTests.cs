@@ -1,3 +1,8 @@
+using System;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Execution;
+using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -22,7 +27,7 @@ public sealed class PlatformHostKernelWiringTests
 {
     [Fact]
     [GxPRequirement("PLAT-FEAT-701")]
-    public void PlatformHost_WhenBothKernelServiceUrlAndPostgresConfigured_UsesConsistentRemoteKernelMode()
+    public async Task PlatformHost_WhenBothKernelServiceUrlAndPostgresConfigured_UsesConsistentRemoteKernelMode()
     {
         using var factory = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
         {
@@ -43,11 +48,18 @@ public sealed class PlatformHostKernelWiringTests
         using IServiceScope scope = factory.Services.CreateScope();
         IGxPAuthorityMutationPort authorityPort = scope.ServiceProvider.GetRequiredService<IGxPAuthorityMutationPort>();
         IGxPClinicalWriteLock writeLock = scope.ServiceProvider.GetRequiredService<IGxPClinicalWriteLock>();
+        IGxPEnrollmentService enrollmentService = scope.ServiceProvider.GetRequiredService<IGxPEnrollmentService>();
 
         authorityPort.Should().BeOfType<HttpKernelTrustAuthorityBridge>(
             "when KERNEL_SERVICE_URL is configured, authority mutations must target the remote kernel rather than mixing local and remote modes");
         writeLock.GetType().Name.Should().Be(
             "KernelClinicalWriteLock",
             "when KERNEL_SERVICE_URL is configured, the write lock must also target the remote kernel");
+        enrollmentService.Should().BeOfType<RemoteKernelEnrollmentUnavailableService>(
+            "when KERNEL_SERVICE_URL is configured, enrollment operations must fail closed rather than silently writing to core.enrollments");
+
+        Func<Task> act = () => enrollmentService.ListByStudyAsync(ClinicalTenantId.New(), ClinicalStudyId.New());
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*kernel.enrollments*");
     }
 }

@@ -85,7 +85,6 @@ public sealed class PlatformHostKernelEnrollmentE2EPostgresTests(ExecutionFormMo
     [GxPRequirement("FOLI-NFR-710")]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-SCOPE-1")]
-    [KernelRule("K-LOCK-1")]
     public async Task KernelFirstEnrollment_ScreensIntoKernel_OpensFolioEcrf_EnforcesScopeLockAndRestartDurability()
     {
         fixture.SkipIfUnavailable();

@@ -2,10 +2,12 @@ using System;
 using System.Net.Http;
 
 using Cadence.Core.GxP.Capabilities;
+using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Security;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace Cadence.Platform.Host.Capabilities;
@@ -46,5 +48,6 @@ internal sealed class KernelHttpBridgesHostCapabilityRegistrar : ICoreGxPHostCap
         services.AddHttpClient<IGxPIdentityResidencyPort, HttpKernelIdentityResidencyPort>(client => client.BaseAddress = kernelAddress)
             .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false })
             .AddGxPProductReadCallerHandler();
+        services.Replace(ServiceDescriptor.Singleton<IGxPEnrollmentService, RemoteKernelEnrollmentUnavailableService>());
     }
 }
