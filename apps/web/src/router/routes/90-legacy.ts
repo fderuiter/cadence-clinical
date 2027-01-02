@@ -1,5 +1,6 @@
 import type { RouteRecordRaw } from "vue-router";
 import { isDemoBuild } from "../../utils/demoMode.js";
+import { IMAGING_ROLES, LAKEHOUSE_ROLES, SAFETY_ROLES } from "../legacyRoles";
 import {
   forwardScopeRedirect,
   legacyRedirectRoute as r,
@@ -24,39 +25,6 @@ import {
   STAFF_HUB_ROLES,
   STUDY_CLOSEOUT_READ_ROLES,
 } from "../workspaceRoles";
-
-const IMAGING_ROLES = [
-  "site_investigator",
-  "crc",
-  "data_manager",
-  "sponsor_admin",
-  "cra",
-  "monitor",
-  "sponsor_designer",
-];
-
-const LAKEHOUSE_ROLES = [
-  "data_manager",
-  "sponsor_designer",
-  "sponsor_admin",
-  "sponsor_statistician",
-  "unblinded_statistician",
-  "super_admin",
-];
-
-const SAFETY_ROLES = [
-  "safety_physician",
-  "qppv",
-  "qppv_officer",
-  "qualified_person_pv",
-  "safety_officer",
-  "sponsor_pv_officer",
-  "sponsor_medical_monitor",
-  "medical_monitor",
-  "sponsor_admin",
-  "data_manager",
-  "super_admin",
-];
 
 // Legacy compatibility redirects forwarding study, site, and participant scope into canonical 2+8 destinations
 export const routes: readonly RouteRecordRaw[] = [
@@ -239,15 +207,22 @@ export const routes: readonly RouteRecordRaw[] = [
   ),
 ];
 
-const D = DESIGNER_ADMIN_ROLES;
-const C = CLINICAL_OPERATIONS_ROLES;
-const S = STAFF_HUB_ROLES;
-const B = BEACON_ADMIN_ROLES;
-
 export const destinationSeeds: readonly DeclSeed[] = [
-  [101, "mdr", "/blueprint/mdr", "blueprint", D],
-  [102, "digitization", "/blueprint/digitization", "blueprint", D],
-  [103, "amendment-diff", "/blueprint/amendments", "blueprint", C],
+  [101, "mdr", "/blueprint/mdr", "blueprint", DESIGNER_ADMIN_ROLES],
+  [
+    102,
+    "digitization",
+    "/blueprint/digitization",
+    "blueprint",
+    DESIGNER_ADMIN_ROLES,
+  ],
+  [
+    103,
+    "amendment-diff",
+    "/blueprint/amendments",
+    "blueprint",
+    CLINICAL_OPERATIONS_ROLES,
+  ],
   [104, "ecrf", "/folio/ecrf", "folio", ECRF_ROUTE_ROLES, true],
   [
     105,
@@ -256,27 +231,40 @@ export const destinationSeeds: readonly DeclSeed[] = [
     "folio",
     OBSERVATION_ROUTE_ROLES,
   ],
-  [106, "rules", "/folio/rules", "folio", D],
+  [106, "rules", "/folio/rules", "folio", DESIGNER_ADMIN_ROLES],
   [107, "coding", "/folio/coding", "folio", DATA_GOVERNANCE_ROLES],
   [108, "data-lock", "/folio/data-lock", "folio", STUDY_CLOSEOUT_READ_ROLES],
   [109, "ctms", "/atlas/ctms", "atlas", CTMS_ROUTE_ROLES],
   [110, "ssu", "/atlas/ssu", "atlas", SSU_ROUTE_ROLES],
   [111, "etmf", "/atlas/etmf", "atlas", ETMF_ROUTE_ROLES],
-  [112, "tickets", "/atlas/tickets", "atlas", S],
-  [113, "training", "/atlas/training", "atlas", S],
-  [114, "icf-builder", "/beacon-admin/icf-builder", "beacon", B, true],
+  [112, "tickets", "/atlas/tickets", "atlas", STAFF_HUB_ROLES],
+  [113, "training", "/atlas/training", "atlas", STAFF_HUB_ROLES],
+  [
+    114,
+    "icf-builder",
+    "/beacon-admin/icf-builder",
+    "beacon",
+    BEACON_ADMIN_ROLES,
+    true,
+  ],
   [
     115,
     "econsent-authoring",
     "/beacon-admin/econsent-authoring",
     "beacon",
-    D,
+    DESIGNER_ADMIN_ROLES,
     true,
   ],
-  [116, "dct", "/beacon-admin/dct", "beacon", C],
-  [117, "lay-summaries", "/beacon-admin/lay-summaries", "beacon", S],
+  [116, "dct", "/beacon-admin/dct", "beacon", CLINICAL_OPERATIONS_ROLES],
+  [
+    117,
+    "lay-summaries",
+    "/beacon-admin/lay-summaries",
+    "beacon",
+    STAFF_HUB_ROLES,
+  ],
   [118, "quality", "/assure/quality", "assure", QUALITY_ROLES],
-  [119, "knowledge", "/assure/knowledge", "assure", S],
+  [119, "knowledge", "/assure/knowledge", "assure", STAFF_HUB_ROLES],
   [120, "audit", "/assure/audit", "assure", AUDIT_ROLES],
   [121, "auditor", "/assure/auditor", "assure", AUDIT_ROLES],
   [122, "exports", "/assure/exports", "assure", EXPORT_ROUTE_ROLES],

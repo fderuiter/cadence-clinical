@@ -280,7 +280,7 @@ export interface components {
       capabilities: string[];
       scope_key?: null | string;
       study_code?: null | string;
-      site_id?: null | string;
+      site_code?: null | string;
     };
     Platform_CoreAuthorityBatchEvaluateResponse: {
       actor_id: string;

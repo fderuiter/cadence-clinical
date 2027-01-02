@@ -176,7 +176,7 @@ internal static class CoreEndpoints
             scopes.Add(studyScope);
         }
 
-        if (GxPScopeReference.Create(GxPScopeKind.Site, request.SiteId) is { } siteScope)
+        if (GxPScopeReference.Create(GxPScopeKind.Site, request.SiteCode) is { } siteScope)
         {
             scopes.Add(siteScope);
         }
@@ -197,7 +197,7 @@ internal static class CoreEndpoints
         }
 
         string? study = string.IsNullOrWhiteSpace(request.StudyCode) ? null : request.StudyCode.Trim();
-        string? site = string.IsNullOrWhiteSpace(request.SiteId) ? null : request.SiteId.Trim();
+        string? site = string.IsNullOrWhiteSpace(request.SiteCode) ? null : request.SiteCode.Trim();
         return (study, site) switch
         {
             ({ } s, { } st) => $"study:{s}/site:{st}",
@@ -234,7 +234,7 @@ internal static class CoreEndpoints
         System.Collections.Generic.IReadOnlyList<string> Capabilities,
         string? ScopeKey = null,
         string? StudyCode = null,
-        string? SiteId = null);
+        string? SiteCode = null);
 
     private sealed record CoreAuthorityBatchEvaluateResponse(
         string ActorId,

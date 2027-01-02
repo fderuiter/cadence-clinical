@@ -65,7 +65,7 @@ public sealed class CoreAuthorityEvaluateEndpointTests
             new
             {
                 capabilities = new[] { "folio.subjects.read", "assure.lock.enforce" },
-                site_id = "SITE-101",
+                site_code = "SITE-101",
             },
             ct);
 
@@ -82,7 +82,7 @@ public sealed class CoreAuthorityEvaluateEndpointTests
             new
             {
                 capabilities = new[] { "folio.subjects.read" },
-                site_id = "SITE-202",
+                site_code = "SITE-202",
             },
             ct);
 
@@ -103,7 +103,7 @@ public sealed class CoreAuthorityEvaluateEndpointTests
         using HttpClient unsignedClient = factory.CreateClient();
         using HttpResponseMessage response = await unsignedClient.PostAsJsonAsync(
             "/api/v1/core/authority/evaluate",
-            new { capabilities = new[] { "folio.subjects.read" }, siteId = "SITE-101" },
+            new { capabilities = new[] { "folio.subjects.read" }, site_code = "SITE-101" },
             ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

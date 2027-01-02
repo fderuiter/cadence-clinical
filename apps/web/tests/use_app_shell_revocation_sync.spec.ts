@@ -157,7 +157,7 @@ describe("useAppShellRevocationSync (WORK-NFR-701)", () => {
           body: {
             capabilities: [...PRODUCT_SCOPE_CAPABILITIES.folio],
             study_code: "CADENCE-101",
-            site_id: "SITE-101",
+            site_code: "SITE-101",
           },
         }
       );

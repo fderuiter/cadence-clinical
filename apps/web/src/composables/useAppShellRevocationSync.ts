@@ -54,14 +54,14 @@ function buildEvaluatePayload(
   },
   productCapabilities: readonly string[]
 ) {
-  const siteId =
+  const siteCode =
     activeContext.siteId && activeContext.siteId !== "*"
       ? activeContext.siteId
       : undefined;
   return {
     capabilities: [...productCapabilities],
     study_code: activeContext.studyCode || undefined,
-    site_id: siteId,
+    site_code: siteCode,
   };
 }
 

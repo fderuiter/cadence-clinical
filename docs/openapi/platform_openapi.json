@@ -696,7 +696,7 @@
               "string"
             ]
           },
-          "site_id": {
+          "site_code": {
             "type": [
               "null",
               "string"
