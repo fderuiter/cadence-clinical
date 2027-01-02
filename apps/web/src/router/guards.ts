@@ -72,32 +72,51 @@ async function ensureAuthenticatedSession(
   return null;
 }
 
-function resolveRegistryDestinationRedirect(
+async function resolveRegistryDestinationRedirect(
+  authStore: ReturnType<typeof useAuthStore>,
+  to: RouteLocationNormalized,
   routeName: string,
   activeContext: Parameters<typeof workspaceDestinationRegistry.resolve>[1]
-): RouteLocationRaw | null {
-  const resolution = workspaceDestinationRegistry.resolve(
-    routeName,
-    activeContext
-  );
-  if (resolution.status === "denied") {
-    console.warn(
-      `User does not have required roles for destination: ${routeName}`
-    );
-    return { path: "/forbidden" };
-  }
-  if (resolution.status === "unavailable") {
-    return {
-      name: "unavailable",
-      query: { screen: routeName, recovery: resolution.recoveryPath },
-    };
-  }
+): Promise<RouteLocationRaw | false | null> {
   if (workspaceDestinationRegistry.isScopeRevoked(activeContext)) {
     return {
       path: workspaceDestinationRegistry.findAuthorizedRecoveryPath(
         activeContext.roles
       ),
     };
+  }
+  const loadResult = await workspaceDestinationRegistry.openDestination(
+    routeName,
+    activeContext,
+    async () => {
+      if (isScreenAvailable(routeName)) {
+        await ensureRouteI18n(to);
+      }
+      return true;
+    },
+    {
+      verifyGrant: (_decl, ctx) =>
+        authStore.isAuthenticated &&
+        !workspaceDestinationRegistry.isScopeRevoked(ctx),
+    }
+  );
+  if (loadResult.status === "denied") {
+    console.warn(
+      `User does not have required roles for destination: ${routeName}`
+    );
+    return { path: "/forbidden" };
+  }
+  if (loadResult.status === "unavailable") {
+    return {
+      name: "unavailable",
+      query: { screen: routeName, recovery: loadResult.recoveryPath },
+    };
+  }
+  if (loadResult.status === "revoked") {
+    return { path: loadResult.recoveryPath };
+  }
+  if (loadResult.status === "discarded") {
+    return false;
   }
   return null;
 }
@@ -120,17 +139,27 @@ function buildActiveDestinationContext(
   };
 }
 
-function authorizeAuthenticatedDestination(
+async function authorizeAuthenticatedDestination(
   authStore: ReturnType<typeof useAuthStore>,
   to: RouteLocationNormalized
-): RouteLocationRaw | null {
+): Promise<{
+  redirect: RouteLocationRaw | false | null;
+  handledByRegistry: boolean;
+}> {
   const activeContext = buildActiveDestinationContext(authStore, to);
-  workspaceDestinationRegistry.setActiveContext(activeContext);
 
   const routeName = typeof to.name === "string" ? to.name : "";
   if (routeName && workspaceDestinationRegistry.hasDestinationKey(routeName)) {
-    return resolveRegistryDestinationRedirect(routeName, activeContext);
+    const redirect = await resolveRegistryDestinationRedirect(
+      authStore,
+      to,
+      routeName,
+      activeContext
+    );
+    return { redirect, handledByRegistry: true };
   }
+
+  workspaceDestinationRegistry.setActiveContext(activeContext);
 
   // Fallback role-based authorization guard for non-registry routes (e.g. Tier 3 preview routes)
   const requiredRoles = getRouteRequiredRoles(to);
@@ -141,9 +170,9 @@ function authorizeAuthenticatedDestination(
     console.warn(
       `User does not have required roles: ${requiredRoles.join(", ")}`
     );
-    return { path: "/forbidden" };
+    return { redirect: { path: "/forbidden" }, handledByRegistry: false };
   }
-  return null;
+  return { redirect: null, handledByRegistry: false };
 }
 
 function buildUnknownDestinationRedirect(
@@ -210,13 +239,18 @@ export function installRouterGuards(router: Router): void {
   router.beforeEach(async (to) => {
     const authStore = useAuthStore();
     const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
+    let handledByRegistry = false;
 
     if (requiresAuth) {
       const authRedirect = await ensureAuthenticatedSession(authStore, to);
       if (authRedirect) return authRedirect;
 
-      const authzRedirect = authorizeAuthenticatedDestination(authStore, to);
-      if (authzRedirect) return authzRedirect;
+      const authzOutcome = await authorizeAuthenticatedDestination(
+        authStore,
+        to
+      );
+      if (authzOutcome.redirect !== null) return authzOutcome.redirect;
+      handledByRegistry = authzOutcome.handledByRegistry;
     }
 
     if (to.matched.length === 0) {
@@ -227,7 +261,9 @@ export function installRouterGuards(router: Router): void {
       return buildUnavailableScreenRedirect(to);
     }
 
-    await ensureRouteI18n(to);
+    if (!handledByRegistry) {
+      await ensureRouteI18n(to);
+    }
   });
 
   router.afterEach((to) => {

@@ -1,14 +1,17 @@
 import {
   STAFF_PRODUCT_DEFINITIONS,
   type AdmittedDestinationDeclaration,
-  type CadenceRootProduct,
   type CadenceStaffProduct,
   type DestinationContextIdentity,
   type DestinationLoadResult,
   type DestinationResolutionResult,
   type ProductSwitcherItem,
 } from "./workspaceRoles";
-import { WORKSPACE_ADMITTED_DESTINATIONS } from "./workspaceDestinations";
+import {
+  SEALED_ADMISSION_MANIFEST,
+  WORKSPACE_ADMITTED_DESTINATIONS,
+} from "./workspaceDestinations";
+import { registerScopeRevocationHandler } from "../api/revocationBridge";
 import { buildProductSwitcherItemsFromRegistry } from "./productSwitcher";
 import { registerProductLandingResolver } from "./redirectHelpers";
 import {
@@ -20,92 +23,123 @@ import {
   matchesContextScope,
   scopeRevocationKey,
   selectWinningDeclaration,
+  type GrantVerifier,
+  type OpenDestinationOptions,
 } from "./workspaceRegistryHelpers";
 
 export * from "./workspaceRoles";
 export {
+  SEALED_ADMISSION_MANIFEST,
   WORKSPACE_ADMITTED_DESTINATIONS,
   resolveProductFromRoute,
 } from "./workspaceDestinations";
-export { buildContextIdentityKey } from "./workspaceRegistryHelpers";
+export {
+  buildContextIdentityKey,
+  computeCanonicalAdmissionDigest,
+  type GrantVerifier,
+  type OpenDestinationOptions,
+} from "./workspaceRegistryHelpers";
+
+export interface DestinationRegistryOptions {
+  readonly sealedManifest?: ReadonlyMap<string, string> | null;
+  readonly enforceSealedAdmission?: boolean;
+}
+
+export type RevocationListener = (event: {
+  readonly department: string;
+  readonly siteId: string;
+  readonly effectiveAtMs: number;
+  readonly reason?: string;
+}) => void;
 
 export function createDestinationRegistry(
-  initialDeclarations: readonly AdmittedDestinationDeclaration[] = []
+  initialDeclarations: readonly AdmittedDestinationDeclaration[] = [],
+  options?: DestinationRegistryOptions
 ) {
+  const sealedManifest = options?.sealedManifest ?? null;
+  const enforceSealed = Boolean(
+    options?.enforceSealedAdmission && sealedManifest
+  );
   const declarations = [...initialDeclarations];
   const revocations = new Map<string, number>();
+  const revocationListeners = new Set<RevocationListener>();
   let activeContext: DestinationContextIdentity | null = null;
   let activeContextKey = "";
   let navigationSeq = 0;
 
   const register = (decl: AdmittedDestinationDeclaration): void => {
+    if (enforceSealed && !isDeclarationValid(decl, sealedManifest)) {
+      throw new Error(
+        `Destination contribution "${decl.id}" rejected by sealed production admission policy.`
+      );
+    }
     declarations.push(decl);
   };
   const listDeclarations = (): readonly AdmittedDestinationDeclaration[] =>
     declarations;
-  const hasDestinationKey = (key: string): boolean => {
-    const clean = key.trim();
-    return Boolean(
-      clean && declarations.some((d) => d.destinationKey === clean)
+  const hasDestinationKey = (key: string): boolean =>
+    Boolean(
+      key.trim() && declarations.some((d) => d.destinationKey === key.trim())
     );
-  };
   const setActiveContext = (context: DestinationContextIdentity): string => {
     activeContext = context;
     activeContextKey = buildContextIdentityKey(context);
     navigationSeq += 1;
     return activeContextKey;
   };
-  const getActiveContext = (): DestinationContextIdentity | null =>
-    activeContext;
-  const clearRevocations = (): void => {
-    revocations.clear();
+  const getActiveContext = () => activeContext;
+  const clearRevocations = () => revocations.clear();
+  const clearScopeRevocation = (
+    context: Pick<DestinationContextIdentity, "department" | "siteId">
+  ) => revocations.delete(scopeRevocationKey(context));
+  const subscribeRevocations = (listener: RevocationListener) => {
+    revocationListeners.add(listener);
+    return () => revocationListeners.delete(listener);
   };
   const revokeGrant = (
     context: Pick<DestinationContextIdentity, "department" | "siteId">,
-    effectiveAtMs: number = Date.now()
-  ): void => {
+    effectiveAtMs = Date.now(),
+    reason?: string
+  ) => {
     revocations.set(scopeRevocationKey(context), effectiveAtMs);
+    const event = Object.freeze({ ...context, effectiveAtMs, reason });
+    for (const listener of revocationListeners) {
+      try {
+        listener(event);
+      } catch {
+        /* isolate subscriber errors */
+      }
+    }
   };
   const isScopeRevoked = (
     context: Pick<DestinationContextIdentity, "department" | "siteId">,
-    now: number = Date.now()
-  ): boolean => {
-    const at = revocations.get(scopeRevocationKey(context));
-    return at !== undefined && now >= at;
-  };
-
-  function resolveAuthorizedKey(
-    destinationKey: string,
-    roles: readonly string[]
-  ): AdmittedDestinationDeclaration | null {
+    now = Date.now()
+  ) => (revocations.get(scopeRevocationKey(context)) ?? Infinity) <= now;
+  function resolveAuthorizedKey(key: string, roles: readonly string[]) {
     const candidates = declarations.filter(
-      (d) => isDeclarationValid(d) && d.destinationKey === destinationKey
+      (d) => isDeclarationValid(d, sealedManifest) && d.destinationKey === key
     );
-    if (candidates.length === 0) return null;
+    if (!candidates.length) return null;
     const winner = selectWinningDeclaration(candidates);
     return isAuthorizedForDeclaration(winner, roles) ? winner : null;
   }
-
   function resolveProductLanding(
     product: CadenceStaffProduct,
     roles: readonly string[]
   ): AdmittedDestinationDeclaration | null {
-    const byKey = (key: string) => resolveAuthorizedKey(key, roles);
+    const byKey = (k: string) => resolveAuthorizedKey(k, roles);
     if (product === "blueprint") return byKey("study");
-    if (product === "folio") {
+    if (product === "folio")
       return firstAuthorizedKey(["folio-ecrf", "folio-rules"], byKey);
-    }
-    if (product === "atlas") {
+    if (product === "atlas")
       return firstAuthorizedKey(getAtlasPriorityKeys(roles), byKey);
-    }
     if (product === "beacon") return byKey("beacon-icf-builder");
-    if (product === "assure") {
-      return firstAuthorizedKey(
-        ["assure-quality", "assure-audit", "assure-knowledge"],
-        byKey
-      );
-    }
-    return null;
+    return product === "assure"
+      ? firstAuthorizedKey(
+          ["assure-quality", "assure-audit", "assure-knowledge"],
+          byKey
+        )
+      : null;
   }
 
   function findAuthorizedRecoveryPath(roles: readonly string[]): string {
@@ -113,7 +147,7 @@ export function createDestinationRegistry(
       const landing = resolveProductLanding(product.id, roles);
       if (landing) return landing.path;
     }
-    return "/overview";
+    return roles.length > 0 ? "/overview" : "/forbidden";
   }
 
   function resolve(
@@ -122,23 +156,23 @@ export function createDestinationRegistry(
     contributionId?: string
   ): DestinationResolutionResult {
     const cleanKey = destinationKey.trim();
-    const scopedCandidates = cleanKey
+    const scoped = cleanKey
       ? declarations.filter(
           (d) =>
-            isDeclarationValid(d) &&
+            isDeclarationValid(d, sealedManifest) &&
             d.destinationKey === cleanKey &&
             (!contributionId || d.contributionId === contributionId) &&
             matchesContextScope(d, context)
         )
       : [];
-    if (scopedCandidates.length === 0) {
+    if (!scoped.length) {
       return {
         status: "unavailable",
         reason: "unknown-destination",
         recoveryPath: findAuthorizedRecoveryPath(context.roles),
       };
     }
-    const winner = selectWinningDeclaration(scopedCandidates);
+    const winner = selectWinningDeclaration(scoped);
     if (!isAuthorizedForDeclaration(winner, context.roles)) {
       return { status: "denied", reason: "unauthorized" };
     }
@@ -153,18 +187,13 @@ export function createDestinationRegistry(
     declaration: AdmittedDestinationDeclaration,
     context: DestinationContextIdentity,
     now: number,
-    verifyGrant?: (
-      d: AdmittedDestinationDeclaration,
-      c: DestinationContextIdentity
-    ) => boolean | Promise<boolean>
+    verifyGrant?: GrantVerifier
   ): Promise<boolean> {
-    if (isScopeRevoked(context, now)) return false;
-    if (typeof context.revokedAtMs === "number" && now >= context.revokedAtMs) {
-      return false;
-    }
     if (
-      activeContext &&
-      !isAuthorizedForDeclaration(declaration, activeContext.roles)
+      isScopeRevoked(context, now) ||
+      (typeof context.revokedAtMs === "number" && now >= context.revokedAtMs) ||
+      (activeContext &&
+        !isAuthorizedForDeclaration(declaration, activeContext.roles))
     ) {
       return false;
     }
@@ -180,14 +209,7 @@ export function createDestinationRegistry(
       d: AdmittedDestinationDeclaration,
       originKey: string
     ) => Promise<T>,
-    options?: {
-      contributionId?: string;
-      nowMs?: () => number;
-      verifyGrant?: (
-        d: AdmittedDestinationDeclaration,
-        c: DestinationContextIdentity
-      ) => boolean | Promise<boolean>;
-    }
+    options?: OpenDestinationOptions
   ): Promise<DestinationLoadResult<T>> {
     const resolution = resolve(
       destinationKey,
@@ -230,7 +252,9 @@ export function createDestinationRegistry(
     setActiveContext,
     getActiveContext,
     revokeGrant,
+    subscribeRevocations,
     clearRevocations,
+    clearScopeRevocation,
     isScopeRevoked,
     resolve,
     resolveProductLanding,
@@ -241,23 +265,33 @@ export function createDestinationRegistry(
 
 export type DestinationRegistry = ReturnType<typeof createDestinationRegistry>;
 export const workspaceDestinationRegistry: DestinationRegistry =
-  createDestinationRegistry(WORKSPACE_ADMITTED_DESTINATIONS);
+  createDestinationRegistry(WORKSPACE_ADMITTED_DESTINATIONS, {
+    sealedManifest: SEALED_ADMISSION_MANIFEST,
+    enforceSealedAdmission: true,
+  });
 
 registerProductLandingResolver(
   workspaceDestinationRegistry.resolveProductLanding
 );
+registerScopeRevocationHandler(({ department, siteId, reason }) => {
+  const active = workspaceDestinationRegistry.getActiveContext();
+  if (!active) return false;
+  workspaceDestinationRegistry.revokeGrant(
+    {
+      department: department || active.department || "*",
+      siteId: siteId || active.siteId || "*",
+    },
+    Date.now(),
+    reason
+  );
+  return true;
+});
 
-export function buildProductSwitcherItems(options: {
-  roles: readonly string[];
-  scope: {
-    studyCode?: string;
-    siteId?: string;
-    subjectCode?: string;
-    participantRef?: string;
-  };
-  activeProduct: CadenceRootProduct;
-  registry?: DestinationRegistry;
-}): ProductSwitcherItem[] {
+export function buildProductSwitcherItems(
+  options: Parameters<typeof buildProductSwitcherItemsFromRegistry>[1] & {
+    registry?: DestinationRegistry;
+  }
+): ProductSwitcherItem[] {
   return buildProductSwitcherItemsFromRegistry(
     options.registry ?? workspaceDestinationRegistry,
     options

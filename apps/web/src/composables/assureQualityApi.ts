@@ -1,5 +1,16 @@
-import { createOpenApiClient, unwrapResponse } from "../api/client";
+import {
+  createOpenApiClient,
+  requestGatewayJson,
+  unwrapResponse,
+} from "../api/client";
 import type { components, paths } from "../api/generated/assure";
+
+export interface CoreAuthorityBatchEvaluateResponse {
+  actor_id?: string;
+  tenant_code?: string;
+  scope_key?: string | null;
+  capabilities?: Record<string, boolean>;
+}
 
 export type CtqFactorSummary =
   components["schemas"]["Platform_CtqFactorSummary"];
@@ -109,6 +120,24 @@ function buildGovernanceHeaders(
 }
 
 export const assureQualityApi = {
+  async evaluateCapabilities(
+    capabilities: readonly string[],
+    scopeKey?: string | null
+  ): Promise<Record<string, boolean>> {
+    const response =
+      await requestGatewayJson<CoreAuthorityBatchEvaluateResponse>(
+        "/api/v1/core/authority/evaluate",
+        {
+          method: "POST",
+          body: {
+            capabilities: [...capabilities],
+            scope_key: scopeKey ?? null,
+          },
+        }
+      );
+    return response?.capabilities ?? {};
+  },
+
   listCtqFactors(studyKey: string): Promise<CtqFactorSummary[]> {
     return unwrapResponse<CtqFactorSummary[]>(
       assureQualityClient.GET("/api/v1/assure/ctq", {

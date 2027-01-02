@@ -1,5 +1,6 @@
 import type { RouteRecordRaw } from "vue-router";
 import { isDemoBuild } from "../../utils/demoMode.js";
+import { IMAGING_ROLES, LAKEHOUSE_ROLES, SAFETY_ROLES } from "../legacyRoles";
 import {
   forwardScopeRedirect,
   legacyRedirectRoute as r,
@@ -8,6 +9,7 @@ import {
 import type { DeclSeed } from "../routeTypes";
 import {
   AUDIT_ROLES,
+  BEACON_ADMIN_ROLES,
   CEC_ADJUDICATION_ROLES,
   CLINICAL_OPERATIONS_ROLES,
   CTMS_ROUTE_ROLES,
@@ -20,41 +22,9 @@ import {
   OBSERVATION_ROUTE_ROLES,
   QUALITY_ROLES,
   SSU_ROUTE_ROLES,
+  STAFF_HUB_ROLES,
   STUDY_CLOSEOUT_READ_ROLES,
 } from "../workspaceRoles";
-
-const IMAGING_ROLES = [
-  "site_investigator",
-  "crc",
-  "data_manager",
-  "sponsor_admin",
-  "cra",
-  "monitor",
-  "sponsor_designer",
-];
-
-const LAKEHOUSE_ROLES = [
-  "data_manager",
-  "sponsor_designer",
-  "sponsor_admin",
-  "sponsor_statistician",
-  "unblinded_statistician",
-  "super_admin",
-];
-
-const SAFETY_ROLES = [
-  "safety_physician",
-  "qppv",
-  "qppv_officer",
-  "qualified_person_pv",
-  "safety_officer",
-  "sponsor_pv_officer",
-  "sponsor_medical_monitor",
-  "medical_monitor",
-  "sponsor_admin",
-  "data_manager",
-  "super_admin",
-];
 
 // Legacy compatibility redirects forwarding study, site, and participant scope into canonical 2+8 destinations
 export const routes: readonly RouteRecordRaw[] = [
@@ -71,7 +41,7 @@ export const routes: readonly RouteRecordRaw[] = [
     "icf-builder",
     "/beacon-admin/icf-builder",
     "beacon",
-    null,
+    BEACON_ADMIN_ROLES,
     {
       requiresI18n: true,
     }
@@ -205,22 +175,36 @@ export const routes: readonly RouteRecordRaw[] = [
   },
   r("/etmf", "etmf", "/atlas/etmf", "atlas", ETMF_ROUTE_ROLES),
   r("/quality", "quality", "/assure/quality", "assure", QUALITY_ROLES),
-  r("/tickets", "tickets", "/atlas/tickets", "atlas"),
+  r("/tickets", "tickets", "/atlas/tickets", "atlas", STAFF_HUB_ROLES),
   {
     path: "/documents",
     name: "documents",
     component: () => import("../../views/DocumentsHubView.vue"),
-    meta: { requiresAuth: true, product: "atlas" },
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: ETMF_ROUTE_ROLES,
+    },
   },
-  r("/knowledge", "knowledge", "/assure/knowledge", "assure"),
-  r("/training", "training", "/atlas/training", "atlas"),
+  r("/knowledge", "knowledge", "/assure/knowledge", "assure", STAFF_HUB_ROLES),
+  r("/training", "training", "/atlas/training", "atlas", STAFF_HUB_ROLES),
   {
     path: "/participant-wallet",
     name: "participant-wallet",
     component: () => import("../../views/ParticipantWalletView.vue"),
-    meta: { requiresAuth: true, product: "atlas" },
+    meta: {
+      requiresAuth: true,
+      product: "atlas",
+      requiresRole: CLINICAL_OPERATIONS_ROLES,
+    },
   },
-  r("/lay-summaries", "lay-summaries", "/beacon-admin/lay-summaries", "beacon"),
+  r(
+    "/lay-summaries",
+    "lay-summaries",
+    "/beacon-admin/lay-summaries",
+    "beacon",
+    STAFF_HUB_ROLES
+  ),
 ];
 
 export const destinationSeeds: readonly DeclSeed[] = [
@@ -253,9 +237,16 @@ export const destinationSeeds: readonly DeclSeed[] = [
   [109, "ctms", "/atlas/ctms", "atlas", CTMS_ROUTE_ROLES],
   [110, "ssu", "/atlas/ssu", "atlas", SSU_ROUTE_ROLES],
   [111, "etmf", "/atlas/etmf", "atlas", ETMF_ROUTE_ROLES],
-  [112, "tickets", "/atlas/tickets", "atlas"],
-  [113, "training", "/atlas/training", "atlas"],
-  [114, "icf-builder", "/beacon-admin/icf-builder", "beacon", [], true],
+  [112, "tickets", "/atlas/tickets", "atlas", STAFF_HUB_ROLES],
+  [113, "training", "/atlas/training", "atlas", STAFF_HUB_ROLES],
+  [
+    114,
+    "icf-builder",
+    "/beacon-admin/icf-builder",
+    "beacon",
+    BEACON_ADMIN_ROLES,
+    true,
+  ],
   [
     115,
     "econsent-authoring",
@@ -265,9 +256,15 @@ export const destinationSeeds: readonly DeclSeed[] = [
     true,
   ],
   [116, "dct", "/beacon-admin/dct", "beacon", CLINICAL_OPERATIONS_ROLES],
-  [117, "lay-summaries", "/beacon-admin/lay-summaries", "beacon"],
+  [
+    117,
+    "lay-summaries",
+    "/beacon-admin/lay-summaries",
+    "beacon",
+    STAFF_HUB_ROLES,
+  ],
   [118, "quality", "/assure/quality", "assure", QUALITY_ROLES],
-  [119, "knowledge", "/assure/knowledge", "assure"],
+  [119, "knowledge", "/assure/knowledge", "assure", STAFF_HUB_ROLES],
   [120, "audit", "/assure/audit", "assure", AUDIT_ROLES],
   [121, "auditor", "/assure/auditor", "assure", AUDIT_ROLES],
   [122, "exports", "/assure/exports", "assure", EXPORT_ROUTE_ROLES],
